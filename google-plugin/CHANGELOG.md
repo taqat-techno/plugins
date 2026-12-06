@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.12.1] - 2026-12-06
+
+### Fixed
+- Attachments: a network path written with backslashes (`\\host\share\file`) is refused as a network path (`PATH_NOT_ALLOWED`) on Linux and macOS too. There it is not an absolute path, so the absolute-path check answered first with `INVALID_ARGUMENT`. The path was refused either way; the test suite failed on those systems.
+
 ## [0.12.0] - 2026-11-27
 
 ### Added: Google Photos (opt-in, `GOOGLE_PHOTOS=1`)

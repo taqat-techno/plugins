@@ -281,7 +281,8 @@ def test_shared_folder_moves_and_uploads_are_called_out(tmp_path):
     f = tmp_path / "plan.pdf"
     f.write_bytes(b"%PDF")
     up = _run_tool_hook(tmp_path, "onedrive_upload", {"path": str(f), "folder_path": "Team", "into_shared_folder": True})["permissionDecisionReason"]
-    assert "ALREADY SHARED" in up and "private" not in up
+    # The message quotes the file path, and on macOS the temp folder sits under /private.
+    assert "ALREADY SHARED" in up and "private" not in up.replace(str(f), "")
 
 
 def test_calendar_commit_prompt_says_what_the_change_does(tmp_path):

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.14.1] - 2026-12-06
+
+### Fixed
+- Tests: the shared-folder upload test no longer fails on macOS, where the temporary folder is under `/private` and the test looked for the word "private" in a message that quotes the file path. No change to the plugin's behaviour.
+
 ## [0.14.0] - 2026-11-23
 
 ### Added

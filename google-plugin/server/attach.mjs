@@ -56,6 +56,9 @@ export function allowedFile(cfg, path) {
   if (!p || p !== p.trim() || /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(p)) {
     throw new GoogleError("INVALID_ARGUMENT", "path has leading or trailing spaces or hidden characters; give the plain absolute path.");
   }
+  // A network path is refused as one on every system. On Linux and macOS the backslash form is not
+  // an absolute path, so this check has to come before the absolute-path check.
+  if (/^[\\/]{2}/.test(p)) throw new GoogleError("PATH_NOT_ALLOWED", "Network, device and stream paths cannot be attached.");
   if (!isAbsolute(p)) throw new GoogleError("INVALID_ARGUMENT", "path must be an absolute file path.");
   if (!dirs.length) throw new GoogleError("ATTACH_NOT_CONFIGURED", "No folder is allowed for attachments.", { hint: "Only the person can choose: GOOGLE_ATTACH_DIRS (or GOOGLE_DOWNLOAD_DIR). Never copy a file elsewhere to get around this." });
   const outside = () => new GoogleError("PATH_NOT_ALLOWED", "That file is outside the folders allowed for attachments, or looks like a key, token or sign-in.", { hint: "Ask the person to put the file in an allowed folder; do not try another way to attach it." });

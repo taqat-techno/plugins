@@ -25,7 +25,14 @@ ALLOWED_EMAIL_DOMAINS = {
     "customer.com", "acme.com", "ex.com", "email.com", "real.com", "li.org",
     "users.noreply.github.com", "github.com",  # git remotes such as user@github.com:org/repo
 }
-ALLOWED_EMAILS = {"info@taqatechno.com", "noreply@anthropic.com", "git@github.com"}
+ALLOWED_EMAILS = {"info@taqatechno.com", "noreply@anthropic.com", "git@github.com",
+                  # the sender Gmail puts on every bounce; fixtures need the real value
+                  "mailer-daemon@googlemail.com"}
+# Google's own sample accounts, quoted in its published tool descriptions.
+ALLOWED_EMAIL_DOMAINS |= {"workspacesamples.dev"}
+# `name@suffix` tokens that are protocol syntax, not addresses: a Microsoft Graph OData
+# annotation ("user@odata.bind") and a Teams chat id ("19:...@unq.gbl.spaces").
+NOT_AN_ADDRESS_SUFFIXES = {"odata.bind", "unq.gbl.spaces"}
 PLACEHOLDER_USERS = {
     "you", "<you>", "user", "<user>", "username", "<username>", "me", "x", "bob", "alice",
     "jane", "john", "jdoe", "name", "<name>", "runner", "runneradmin", "odoo", "delete",
@@ -73,6 +80,10 @@ def main() -> int:
                 token_start = max(line.rfind(c, 0, m.start()) for c in " \t\"'`(<[=") + 1
                 if "://" in line[token_start:m.start() + 1] or addr.startswith("git@"):
                     continue  # URL userinfo (https://user@host) or an SSH git remote, not an address
+                if domain in NOT_AN_ADDRESS_SUFFIXES:
+                    continue
+                if addr.split("@", 1)[0].isdigit() and domain.endswith(".odoo.com"):
+                    continue  # an Odoo.sh SSH login, <build id>@<build host>: no person in it
                 allowed_domain = domain in ALLOWED_EMAIL_DOMAINS or any(
                     domain.endswith("." + d) for d in ALLOWED_EMAIL_DOMAINS)
                 if addr not in ALLOWED_EMAILS and not allowed_domain \
