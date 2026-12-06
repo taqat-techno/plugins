@@ -125,6 +125,31 @@ def test_watch_writes_findings_and_cleans_up(tmp_path):
     assert not os.path.exists(os.path.join(sd, "daemon.beat"))
 
 
+def test_a_session_registered_in_the_same_clock_tick_is_live(tmp_path):
+    """Age 0.0 is falsy. A coarse clock (Windows) gives a just-written file that age, and the
+    watcher then saw no live session and exited before its first sample."""
+    env = _env(tmp_path, {"disk_free_gib": 2.0})
+    sd = mechanic.state_dir(env)
+    mechanic.register(sd, "s1")
+    path = os.path.join(sd, "sessions", "s1.json")
+    now = os.path.getmtime(path)
+    assert mechanic._age(path, now) == 0.0
+    assert mechanic.live_sessions(sd, now) == 1
+
+
+def test_a_spawn_lock_taken_in_the_same_clock_tick_still_holds(tmp_path, monkeypatch):
+    env = _env(tmp_path, {"disk_free_gib": 2.0})
+    sd = mechanic.state_dir(env)
+    os.makedirs(sd, exist_ok=True)
+    lock = os.path.join(sd, "spawn.lock")
+    mechanic._touch(lock, "1")
+    monkeypatch.setattr(mechanic, "_age", lambda path, now=None: 0.0 if path == lock else None)
+    started = []
+    monkeypatch.setattr(mechanic.subprocess, "Popen", lambda *a, **k: started.append(a))
+    assert mechanic.ensure_daemon(env) is True
+    assert started == [], "a second watcher was started while another hook held the lock"
+
+
 def test_watch_exits_without_live_sessions(tmp_path):
     env = _env(tmp_path, {"disk_free_gib": 2.0})
     mechanic.watch(env, max_ticks=5)

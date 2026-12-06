@@ -20,7 +20,7 @@ Listed in marketplace order. Component counts are the real contents of each plug
 | 10 | **react-kit** | `0.8.2` | development | 3 | 1 | 16 | 0 | — | 16 + 16 | [README](../../react-kit-plugin/README.md) |
 | 11 | **qa-browser** | `0.9.8` | productivity | 5 | 2 | 13 | 4 | — | 13 + 13 | [README](../../qa-browser-plugin/README.md) |
 | 12 | **docs-wiki** | `0.11.3` | productivity | 7 | 3 | 10 | 0 | — | 10 + 7 | [README](../../docs-wiki-plugin/README.md) |
-| 13 | **env-doctor** | `0.11.2` | productivity | 2 | 1 | 5 | 6 | — | 6 + 5 | [README](../../env-doctor-plugin/README.md) |
+| 13 | **env-doctor** | `0.11.3` | productivity | 2 | 1 | 5 | 6 | — | 6 + 5 | [README](../../env-doctor-plugin/README.md) |
 | 14 | **agent-safety-guards** | `0.10.0` | productivity | 0 | 0 | 8 | 3 | — | 8 + 4 | [README](../../agent-safety-guards-plugin/README.md) |
 | 15 | **release-safety** | `0.6.1` | productivity | 1 | 0 | 3 | 2 | — | 4 + 3 | [README](../../release-safety-plugin/README.md) |
 | 16 | **django** | `0.6.2` | development | 4 | 3 | 7 | 3 | — | 7 + 8 | [README](../../django-plugin/README.md) |

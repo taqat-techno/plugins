@@ -124,7 +124,10 @@ def live_sessions(sd, now=None, idle=IDLE_EXIT) -> int:
         names = [n for n in os.listdir(folder) if n.endswith(".json")]
     except OSError:
         return 0
-    return sum(1 for n in names if (_age(os.path.join(folder, n), now) or idle + 1) <= idle)
+    # `age is not None`, never `age or default`: a file written in the same clock tick has
+    # age 0.0, which is falsy, and a brand-new session would then count as dead.
+    ages = (_age(os.path.join(folder, n), now) for n in names)
+    return sum(1 for age in ages if age is not None and age <= idle)
 
 
 def armed(sd, sid, now=None) -> bool:
@@ -407,7 +410,8 @@ def ensure_daemon(env=os.environ) -> bool:
         return True
     lock = _p(sd, "spawn.lock")
     os.makedirs(sd, exist_ok=True)
-    if (_age(lock) or 999) < 30:
+    lock_age = _age(lock)
+    if lock_age is not None and lock_age < 30:
         return True  # another hook is starting it right now
     _touch(lock, str(os.getpid()))
     _touch(_p(sd, "active"), "")

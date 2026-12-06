@@ -2,6 +2,11 @@
 
 All notable changes to this plugin are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.3] - 2026-12-06
+
+### Fixed
+- Machine mechanic: a session registered in the same clock tick as the watcher's first check was counted as dead, so the watcher exited before taking a sample. The check read the file's age as "missing" when it was exactly 0. Windows clocks tick coarsely, so it happened there now and then (it failed a CI run). The spawn lock had the same fault, which could start a second watcher.
+
 ## [0.11.2] - 2026-12-05
 
 ### Removed
