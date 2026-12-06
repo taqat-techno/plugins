@@ -2,6 +2,11 @@
 
 All notable changes to `odoo-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [4.8.2] - 2026-12-06
+
+### Changed
+- Restart advisory: its `curl` note starts on `retry-connrefused`, the argument it requires, instead of on every `curl` command. Proven by replaying every real command the old words matched and the new ones don't through the guard's own script: 1,539 commands, none on which the guard still speaks.
+
 ## [4.8.1] - 2026-12-06
 
 ### Fixed

@@ -36,6 +36,114 @@
           },
           {
             "type": "command",
+            "if": "Bash(*pytest*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*PYTEST*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*Pytest*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*py.test*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*PY.TEST*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*Py.test*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*manage.py*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*MANAGE.PY*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*Manage.py*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*playwright*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*PLAYWRIGHT*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*Playwright*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*pg_dump*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*PG_DUMP*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*Pg_dump*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*pg_restore*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*PG_RESTORE*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*Pg_restore*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "if": "Bash(*pgrep*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
@@ -54,37 +162,13 @@
           },
           {
             "type": "command",
-            "if": "Bash(*test*)",
+            "if": "Bash(*--test-*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
           },
           {
             "type": "command",
-            "if": "Bash(*TEST*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Test*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "if": "Bash(*pg_*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "if": "Bash(*PG_*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Pg_*)",
+            "if": "Bash(*test:e2e*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
           },
@@ -114,13 +198,49 @@
           },
           {
             "type": "command",
-            "if": "PowerShell(*test*)",
+            "if": "PowerShell(*pytest*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
           },
           {
             "type": "command",
-            "if": "PowerShell(*pg_*)",
+            "if": "PowerShell(*py.test*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*manage.py*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*playwright*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*pg_dump*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*pg_restore*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*--test-*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*test:e2e*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
           }

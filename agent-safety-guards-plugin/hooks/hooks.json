@@ -18,19 +18,73 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(*test*)",
+            "if": "Bash(*pytest*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
           },
           {
             "type": "command",
-            "if": "Bash(*TEST*)",
+            "if": "Bash(*PYTEST*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
           },
           {
             "type": "command",
-            "if": "Bash(*Test*)",
+            "if": "Bash(*Pytest*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*py.test*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*PY.TEST*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*Py.test*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*manage.py*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*MANAGE.PY*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*Manage.py*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*vitest*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*VITEST*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*Vitest*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
           },
@@ -49,6 +103,24 @@
           {
             "type": "command",
             "if": "Bash(*Jest*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*playwright*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*PLAYWRIGHT*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*Playwright*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
           },
@@ -108,13 +180,43 @@
           },
           {
             "type": "command",
-            "if": "PowerShell(*test*)",
+            "if": "Bash(*--test-*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*pytest*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*py.test*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*manage.py*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*vitest*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
           },
           {
             "type": "command",
             "if": "PowerShell(*jest*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*playwright*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
           },
@@ -133,6 +235,12 @@
           {
             "type": "command",
             "if": "PowerShell(*bun*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*--test-*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/test_scope_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" check; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
           }

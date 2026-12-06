@@ -2,6 +2,11 @@
 
 All notable changes to `rag-plugin` are documented here. Format is loosely based on [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [0.21.1] - 2026-12-06
+
+### Changed
+- Lock-conflict check: it starts on `rag index`, `rag rebuild`, `rag watch`, `rag.exe`, `rag-mcp` and `QdrantClient` instead of on any command containing `rag` (which matched "storage", "coverage" and "paragraph"). On three months of real commands that is 24 starts instead of 1,345. Proven by replaying every real command the old words matched and the new ones don't through the guard's own script: 1,082 commands, none on which the guard still speaks. A `rag` command written with two spaces before its subcommand no longer starts the check.
+
 ## [0.21.0] - 2026-11-09
 
 ### Changed

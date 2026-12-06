@@ -2,6 +2,11 @@
 
 All notable changes to `qa-browser-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [0.9.9] - 2026-12-06
+
+### Changed
+- Shell gate: its launcher looks for `.qa-browser.local.json` in the project folder and every parent of the working folder first, and exits without starting Python where there is none. The gate ran Python on every shell command in every project; in a project that uses qa-browser nothing changes.
+
 ## [0.9.8] - 2026-12-06
 
 ### Fixed

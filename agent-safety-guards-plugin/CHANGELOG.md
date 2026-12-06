@@ -3,6 +3,11 @@
 All notable changes to the `agent-safety-guards` plugin are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.1] - 2026-12-06
+
+### Changed
+- Test-scope guard: it starts on the test runners it knows (`pytest`, `py.test`, `manage.py`, `vitest`, `jest`, `playwright`, `--test-`, and `npm` / `yarn` / `bun`) instead of on any command containing `test`. On three months of real commands that is 6,612 starts instead of 30,188. Proven by replaying every real command the old words matched and the new ones don't through the guard's own script: 18,652 commands, none on which the guard still speaks.
+
 ## [0.10.0] - 2026-11-23
 
 Lessons from a retrospective of 292 issues handed to an AI implementation pipeline. The

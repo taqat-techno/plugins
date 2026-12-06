@@ -2,6 +2,11 @@
 
 All notable changes to this plugin are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.2] - 2026-12-06
+
+### Changed
+- Release push guard: it starts on `push` and `release`, the only two things it acts on, instead of on every command containing `git` or `gh`. On three months of real commands that is 4,422 starts instead of 19,297. Proven by replaying every real command the old words matched and the new ones don't through the guard's own script: 12,410 commands, none on which the guard still speaks.
+
 ## [0.6.1] - 2026-11-23
 
 ### Added

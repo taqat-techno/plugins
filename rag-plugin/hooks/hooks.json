@@ -7,19 +7,31 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(*rag*)",
+            "if": "Bash(*rag index*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/hook_launcher.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" lock-conflict; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "Bash(*RAG*)",
+            "if": "Bash(*rag rebuild*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/hook_launcher.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" lock-conflict; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "Bash(*Rag*)",
+            "if": "Bash(*rag watch*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/hook_launcher.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" lock-conflict; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Bash(*rag.exe*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/hook_launcher.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" lock-conflict; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Bash(*rag-mcp*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/hook_launcher.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" lock-conflict; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           },
@@ -31,13 +43,37 @@
           },
           {
             "type": "command",
-            "if": "PowerShell(*rag*)",
+            "if": "PowerShell(*rag index*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/hook_launcher.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" lock-conflict; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "PowerShell(*QdrantClient*)",
+            "if": "PowerShell(*rag rebuild*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/hook_launcher.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" lock-conflict; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*rag watch*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/hook_launcher.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" lock-conflict; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*rag.exe*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/hook_launcher.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" lock-conflict; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*rag-mcp*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/hook_launcher.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" lock-conflict; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*qdrantclient*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/hook_launcher.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\" lock-conflict; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }

@@ -37,12 +37,13 @@ def _command_hooks():
                     yield event, hook["command"]
 
 
-def _run(command, root, path=None):
+def _run(command, root, path=None, cwd=None):
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(root))
+    env.pop("CLAUDE_PROJECT_DIR", None)
     if path is not None:
         env["PATH"] = path
     return subprocess.run([SH, "-c", command], input=b'{"prompt": "\xd8\xb9"}',
-                          env=env, capture_output=True, timeout=60)
+                          env=env, capture_output=True, timeout=60, cwd=cwd)
 
 
 class HookLauncherTests(unittest.TestCase):
@@ -78,7 +79,11 @@ class HookLauncherTests(unittest.TestCase):
                 stub = root / "hooks" / rel
                 stub.parent.mkdir(parents=True)
                 stub.write_text("import sys\nsys.stdin.buffer.read()\nsys.exit(2)\n", encoding="utf-8")
-                self.assertEqual(_run(cmd, root).returncode, 2)
+                # The shell gate only starts Python in a project that has a qa-browser config.
+                project = pathlib.Path(tmp) / "project"
+                project.mkdir()
+                (project / ".qa-browser.local.json").write_text("{}", encoding="utf-8")
+                self.assertEqual(_run(cmd, root, cwd=str(project)).returncode, 2)
 
     @unittest.skipUnless(SH, "sh not available")
     def test_no_python_on_path_exits_zero(self):
@@ -86,6 +91,62 @@ class HookLauncherTests(unittest.TestCase):
             for event, cmd in _command_hooks():
                 with self.subTest(event=event):
                     self.assertEqual(_run(cmd, PLUGIN_ROOT, path=empty).returncode, 0)
+
+
+@unittest.skipUnless(SH, "sh not available")
+class ShellGateStartsPythonOnlyWithAConfig(unittest.TestCase):
+    """The Bash/PowerShell gate runs on every shell command, so it must not start Python
+    where the project has no qa-browser config. The stub leaves a marker when it runs."""
+
+    def _command(self):
+        data = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
+        groups = [g for g in data["hooks"]["PreToolUse"] if g["matcher"] == "^(Bash|PowerShell)$"]
+        self.assertEqual(len(groups), 1)
+        return groups[0]["hooks"][0]["command"]
+
+    def _run(self, tmp, cwd, project_dir=None):
+        root = pathlib.Path(tmp) / "plugin"
+        stub = root / "hooks" / "pre_navigate_prod_gate.py"
+        stub.parent.mkdir(parents=True, exist_ok=True)
+        marker = pathlib.Path(tmp) / "ran"
+        stub.write_text("import sys, pathlib\nsys.stdin.buffer.read()\n"
+                        f"pathlib.Path(r'{marker}').write_text('x')\nsys.exit(2)\n", encoding="utf-8")
+        env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(root))
+        env.pop("CLAUDE_PROJECT_DIR", None)
+        if project_dir:
+            env["CLAUDE_PROJECT_DIR"] = str(project_dir)
+        r = subprocess.run([SH, "-c", self._command()], input=b"{}", env=env, cwd=str(cwd),
+                           capture_output=True, timeout=60)
+        return r.returncode, marker.exists()
+
+    def test_no_config_anywhere_does_not_start_python(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp) / "work"
+            work.mkdir()
+            self.assertEqual(self._run(tmp, work), (0, False))
+
+    def test_config_in_the_working_folder_starts_the_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp) / "work"
+            work.mkdir()
+            (work / ".qa-browser.local.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(self._run(tmp, work), (2, True))
+
+    def test_config_in_a_parent_folder_starts_the_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            deep = pathlib.Path(tmp) / "work" / "a" / "b"
+            deep.mkdir(parents=True)
+            (pathlib.Path(tmp) / "work" / ".qa-browser.local.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(self._run(tmp, deep), (2, True))
+
+    def test_config_in_the_project_folder_starts_the_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp) / "elsewhere"
+            work.mkdir()
+            project = pathlib.Path(tmp) / "project"
+            project.mkdir()
+            (project / ".qa-browser.local.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(self._run(tmp, work, project_dir=project), (2, True))
 
 
 if __name__ == "__main__":

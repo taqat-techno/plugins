@@ -18,49 +18,37 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(*git*)",
+            "if": "Bash(*push*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/release_push_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "Bash(*GIT*)",
+            "if": "Bash(*PUSH*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/release_push_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "Bash(*Git*)",
+            "if": "Bash(*Push*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/release_push_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "Bash(*gh*)",
+            "if": "Bash(*release*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/release_push_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "Bash(*GH*)",
+            "if": "PowerShell(*push*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/release_push_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "Bash(*Gh*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/release_push_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*git*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/release_push_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*gh*)",
+            "if": "PowerShell(*release*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/release_push_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }

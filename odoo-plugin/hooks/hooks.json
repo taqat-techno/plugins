@@ -188,24 +188,6 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(*curl*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*CURL*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Curl*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
             "if": "Bash(*pkill*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
@@ -255,6 +237,12 @@
           {
             "type": "command",
             "if": "Bash(*Createdb*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Bash(*retry-connrefused*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }

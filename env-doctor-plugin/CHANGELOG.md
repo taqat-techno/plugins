@@ -2,6 +2,11 @@
 
 All notable changes to this plugin are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.4] - 2026-12-06
+
+### Changed
+- Long-job advisory: it starts on the words it acts on (`pytest`, `py.test`, `manage.py`, `playwright`, `--test-`, `test:e2e`, `pg_dump`, `pg_restore`, plus `sleep`, `pgrep`, `pkill`, `after-init`) instead of on any command containing `test` or `pg_`. On three months of real commands that is 8,354 starts instead of 32,677. Proven by replaying every real command the old words matched and the new ones don't through the guard's own script: 19,295 commands, none on which the guard still speaks.
+
 ## [0.11.3] - 2026-12-06
 
 ### Fixed
