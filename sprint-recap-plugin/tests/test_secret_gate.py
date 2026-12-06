@@ -324,3 +324,23 @@ class PowerShellIsRegistered(unittest.TestCase):
         self.assertIn("PowerShell(*git*)", conds)
         matchers = {e["matcher"] for e in data["hooks"]["PreToolUse"]}
         self.assertEqual(matchers, {"Bash|PowerShell"})
+
+
+class BareNameNeverHidesARealArtifact(unittest.TestCase):
+    """The ask for a bare `credentials.html` must not pre-empt a block later in the command."""
+
+    def test_generated_name_after_a_bare_one_in_the_same_add(self):
+        self.assertEqual(run("git add credentials.html docs/s3-credentials.html"), BLOCK)
+
+    def test_config_in_a_later_segment(self):
+        self.assertEqual(
+            run("git add templates/credentials.html && git add .sprint-recap.local.json"), BLOCK)
+
+    def test_session_state_after_a_bare_name(self):
+        self.assertEqual(
+            run("git add credentials.html .sprint-recap/runs/s3/web/.auth/admin.json"), BLOCK)
+
+    def test_two_bare_names_still_ask(self):
+        code, out, err = run_full("git add a/credentials.html b/credentials.html")
+        self.assertEqual(code, ALLOW, err)
+        self.assertIn("credentials.html", ask_reason(out))

@@ -3,6 +3,11 @@
 All notable changes to the sprint-recap plugin are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.2] - 2026-12-06
+
+### Fixed
+- Commit gate: a bare `credentials.html` no longer hides a real credential artifact named later in the same command. In 0.5.1 the gate returned "ask" at the first bare name it saw, so `git add credentials.html docs/s3-credentials.html` asked instead of blocking. It now reads every segment and every match, blocks if anything blocks, and only then asks.
+
 ## [0.5.1] - 2026-12-06
 
 ### Fixed

@@ -27,7 +27,7 @@ Listed in marketplace order. Component counts are the real contents of each plug
 | 17 | **fastapi** | `0.6.2` | development | 4 | 3 | 8 | 3 | — | 8 + 9 | [README](../../fastapi-plugin/README.md) |
 | 18 | **git-safety** | `0.7.1` | productivity | 0 | 0 | 2 | 1 | — | 3 + 2 | [README](../../git-safety-plugin/README.md) |
 | 19 | **worktree** | `2.1.5` | development | 0 | 0 | 13 | 0 | — | 3 + 1 | [README](../../worktree-plugin/README.md) |
-| 20 | **sprint-recap** | `0.5.1` | productivity | 2 | 0 | 5 | 2 | — | 5 + 2 | [README](../../sprint-recap-plugin/README.md) |
+| 20 | **sprint-recap** | `0.5.2` | productivity | 2 | 0 | 5 | 2 | — | 5 + 2 | [README](../../sprint-recap-plugin/README.md) |
 
 **Totals:** 79 commands · 24 agents · 127 skills · 48 hook handlers · 5 bundled MCP servers · 231 eval cases (124 must-fire + 107 must-not-fire).
 

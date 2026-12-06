@@ -202,18 +202,16 @@ def main() -> int:
         return _backstop(bearing)
 
     in_project = in_sprint_recap_project(str(payload.get("cwd") or os.getcwd()))
+    # Every segment and every match is read before deciding: a bare `credentials.html` (ask)
+    # must never hide a real artifact later in the same command (block).
+    bare_name = None
     for _sub, args in segments:
         for pattern in SECRET_PATTERNS:
-            hit = pattern.search(args)
-            if (hit and pattern is _GENERIC_NAME and not in_project
-                    and not _GENERATED_NAME.fullmatch(hit.group(0))):
-                hooklib.ask(
-                    "[sprint-recap] This command stages " + hit.group(0) + ". sprint-recap "
-                    "writes plaintext logins to a file with that name. Allow it only if this "
-                    "file holds no passwords."
-                )
-                return 0
-            if hit:
+            for hit in pattern.finditer(args):
+                if (pattern is _GENERIC_NAME and not in_project
+                        and not _GENERATED_NAME.fullmatch(hit.group(0))):
+                    bare_name = bare_name or hit.group(0)
+                    continue
                 print(
                     "[sprint-recap] BLOCKED: this command stages a credential "
                     "artifact (" + hit.group(0) + ").\n"
@@ -225,6 +223,14 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 2
+
+    if bare_name:
+        hooklib.ask(
+            "[sprint-recap] This command stages " + bare_name + ". sprint-recap writes "
+            "plaintext logins to a file with that name. Allow it only if this file holds "
+            "no passwords."
+        )
+        return 0
 
     # A secret path elsewhere in the line (e.g. piped into `xargs git add`).
     if _backstop_hit(bearing):
