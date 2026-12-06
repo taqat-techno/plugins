@@ -104,7 +104,7 @@ class ShellGateStartsPythonOnlyWithAConfig(unittest.TestCase):
         self.assertEqual(len(groups), 1)
         return groups[0]["hooks"][0]["command"]
 
-    def _run(self, tmp, cwd, project_dir=None):
+    def _run(self, tmp, cwd, project_dir=None, logical=False):
         root = pathlib.Path(tmp) / "plugin"
         stub = root / "hooks" / "pre_navigate_prod_gate.py"
         stub.parent.mkdir(parents=True, exist_ok=True)
@@ -115,7 +115,12 @@ class ShellGateStartsPythonOnlyWithAConfig(unittest.TestCase):
         env.pop("CLAUDE_PROJECT_DIR", None)
         if project_dir:
             env["CLAUDE_PROJECT_DIR"] = str(project_dir)
-        r = subprocess.run([SH, "-c", self._command()], input=b"{}", env=env, cwd=str(cwd),
+        command = self._command()
+        if logical:
+            # Enter the folder by its link name inside the shell, so $PWD keeps the logical path.
+            env["QA_TEST_CWD"] = str(cwd).replace("\\", "/")
+            command = 'cd "$QA_TEST_CWD" && { ' + command + '; }'
+        r = subprocess.run([SH, "-c", command], input=b"{}", env=env, cwd=str(cwd),
                            capture_output=True, timeout=60)
         return r.returncode, marker.exists()
 
@@ -138,6 +143,23 @@ class ShellGateStartsPythonOnlyWithAConfig(unittest.TestCase):
             deep.mkdir(parents=True)
             (pathlib.Path(tmp) / "work" / ".qa-browser.local.json").write_text("{}", encoding="utf-8")
             self.assertEqual(self._run(tmp, deep), (2, True))
+
+    def test_config_above_the_real_path_of_a_symlinked_folder_starts_the_gate(self):
+        """The Python gate resolves the real path. A working folder reached through a link must
+        not hide a config that sits above the folder's real location."""
+        with tempfile.TemporaryDirectory() as tmp:
+            real = pathlib.Path(tmp) / "real" / "app"
+            real.mkdir(parents=True)
+            (pathlib.Path(tmp) / "real" / ".qa-browser.local.json").write_text("{}", encoding="utf-8")
+            links = pathlib.Path(tmp) / "links"
+            links.mkdir()
+            link = links / "app"
+            try:
+                os.symlink(real, link, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("cannot create a directory symlink here")
+            code, ran = self._run(tmp, link, logical=True)
+            self.assertEqual((code, ran), (2, True))
 
     def test_config_in_the_project_folder_starts_the_gate(self):
         with tempfile.TemporaryDirectory() as tmp:

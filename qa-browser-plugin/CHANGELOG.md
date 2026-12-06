@@ -2,6 +2,11 @@
 
 All notable changes to `qa-browser-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [0.9.10] - 2026-12-06
+
+### Fixed
+- Shell gate launcher (0.9.9): it looked for `.qa-browser.local.json` only above the working folder's logical path, while the gate itself resolves the real path. In a working folder reached through a symlink, a config above the real location was missed and the gate did not run. The launcher now walks up from both the logical and the real path.
+
 ## [0.9.9] - 2026-12-06
 
 ### Changed
