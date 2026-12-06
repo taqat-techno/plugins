@@ -41,6 +41,13 @@ Then check, and stop with a plain explanation if any of these hold:
 
 State the name, the resulting branch, and the base ref, then create it.
 
+**Base it on the branch that deploys, freshly fetched.** Run `git fetch` first. When the
+project deploys from a branch other than the default (a stage or release branch), cut the
+worktree from `origin/<that branch>`, not from the local checkout:
+`git rev-list --count HEAD..origin/<branch>` shows how far behind the checkout is. Work
+designed on a checkout that is far behind targets code that may no longer exist, and its
+tests still pass locally.
+
 ### Default path — native
 
 ```

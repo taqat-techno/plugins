@@ -51,6 +51,16 @@ granting it to a scoped role, grep the custom rules for its xmlid and list
 its `implied_ids`; if it bypasses the scoping, build a narrow manager group
 that carries only the needed ACLs and stays under the same rules.
 
+**A vendored module's allow-all rule on a broad group cancels narrower rules for that group.**
+Group rules unify, so a rule with an always-true domain on a core group (Inventory User, for
+example) lets every member past a restricting rule, and widens any other narrowing rule they
+hold. Before adopting a module that ships rules, list its `ir.rule` records by group. To switch
+one off from your own module, use `<function model="ir.rule" name="write">` with
+`active: False` (a `<record>` on a `noupdate` rule is skipped on update), and add a test that
+fails if it comes back on. Run the neighbouring modules' suites with and without the change;
+the module's own tests cannot see the widening. A rule domain that reads a field from a module
+not loaded yet raises during `-u`: guard it with `'field' in user._fields`.
+
 Domain variables available:
 
 - `user` — current user (singleton recordset)
@@ -349,6 +359,25 @@ unless that model sets `_allow_sudo_commands = False`. A controller that does
 `record.sudo().write(post)` with request values can therefore create or link records in
 another model. Whitelist the keys **and** reject or rebuild command lists from request
 data.
+
+### A group check is not a record check
+
+A method that checks `user.has_group(...)` and then writes under `sudo()` proves the caller
+has the role, not that they may touch that record. Anyone with the role can call it over RPC
+with another company's or branch's record id.
+
+- Call `self.check_access('write')` (or `'read'`) as the acting user before elevating, and
+  check any related record the method reads the same way.
+- Fail closed: an early `return` that skips the check when a related record is missing is
+  the hole. Refuse instead.
+- Test it: call the method as a user of another company and expect `AccessError`.
+
+### A refusal must not echo data read with `sudo()`
+
+A validation error that names the record behind a caller-supplied id, read with elevated
+rights, lets the caller send arbitrary ids and read the names back one by one. Say only that
+the value is not allowed, and assert in a test that the refused record's name is absent from
+the message. Put the check in the model so portal and API share it.
 
 ## Code-execution and file-access primitives
 

@@ -5,6 +5,11 @@ All notable changes to the Git Worktree Workspaces plugin.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.1.6] - 2026-12-06
+
+### Added
+- `new`: base the worktree on the branch that deploys, freshly fetched, and check how far behind the local checkout is before designing on it.
+
 ## [2.1.5] - 2026-10-19
 
 Skill triggering tuned against real eval results. Measured with `claude plugin eval --runs 1 --model claude-sonnet-5-5`; the no-plugin baseline is the 2026-10-19 run, and Δ counts the criteria grader only.

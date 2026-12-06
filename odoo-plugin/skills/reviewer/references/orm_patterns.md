@@ -614,6 +614,14 @@ membership in `create()` has nothing to read in superuser mode. Seeding through
 are created successfully and silently orphaned. Pass the anchor explicitly on
 every owned model when seeding as superuser.
 
+### A link stored at confirmation misses what the order gains later
+
+Adding a line to a confirmed sale order launches a new procurement (`sale_stock` calls
+`_action_launch_stock_rule` for lines created in state `sale`). That can create a new pick and
+delivery, or add to a transfer still open. A custom record that collects its pickings only in
+`action_confirm` never sees them. Link where the moves and pickings are created, or read them
+through the order each time, and test by adding a line to a confirmed order.
+
 ### `stock.move` merging drops a custom per-line field
 
 Confirming a picking merges moves of the same product, and only the fields

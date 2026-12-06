@@ -68,6 +68,34 @@ anything meant to extend that method must load above it, or its override silentl
 - Flag a terminal override itself as MAJOR unless its docstring states why it must replace the
   chain.
 
+## A repair after `super()` must cover the refusal path too
+
+Another module in the `super()` chain can write after its own `super()` call whatever the
+result was. An override that restores a value only `if res.get('successful')` leaves that
+write in place when the call is refused. Seen on POS closing: core
+`post_closing_cash_details` returns `{'successful': False}` for a session that is already
+closed and stores nothing, but a module below wrote the ending balance unconditionally, so a
+second Close reset it.
+
+- Read the stored value before calling `super()`, and write exactly that back when the call
+  is refused.
+- Add a regression test that calls the method twice on the same record.
+- Give the fixture a value that differs from the default, or the overwrite is invisible.
+
+## Non-browser clients: session cookies rotate, API keys are scoped (19+/20)
+
+Verified in the 20.0 source unless marked.
+
+- A session id is rotated every 3 hours and the old id dies 120 seconds later
+  (`odoo/http/session.py`). One lost response on a weak connection logs a cookie-based client
+  out, so cookie login is fragile for a phone app.
+- Only internal users can create API keys from the UI (`res_users.py`, "Only internal users
+  can create API keys"). A key created server-side for a portal user works.
+- `/json/2` accepts only keys with scope `rpc`. A key given a custom scope opens only your
+  own `auth="bearer"` routes, which keeps it away from the general API.
+- Account deletion removes a user's keys. A password change was observed not to (runtime
+  test, not confirmed from source), so an addon that issues keys must remove them itself.
+
 ## A missing `depends` that a full local install hides
 
 A module that uses another module's model without depending on it installs fine wherever the other

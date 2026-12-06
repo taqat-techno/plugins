@@ -67,6 +67,11 @@ in. The plugin's `odoo-sh` MCP server does that, read-only by default:
   `odoo_sh.py keys --match <fingerprint>` to find the same key on this machine. Odoo.sh
   shows the colon-separated MD5 form, and `odoo_sh.py keys` prints that form under each key.
   A profile that points at a different key is refused. Odoo.sh accepts only ed25519 and RSA.
+- **The SSH allow-list is per project and matches the public source IP.** One entry opens
+  every build of the project. An office with two internet lines shows two public IPs, so list
+  both or SSH works only some of the time. A private or VPN-overlay address is never what
+  Odoo.sh sees. A development build's host name contains the build number and changes on
+  every push, so expect to update that profile.
 - **Everything but reads is opt-in.** `sh_update`, `sh_restart`, `sh_shell` and
   `sh_odoo_shell` are refused unless the developer allowed that action on the profile; on a
   production profile, ask every time and pass their answer verbatim as `approved_by_user`.

@@ -8,7 +8,7 @@ Listed in marketplace order. Component counts are the real contents of each plug
 
 | # | Plugin | Version | Category | Commands | Agents | Skills | Hooks | MCP | Evals | Docs |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | **odoo** | `4.8.2` | development | 21 | 5 | 25 | 8 | yes | 31 + 26 | [[Odoo Plugin\|Odoo-Plugin]] · [README](../../odoo-plugin/README.md) |
+| 1 | **odoo** | `4.8.3` | development | 21 | 5 | 25 | 8 | yes | 31 + 26 | [[Odoo Plugin\|Odoo-Plugin]] · [README](../../odoo-plugin/README.md) |
 | 2 | **devops** | `8.5.1` | productivity | 9 | 3 | 1 | 4 | yes | 1 + 1 | [[DevOps Plugin\|DevOps-Plugin]] · [README](../../devops-plugin/README.md) |
 | 3 | **m365** | `0.14.1` | productivity | 2 | 0 | 1 | 2 | yes | n/a | [README](../../m365-plugin/README.md) |
 | 4 | **google** | `0.12.1` | productivity | 0 | 0 | 1 | 1 | yes | n/a | [README](../../google-plugin/README.md) |
@@ -26,7 +26,7 @@ Listed in marketplace order. Component counts are the real contents of each plug
 | 16 | **django** | `0.6.2` | development | 4 | 3 | 7 | 3 | — | 7 + 8 | [README](../../django-plugin/README.md) |
 | 17 | **fastapi** | `0.6.2` | development | 4 | 3 | 8 | 3 | — | 8 + 9 | [README](../../fastapi-plugin/README.md) |
 | 18 | **git-safety** | `0.7.1` | productivity | 0 | 0 | 2 | 1 | — | 3 + 2 | [README](../../git-safety-plugin/README.md) |
-| 19 | **worktree** | `2.1.5` | development | 0 | 0 | 13 | 0 | — | 3 + 1 | [README](../../worktree-plugin/README.md) |
+| 19 | **worktree** | `2.1.6` | development | 0 | 0 | 13 | 0 | — | 3 + 1 | [README](../../worktree-plugin/README.md) |
 | 20 | **sprint-recap** | `0.5.2` | productivity | 2 | 0 | 5 | 2 | — | 5 + 2 | [README](../../sprint-recap-plugin/README.md) |
 
 **Totals:** 79 commands · 24 agents · 127 skills · 48 hook handlers · 5 bundled MCP servers · 231 eval cases (124 must-fire + 107 must-not-fire).

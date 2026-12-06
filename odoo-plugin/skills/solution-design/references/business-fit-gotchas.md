@@ -61,9 +61,24 @@ in the target version's source before you write `STANDARD`, `CONFIG` or `CUSTOM`
   reviewer owns the code rule.
 - **Installing Invoicing on a fresh 19 database loads a chart that can switch the company
   currency.** Set the company country/currency before installing accounting apps.
+- **A parent cannot be put above an existing company** (17+): `res.company.write` refuses any
+  change of `parent_id` ("The company hierarchy cannot be changed"). The supported route is to
+  rename the existing company into the parent and create a new company as its branch, then move
+  only what the branch should own from now on. Posted invoices that have a stored PDF keep
+  their original header (`_get_invoice_legal_documents` returns the stored file); generate the
+  missing PDFs before the rename.
+- **Branch or sibling company is a legal question, so ask it first.** A branch shares the
+  root's currency, fiscal year end, storno setting and tax exigibility
+  (`_get_company_root_delegated_field_names`), plus its accounts and journals. One legal entity
+  with several business lines is a branch. Separate legal entities are sibling companies.
 
 ## Notifications
 
 - **Auto-installed bridges**: installing sale/stock/account can auto-install SMS/WhatsApp
   bridges whose sending gates are already open. After any module-set change, list newly
   auto-installed modules and audit the company notification toggles.
+- **Native push does not reach a native mobile app.** `mail.push.device` is browser web push,
+  registered by the backend web client, and the service worker is scoped to `/odoo`, so portal
+  pages are not covered. The bus websocket stops when an app goes to the background. A native
+  app needs its own push project with Odoo calling the provider after commit, plus an in-app
+  list the app fetches on open, because push alone can be merged or expire.

@@ -132,6 +132,11 @@ rebuild by itself. The next call simply shows the new database in its tag.
   a fixed database.
 - Why staging builds rotate, and what else a rebuild resets: the `odoo-sh` skill.
 
+**A custom domain behind a CDN can answer API calls with an HTML 404** (observed on an Odoo.sh
+site with its own domain). Point the profile at the platform host (`https://<project>.odoo.com`)
+and read the database name from that server's own list, never from another profile. One failing
+connection can have both faults while the stored key is fine.
+
 ## Query efficiently
 
 Tool output lands in the context window. Be deliberate:

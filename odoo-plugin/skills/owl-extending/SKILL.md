@@ -47,7 +47,9 @@ before touching anything.
 1. **Two arguments, never three.** `patch(obj, "name", ext)` **throws on sight** in Odoo 19.
 2. **Always `super.method(...arguments)`.** Omitting `super` drops the base implementation *and
    every earlier patch in the chain* — and the symptom usually lands on a different addon.
-   Forwarding positionally silently discards a parameter added upstream.
+   Forwarding positionally silently discards a parameter added upstream. In an `async` method,
+   `await` or return the `super` call: without it the caller's promise resolves early, which
+   releases an async lock (`useAsyncLockedMethod`) and lets a second click restart the action.
 3. **Prototype for instance behaviour, the class for statics.** Neither form throws.
    `patch(Cls, {method(){}})` adds a static instances never call. `patch(Cls.prototype, {staticField})`
    never reaches the reader, which reads it off the class. Check which the reader uses.

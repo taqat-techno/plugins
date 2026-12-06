@@ -76,6 +76,7 @@ exists is dead code that fails silently, so grep custom code for every row.
 | `location_final_id` on `stock.move` | `forecasted_location_id` |
 | `product_uom` / `product_uom_id` on stock lines | `uom_id` |
 | `tracking = 'none'` | no value (`False`); `store_by` drives storability |
+| `ir.attachment` `datas` in `create` / `write` | `raw` with the decoded bytes. `datas` is dropped with only a `UserWarning`, so the attachment is stored empty; assert the stored bytes in upload tests |
 | `industry_fsm*` (Enterprise) | `planning_field_service*` |
 | `hr_work_entry_attendance` | folded into `hr_attendance` |
 

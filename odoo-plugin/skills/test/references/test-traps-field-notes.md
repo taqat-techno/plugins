@@ -54,3 +54,9 @@ next: parse every changed `.py`/`.xml` (T0) → **boot gate**: `-u <all changed 
 (see the stack-doctor skill) → targeted tests (T1) → the module suites (T2) → a full
 regression with the real module set only as a release gate (T3). Never edit the tree while a
 full run is in progress: the run loads files at different times and reports a mix.
+
+**Test counts differ between `-i` and `-u` for the same `--test-tags /module`.** `web`'s
+`WebSuite` and `MobileWebSuite` are `CrossModule` tests, whose module is `None` for tag
+matching, so a `/my_module` filter does not exclude them. They run only when `web` itself is
+being installed. A module with no JavaScript then reports two more tests on install than on
+update. Compare your own module's per-module line, not the total.

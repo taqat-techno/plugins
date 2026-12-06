@@ -2,6 +2,16 @@
 
 All notable changes to `odoo-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [4.8.3] - 2026-12-06
+
+### Added
+- reviewer: a group check is not a record check (`check_access` before `sudo()`); a refusal must not echo data read with `sudo()`; a vendored module's allow-all group rule cancels narrower rules; a repair after `super()` must cover the refusal path; session rotation and scoped API keys for non-browser clients; a link stored at order confirmation misses later transfers; Odoo 20 drops `ir.attachment` `datas` silently.
+- solution-design: a parent cannot be put above an existing company; branch or sibling company is a legal question; native push does not reach a native mobile app.
+- test: test counts differ between `-i` and `-u` because of `web`'s cross-module suites.
+- owl-extending: `await` the `super` call in a patched async method.
+- mcp: a custom domain behind a CDN can answer API calls with an HTML 404.
+- odoo-sh: the SSH allow-list is per project and matches the public source IP.
+
 ## [4.8.2] - 2026-12-06
 
 ### Changed
