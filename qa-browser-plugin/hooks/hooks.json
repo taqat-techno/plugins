@@ -1,5 +1,5 @@
 {
-  "description": "qa-browser hooks: SessionStart config/evidence safety check (advisory); PreToolUse production host gate on browser navigation, batched actions, preview servers and page scripts that navigate or send requests (blocks production hosts, asks for unknown hosts when a QA target is configured); PreToolUse Bash/PowerShell gate in projects with a qa-browser config (blocks curl/wget/httpie to production hosts, denies reading non-allow-listed credential variables); PreToolUse do-not-click skiplist (asks when a click matches the project's skiplist). hot-path-exempt: pre_navigate_prod_gate.py (its Bash/PowerShell gate also denies any command that names a credential variable listed in the project's .qa-browser.local.json; those names are project data, so no fixed `if` word list can cover them, and it exits at once where no such config exists).",
+  "description": "qa-browser hooks: SessionStart config/evidence safety check (advisory); PreToolUse production host gate on browser navigation, batched actions, preview servers and page scripts that navigate or send requests (blocks production hosts, asks for unknown hosts when a QA target is configured, and asks when the gate itself cannot run in a project that has a qa-browser config); PreToolUse Bash/PowerShell gate in projects with a qa-browser config (blocks curl/wget/httpie to production hosts, denies reading non-allow-listed credential variables); PreToolUse do-not-click skiplist (asks when a click matches the project's skiplist). hot-path-exempt: pre_navigate_prod_gate.py (its Bash/PowerShell gate also denies any command that names a credential variable listed in the project's .qa-browser.local.json; those names are project data, so no fixed `if` word list can cover them, and it exits at once where no such config exists).",
   "hooks": {
     "SessionStart": [
       {
@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_navigate_prod_gate.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "command": "ask() { [ -f \"${CLAUDE_PROJECT_DIR:-.}/.qa-browser.local.json\" ] || [ -f .qa-browser.local.json ] || exit 0; printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"qa-browser: the production gate could not run, so confirm this is not a production host.\"}}'; exit 0; }; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_navigate_prod_gate.py\"; [ -f \"$s\" ] || ask; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] && continue; [ $r -eq 0 ] && exit 0; [ $r -eq 2 ] && exit 2; ask; done; ask",
             "timeout": 5
           }
         ]

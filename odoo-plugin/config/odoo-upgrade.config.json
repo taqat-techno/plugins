@@ -21,5 +21,6 @@
     "15": ["odoo15[/\\\\]", "odoo-15", "[/\\\\]v15[/\\\\]", "15\\.0"],
     "14": ["odoo14[/\\\\]", "odoo-14", "[/\\\\]v14[/\\\\]", "14\\.0"]
   },
-  "default_target_version": 19
+  "default_target_version": 19,
+  "detect_source_tree": true
 }

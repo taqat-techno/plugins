@@ -79,7 +79,9 @@ inherits Claude Code's environment, so exporting the variable inside the
 session (a Bash tool call, another shell) has no effect; restart Claude Code.
 
 Exit codes: 0 allow / ask / deny (JSON on stdout); 2 block (reason on stderr).
-Any internal error fails open (exit 0), as does an unparseable payload.
+An unparseable payload exits 0. In a project that has a qa-browser config, a gate that
+crashes or runs out of time asks the user instead of letting the action through; with no
+config there is nothing to protect and it exits 0.
 """
 
 from __future__ import annotations
@@ -91,6 +93,7 @@ import re
 import shlex
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -640,8 +643,44 @@ def gate_bash(command: str, config_path: Path) -> int:
     return 0
 
 
+# Set once main() knows this project uses qa-browser. From then on a crash or a timeout
+# must not let the action through unchecked.
+_ARMED = {"on": False}
+_COULD_NOT_RUN = ("[qa-browser] The production gate could not finish its check for this "
+                  "action. Approve only if the target is not a production host.")
+
+
+def _watchdog(seconds: float) -> None:
+    def _expire():
+        if _ARMED["on"]:
+            try:
+                hooklib.ask(_COULD_NOT_RUN)
+                sys.stdout.flush()
+            except Exception:
+                pass
+        os._exit(0)
+    timer = threading.Timer(seconds, _expire)
+    timer.daemon = True
+    timer.start()
+
+
+def _run() -> None:
+    try:
+        code = main()
+    except SystemExit:
+        raise
+    except Exception:
+        if os.environ.get("HOOKLIB_DEBUG"):
+            import traceback
+            traceback.print_exc()
+        if _ARMED["on"]:
+            hooklib.ask(_COULD_NOT_RUN)
+        code = 0
+    sys.exit(code if isinstance(code, int) else 0)
+
+
 def main() -> int:
-    hooklib.watchdog(4.5)
+    _watchdog(4.5)
     payload = hooklib.read_payload()
     if payload is None:
         return 0
@@ -655,6 +694,7 @@ def main() -> int:
         config_path = find_config()
         if not isinstance(command, str) or config_path is None:
             return 0  # the Bash check runs only in a project that uses qa-browser
+        _ARMED["on"] = True
         return gate_bash(command, config_path)
 
     targets = list(collect(tool_name, tool_input))
@@ -662,6 +702,7 @@ def main() -> int:
         return 0
 
     config_path = find_config()
+    _ARMED["on"] = config_path is not None
     config = load_config(config_path) if config_path else {}
     if config_path and has_inline_secrets(config) and is_tracked(config_path):
         hooklib.deny(f"[qa-browser] {CONFIG_FILENAME} holds inline credentials and is "
@@ -699,4 +740,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    hooklib.run(main)  # fail open: the gate is best-effort, never a crash-blocker
+    _run()

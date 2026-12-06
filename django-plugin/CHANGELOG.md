@@ -3,6 +3,14 @@
 All notable changes to the `django` plugin are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); this plugin uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.2] - 2026-12-05
+
+### Fixed
+- Destructive commands sent through the PowerShell tool (`flush`, `reset_db`, `migrate <app> zero`, `dropdb`, destructive SQL) now reach the guard. It was registered for Bash only.
+
+### Removed
+- Hooks: removed 7 registrations of the destructive-command guard that could never act (`FLUSH`, `Flush`, `RESET_DB`, `Reset_db`, `ZERO`, `Zero`, `--FAKE`). The guard compares these subcommands in lowercase only, so each of them started a process and stayed silent. The lowercase entries and the `DROP`/`TRUNCATE` case variants (SQL is case-insensitive) are unchanged.
+
 ## [0.6.1] - 2026-11-09
 
 ### Fixed

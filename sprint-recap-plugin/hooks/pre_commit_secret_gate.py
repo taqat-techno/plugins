@@ -24,6 +24,8 @@ Decisions:
       .sprint-recap.local.json          (base URLs + every role's password)
       .sprint-recap/credentials/**      (generated plaintext credential pages)
       *-credentials.html                (the generated file, moved anywhere)
+      credentials.html                  (bare name: BLOCK in a sprint-recap project; anywhere
+                                         else it is a common template name, so "ask")
       .sprint-recap/**/.auth/           (Playwright storage state: live cookies)
   * `git add -f/--force` in a sprint-recap project -> permissionDecision "ask".
     Force-adding bypasses the ignore rules that keep those files out; the user
@@ -50,10 +52,16 @@ try:
 except Exception:
     pass
 
+# The generated page is named <sprint>-credentials.html and keeps that name when it is moved out
+# of .sprint-recap/, so that form blocks anywhere. A bare `credentials.html` is a common template
+# name in other projects: outside a sprint-recap project the user is asked instead of blocked.
+_GENERIC_NAME = re.compile(r"[-\w]*credentials\.html", re.IGNORECASE)
+_GENERATED_NAME = re.compile(r"[-\w]+-credentials\.html", re.IGNORECASE)
+
 SECRET_PATTERNS = [
     re.compile(r"\.sprint-recap\.local\.json", re.IGNORECASE),
     re.compile(r"\.sprint-recap[\\/]credentials", re.IGNORECASE),
-    re.compile(r"[-\w]*credentials\.html", re.IGNORECASE),
+    _GENERIC_NAME,
     # Versions before 0.4 cached each role's storage state (cookies) at
     # .sprint-recap/runs/<sprint>/<capture dir>/.auth/<role>.json.
     re.compile(r"\.sprint-recap[\\/](?:[^\s'\"|;&]*[\\/])?\.auth(?![\w.-])", re.IGNORECASE),
@@ -186,16 +194,25 @@ def main() -> int:
         return 0
     tool_input = hooklib.tool_input(payload) or payload.get("toolInput") or {}
     raw_command = str(tool_input.get("command") or "") if isinstance(tool_input, dict) else ""
-    if "git" not in raw_command:
+    if "git" not in raw_command.lower():
         return 0
     bearing = path_bearing(raw_command)
     segments = git_staging_segments(bearing)
     if not segments:
         return _backstop(bearing)
 
+    in_project = in_sprint_recap_project(str(payload.get("cwd") or os.getcwd()))
     for _sub, args in segments:
         for pattern in SECRET_PATTERNS:
             hit = pattern.search(args)
+            if (hit and pattern is _GENERIC_NAME and not in_project
+                    and not _GENERATED_NAME.fullmatch(hit.group(0))):
+                hooklib.ask(
+                    "[sprint-recap] This command stages " + hit.group(0) + ". sprint-recap "
+                    "writes plaintext logins to a file with that name. Allow it only if this "
+                    "file holds no passwords."
+                )
+                return 0
             if hit:
                 print(
                     "[sprint-recap] BLOCKED: this command stages a credential "
@@ -213,7 +230,7 @@ def main() -> int:
     if _backstop_hit(bearing):
         return _backstop(bearing)
 
-    if not in_sprint_recap_project(str(payload.get("cwd") or os.getcwd())):
+    if not in_project:
         return 0
 
     adds = [args for sub, args in segments if sub == "add"]

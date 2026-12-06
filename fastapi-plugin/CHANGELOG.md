@@ -3,6 +3,14 @@
 All notable changes to the `fastapi` plugin are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); this plugin uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.2] - 2026-12-05
+
+### Fixed
+- Destructive commands sent through the PowerShell tool (`alembic downgrade base`, `dropdb`, destructive SQL) now reach the guard. It was registered for Bash only.
+
+### Removed
+- Hooks: removed 4 registrations of the destructive-command guard that could never act (`DOWNGRADE`, `Downgrade`, `STAMP`, `Stamp`). The guard compares Alembic subcommands in lowercase only. The lowercase entries and the `DROP`/`TRUNCATE` case variants are unchanged.
+
 ## [0.6.1] - 2026-11-09
 
 ### Fixed

@@ -15,7 +15,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "^mcp__(plugin_devops_)?azure-devops__(wit_create_work_item|wit_update_work_item|wit_add_work_item_comment|wit_work_items_link|repo_create_pull_request)$",
+        "matcher": "^mcp__(plugin_devops_)?azure-devops__(wit_create_work_item|wit_update_work_item|wit_add_work_item_comment|repo_create_pull_request)$",
         "hooks": [
           {
             "type": "command",
@@ -25,7 +25,7 @@
         ]
       },
       {
-        "matcher": "^mcp__(plugin_devops_)?azure-devops__(pipelines_(run_pipeline|create_pipeline|update_build_stage|download_artifact)|repo_(update_pull_request|update_pull_request_reviewers|vote_pull_request|create_branch|update_pull_request_thread|create_pull_request_thread|reply_to_comment)|wit_(update_work_items_batch|add_child_work_items|work_item_unlink|add_artifact_link|link_work_item_to_pull_request|update_work_item_comment)|wiki_create_or_update_page|work_(update_team_capacity|create_iterations|assign_iterations)|testplan_(create_test_plan|create_test_suite|create_test_case|add_test_cases_to_suite|update_test_case_steps))$",
+        "matcher": "^mcp__(plugin_devops_)?azure-devops__(pipelines_(run_pipeline|create_pipeline|update_build_stage|download_artifact)|repo_(update_pull_request|update_pull_request_reviewers|vote_pull_request|create_branch|update_pull_request_thread|create_pull_request_thread|reply_to_comment)|wit_(update_work_items_batch|add_child_work_items|work_items_link|work_item_unlink|add_artifact_link|link_work_item_to_pull_request|update_work_item_comment)|wiki_create_or_update_page|work_(update_team_capacity|create_iterations|assign_iterations)|testplan_(create_test_plan|create_test_suite|create_test_case|add_test_cases_to_suite|update_test_case_steps))$",
         "hooks": [
           {
             "type": "command",
@@ -35,7 +35,7 @@
         ]
       },
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
@@ -63,13 +63,13 @@
           },
           {
             "type": "command",
-            "if": "Bash(*PUSH*)",
+            "if": "PowerShell(*az*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_write_gate.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "Bash(*Push*)",
+            "if": "PowerShell(*push*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_write_gate.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }

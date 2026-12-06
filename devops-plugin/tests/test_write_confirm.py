@@ -29,7 +29,7 @@ WRITE_GATE = PLUGIN / "rules" / "write-gate.md"
 PREFIX = "mcp__plugin_devops_azure-devops__"
 LEGACY = "mcp__azure-devops__"
 VALIDATED = ["wit_create_work_item", "wit_update_work_item", "wit_add_work_item_comment",
-             "wit_work_items_link", "repo_create_pull_request"]
+             "repo_create_pull_request"]
 READS = ["wit_get_work_item", "wit_my_work_items", "repo_get_pull_request_by_id",
          "pipelines_get_builds", "wiki_get_page_content", "repo_list_pull_request_threads",
          "testplan_list_test_cases", "work_get_team_capacity"]
@@ -196,3 +196,18 @@ class TestValidatorUnchanged:
         hso = json.loads(out)["hookSpecificOutput"]
         assert code == 0 and "permissionDecision" not in hso
         assert "not a GUID" in hso["additionalContext"]
+
+
+class TestLinkingIsConfirmed:
+    """wit_work_items_link sat in the validate matcher, whose script has no branch for it,
+    so linking work items ran with no confirmation at all."""
+
+    @pytest.mark.parametrize("prefix", [PREFIX, LEGACY])
+    def test_link_is_routed_to_the_ask_gate_only(self, prefix):
+        assert routed(prefix + "wit_work_items_link") == {"pre_write_confirm.py"}
+
+    def test_link_asks(self, tmp_path):
+        code, out, err = run(CONFIRM, {"tool_name": PREFIX + "wit_work_items_link",
+                                       "tool_input": {"project": "Demo", "id": 12}}, tmp_path)
+        assert code == 0, err
+        assert "wit work items link" in ask_reason(out)

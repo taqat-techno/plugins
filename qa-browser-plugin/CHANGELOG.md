@@ -2,6 +2,12 @@
 
 All notable changes to `qa-browser-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [0.9.8] - 2026-12-06
+
+### Fixed
+- Production gate: in a project that has `.qa-browser.local.json`, a gate that crashes, runs out of time or cannot start (missing script or Python) now asks you instead of letting the navigation through unchecked.
+- Do-not-click list: a click that carries only an element id (chrome-devtools `click`) can't be matched, so the hook now gives Claude the list to check against its snapshot. It used to stay silent.
+
 ## [0.9.7] - 2026-11-23
 
 ### Added

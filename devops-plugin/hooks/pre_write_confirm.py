@@ -9,7 +9,7 @@ confirmation prompt. The gated tool set lives in rules/write-gate.md (list) and
 the hooks.json matcher (enforcement); tests/test_write_confirm.py keeps the two
 in sync. This script holds no tool list of its own.
 
-The five tools validated by pre_write_validate.py are NOT routed here.
+The four tools validated by pre_write_validate.py are NOT routed here.
 
 Stdlib-only (plus the vendored hooklib). Fail-OPEN (no output, exit 0) on any
 internal error or after 8s: the normal Claude Code permission flow still applies.

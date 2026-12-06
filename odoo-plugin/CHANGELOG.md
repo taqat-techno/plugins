@@ -2,6 +2,12 @@
 
 All notable changes to `odoo-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [4.8.1] - 2026-12-06
+
+### Fixed
+- Core-file guard: it now refuses edits under `addons/` and `odoo/` of any folder that holds `odoo-bin`, whatever the checkout is called. Before, only folders named like `odoo19` or `odoo-19.0` were recognised, and even there the top-level `addons/` folder (`odoo19/addons/sale/...`) was not covered. A project can switch this off with `"detect_source_tree": false` in its `odoo-upgrade.config.json`.
+- Data-destroying commands sent through the PowerShell tool (`docker compose down -v`, `dropdb`, `db_manager` drops) now reach the volume guard. It was registered for Bash only.
+
 ## [4.8.0] - 2026-11-26
 
 **`spreadsheet-dashboards` 0.4.0: dashboards on lists and reporting views.** Until now the skill

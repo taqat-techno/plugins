@@ -343,6 +343,56 @@ def test_core_files_denied(path):
     assert out["permissionDecision"] == "deny"
 
 
+def _source_tree(tmp_path, name):
+    """A minimal Odoo source checkout under any folder name: odoo-bin, addons/, odoo/."""
+    root = tmp_path / name
+    (root / "addons" / "sale" / "models").mkdir(parents=True)
+    (root / "odoo" / "addons" / "base").mkdir(parents=True)
+    (root / "odoo-bin").write_text("# odoo-bin stand-in", encoding="utf-8")
+    return root
+
+
+@pytest.mark.parametrize("name", ["odoo19", "odoo-c-19", "odoo-ce", "community"])
+@pytest.mark.parametrize("inner", ["addons/sale/models/sale.py", "odoo/addons/base/x.py",
+                                   "odoo/fields.py"])
+def test_any_source_checkout_is_core_whatever_its_name(tmp_path, name, inner):
+    root = _source_tree(tmp_path, name)
+    _, out = run_hook("upgrade/guard_core_odoo.py", _write(str(root / inner), "x"))
+    assert out and out["permissionDecision"] == "deny"
+
+
+def test_source_checkout_found_from_a_relative_path(tmp_path):
+    root = _source_tree(tmp_path, "odoo-ce")
+    payload = _write("addons/sale/models/sale.py", "x")
+    payload["cwd"] = str(root)
+    _, out = run_hook("upgrade/guard_core_odoo.py", payload, cwd=root)
+    assert out and out["permissionDecision"] == "deny"
+
+
+@pytest.mark.parametrize("inner", ["projects/acme/acme_sale/models/sale.py",
+                                   "custom_addons/acme_sale/models/sale.py", "odoo-bin.notes"])
+def test_custom_code_beside_a_checkout_is_not_core(tmp_path, inner):
+    root = _source_tree(tmp_path, "odoo-ce")
+    assert run_hook("upgrade/guard_core_odoo.py", _write(str(root / inner), "x")) == (0, None)
+
+
+def test_addons_folder_without_odoo_bin_is_not_core(tmp_path):
+    path = tmp_path / "myproject" / "addons" / "acme_sale" / "models" / "sale.py"
+    assert run_hook("upgrade/guard_core_odoo.py", _write(str(path), "x")) == (0, None)
+
+
+def test_project_config_can_switch_source_tree_detection_off(tmp_path):
+    root = _source_tree(tmp_path, "odoo-ce")
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / "odoo-upgrade.config.json").write_text(
+        json.dumps({"core_path_patterns": [], "detect_source_tree": False}), encoding="utf-8")
+    code, out = run_hook("upgrade/guard_core_odoo.py",
+                         _write(str(root / "addons/sale/models/sale.py"), "x"),
+                         CLAUDE_PROJECT_DIR=str(project))
+    assert (code, out) == (0, None)
+
+
 @pytest.mark.parametrize("path", [
     "/home/jane/.odoo-mcp/profiles.json",
     "C:\\Users\\jane\\.odoo-mcp\\profiles.json",

@@ -42,6 +42,9 @@ DEFAULT_CONFIG = {
         "14": [r"odoo14[/\\]", r"odoo-14", r"[/\\]v14[/\\]", r"14\.0"],
     },
     "default_target_version": 19,
+    # Also treat addons/ and odoo/ of any folder that holds odoo-bin as core,
+    # whatever the checkout is called. A project sets this to false to opt out.
+    "detect_source_tree": True,
 }
 
 

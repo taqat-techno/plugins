@@ -3,6 +3,12 @@
 All notable changes to the sprint-recap plugin are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-06
+
+### Fixed
+- Commit gate: a bare `credentials.html` outside a sprint-recap project now asks instead of blocking with no way through; it is a common template name in other projects. Inside a sprint-recap project, and for the generated `<sprint>-credentials.html` name anywhere, it still blocks.
+- Commit gate: `GIT` and `Git.exe` are recognised as git, and the gate is registered for the PowerShell tool as well as Bash.
+
 ## [0.5.0] - 2026-11-09
 
 ### Changed

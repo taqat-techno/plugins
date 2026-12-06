@@ -99,7 +99,7 @@ For each environment, the user can configure a **do-not-click** selector list:
 
 Before any click action, check the target against the skiplist yourself. A match means the click does not happen; the row is BLOCKED with the named precondition "matches do-not-click rule".
 
-The plugin's `pre_click_skiplist.py` hook backs this up for Playwright MCP: a `browser_click` whose `target` equals a `doNotClick` selector, or whose element description contains a `doNotClickText` entry (or the text of a `:has-text('...')` selector), is put to the user as a permission prompt. chrome-devtools-mcp's `click` sends only an element uid, which the hook cannot interpret, so there this skill is the only guard. Keep `doNotClickText` filled in (`"Refund"`, `"Delete account"`): it is what the hook can actually match.
+The plugin's `pre_click_skiplist.py` hook backs this up for Playwright MCP: a `browser_click` whose `target` equals a `doNotClick` selector, or whose element description contains a `doNotClickText` entry (or the text of a `:has-text('...')` selector), is put to the user as a permission prompt. chrome-devtools-mcp's `click` sends only an element uid, which the hook cannot interpret. There it hands you the do-not-click list as context on each click: read the element's text in your latest snapshot, and if it matches an entry, stop and ask the user. Keep `doNotClickText` filled in (`"Refund"`, `"Delete account"`): it is what the hook can actually match.
 
 The skiplist is **additive** — destructive selectors that the project knows should never be clicked outside synthetic environments. Examples worth adding by default:
 

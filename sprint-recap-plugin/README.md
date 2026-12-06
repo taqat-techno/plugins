@@ -76,7 +76,7 @@ None.
 | Hook | Event | What it does | Can block? |
 |------|-------|--------------|-----------|
 | `session_start_config_check.py` | SessionStart (`startup`) | Only in a project that uses sprint-recap: reports a tracked or un-ignored `.sprint-recap.local.json`, credential pages present or tracked, and leftover `.auth/` session cookies from older versions, as context for Claude. Silent otherwise | No |
-| `pre_commit_secret_gate.py` | PreToolUse (`Bash`) | Looks only at git commands that will run (not at `echo`, `grep`, commit messages or heredoc bodies). Blocks staging of `.sprint-recap.local.json`, `.sprint-recap/credentials/**`, `*-credentials.html` and `.sprint-recap/**/.auth/` in any repository. In a sprint-recap project it also asks before `git add --force` and adds a note on a broad `git add -A` | Yes: staging a credential artifact (exit 2). `git add --force` gets an ask, not a block |
+| `pre_commit_secret_gate.py` | PreToolUse (`Bash\|PowerShell`) | Looks only at git commands that will run (not at `echo`, `grep`, commit messages or heredoc bodies). Blocks staging of `.sprint-recap.local.json`, `.sprint-recap/credentials/**`, `*-credentials.html` and `.sprint-recap/**/.auth/` in any repository. In a sprint-recap project it also asks before `git add --force` and adds a note on a broad `git add -A` | Yes: staging a credential artifact (exit 2). `git add --force` gets an ask, not a block |
 
 ## Configuration
 

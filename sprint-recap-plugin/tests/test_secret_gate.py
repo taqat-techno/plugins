@@ -288,3 +288,39 @@ class MatchesTheCommandThatRuns(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class BareCredentialsName(unittest.TestCase):
+    """`credentials.html` with no sprint prefix is a common template name elsewhere."""
+
+    def test_asks_outside_a_sprint_recap_project(self):
+        code, out, err = run_full("git add templates/credentials.html")
+        self.assertEqual(code, ALLOW, err)
+        self.assertIn("credentials.html", ask_reason(out))
+
+    def test_still_blocks_inside_a_sprint_recap_project(self):
+        self.assertEqual(run("git add templates/credentials.html", PROJECT), BLOCK)
+
+    def test_generated_name_still_blocks_outside_a_project(self):
+        self.assertEqual(run("git add docs/sprint-3-credentials.html"), BLOCK)
+
+
+class GitInAnyCase(unittest.TestCase):
+    """Windows runs `GIT` and `Git.exe` as git, so the gate must not key on lowercase."""
+
+    def test_uppercase_program_name(self):
+        self.assertEqual(run("GIT add .sprint-recap.local.json"), BLOCK)
+
+    def test_mixed_case_exe(self):
+        self.assertEqual(run("Git.exe add .sprint-recap.local.json"), BLOCK)
+
+
+class PowerShellIsRegistered(unittest.TestCase):
+    def test_gate_is_wired_for_both_shells(self):
+        data = json.loads((HOOK.parent / "hooks.json").read_text(encoding="utf-8"))
+        conds = {h.get("if") for e in data["hooks"]["PreToolUse"] for h in e["hooks"]}
+        for cond in ("Bash(*git*)", "Bash(*Git*)", "Bash(*GIT*)"):
+            self.assertIn(cond, conds)
+        self.assertIn("PowerShell(*git*)", conds)
+        matchers = {e["matcher"] for e in data["hooks"]["PreToolUse"]}
+        self.assertEqual(matchers, {"Bash|PowerShell"})

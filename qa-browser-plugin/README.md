@@ -1,6 +1,6 @@
 # qa-browser
 
-![Version](https://img.shields.io/badge/version-0.9.7-blue.svg)
+![Version](https://img.shields.io/badge/version-0.9.8-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 ## What it does
@@ -43,7 +43,7 @@ Then install one browser MCP server and restart Claude Code. Quick start:
 | Console messages | yes | yes | yes (`read_console_messages`) |
 | Network request list | yes, as a list (not HAR) | yes, as a list (not HAR) | yes, as a list |
 | Fresh state per role | `--isolated` or one `--storage-state` per role | `new_page` shares the profile; use `--isolated` and restart between roles | your own profile: log out and clear site data |
-| Do-not-click hook can see the target | yes (`element` description, `target`) | no (only an element `uid`) | no |
+| Do-not-click hook can see the target | yes (`element` description, `target`) | no (only an element `uid`; the hook gives Claude the list to check instead) | no |
 | Mask secrets in tool responses | `--secrets <dotenv>` | no | no |
 
 ## Commands
@@ -94,7 +94,7 @@ All skills are model-invoked (`user-invocable: false`).
 | `hooks/pre_navigate_prod_gate.py` (shell) | PreToolUse `Bash` / `PowerShell`, only when a `.qa-browser.local.json` exists | Blocks `curl` / `wget` / httpie (`http`, `https`) / `xh` / `aria2c` / `Invoke-WebRequest` / `Invoke-RestMethod` aimed at a production host (other hosts pass silently). Denies a command that names a role credential variable outside the allow-list. | Yes |
 | `hooks/pre_click_skiplist.py` | PreToolUse: `browser_click`, `click` | Asks the user when a click's `target` equals a `doNotClick` selector or its element description contains a `doNotClickText` entry | Asks |
 
-All hooks use the portable launcher (`python3`, `python`, `py -3`), share `hooks/_vendor/hooklib.py`, and fail open on bad input.
+All hooks use the portable launcher (`python3`, `python`, `py -3`), share `hooks/_vendor/hooklib.py`, and fail open on bad input. One exception: in a project that has `.qa-browser.local.json`, a production gate that crashes, times out or cannot start asks you instead of letting the action through.
 
 **Production host gate.** Decided on the URL's hostname only, never the path (`/products` is not "prod"):
 

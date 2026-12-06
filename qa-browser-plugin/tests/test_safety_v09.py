@@ -184,8 +184,17 @@ class ClickSkiplist(unittest.TestCase):
     def test_harmless_click_silent(self):
         self.assertEqual(self.run_click({"element": "Next page", "target": "e9"}), (0, "", ""))
 
-    def test_chrome_devtools_uid_click_silent(self):
-        self.assertEqual(self.run_click({"uid": "1_23"}, tool=CD + "click"), (0, "", ""))
+    def test_chrome_devtools_uid_click_hands_over_the_list(self):
+        # A uid says nothing about the button, so the hook cannot match it. It must not stay
+        # silent either: Claude gets the list to check against its snapshot.
+        code, out, err = self.run_click({"uid": "1_23"}, tool=CD + "click")
+        self.assertEqual((code, err), (0, ""))
+        h = hso(out)
+        self.assertNotIn("permissionDecision", h)
+        self.assertIn("Delete account", h["additionalContext"])
+
+    def test_uid_click_is_silent_without_a_skiplist(self):
+        self.assertEqual(self.run_click({"uid": "1_23"}, tool=CD + "click", cfg={}), (0, "", ""))
 
     def test_no_config_or_garbage_fails_open(self):
         self.assertEqual(self.run_click({"element": "Delete account"}, cfg=None), (0, "", ""))

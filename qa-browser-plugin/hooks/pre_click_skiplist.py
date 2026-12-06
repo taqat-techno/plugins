@@ -19,8 +19,8 @@ What the hook can see depends on the browser server: Playwright MCP's
 `browser_click` carries a human-readable `element` description and a `target`
 (snapshot ref or selector), so both lists apply. chrome-devtools-mcp's `click`
 carries only an element `uid`, which says nothing about the button, so the
-hook cannot match it; the `safe-destructive-testing` skill is the only guard
-there.
+hook cannot match it. For such a click it hands Claude the skiplist as context,
+to check the element's text in the latest snapshot before clicking.
 
 No config, or no skiplist, means no output. Any error fails open (exit 0).
 """
@@ -107,6 +107,18 @@ def main() -> int:
     except Exception:
         return 0
     if not isinstance(config, dict):
+        return 0
+    readable = any(isinstance(tool_input.get(k), str) and tool_input.get(k).strip()
+                   for k in set(SELECTOR_KEYS + TEXT_KEYS))
+    if not readable:
+        entries = _strings(config.get("doNotClick")) + _strings(config.get("doNotClickText"))
+        if entries:
+            hooklib.context(
+                "PreToolUse",
+                "[qa-browser] This click names only an element id, so the do-not-click list in "
+                f"{CONFIG_FILENAME} cannot be checked automatically. The list is: "
+                + "; ".join(entries[:20]) + ". Read the element's text in your latest "
+                "snapshot. If it matches an entry, stop and ask the user before clicking.")
         return 0
     hit = match(tool_input, config)
     if hit:

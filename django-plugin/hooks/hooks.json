@@ -25,7 +25,7 @@
         ]
       },
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
@@ -53,31 +53,7 @@
           },
           {
             "type": "command",
-            "if": "Bash(*FLUSH*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Flush*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
             "if": "Bash(*reset_db*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*RESET_DB*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Reset_db*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           },
@@ -89,25 +65,7 @@
           },
           {
             "type": "command",
-            "if": "Bash(*ZERO*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Zero*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
             "if": "Bash(*--fake*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*--FAKE*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           },
@@ -126,6 +84,42 @@
           {
             "type": "command",
             "if": "Bash(*Truncate*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*drop*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*flush*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*reset_db*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*zero*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*--fake*)",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*truncate*)",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }

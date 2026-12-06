@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.5.1] - 2026-12-05
+
+### Fixed
+- Linking work items (`wit_work_items_link`) now asks for confirmation. It was routed to the validation hook, which has no check for it, so it ran with no prompt.
+- `az` writes and `git push` to an Azure DevOps remote sent through the PowerShell tool now reach the write gate. It was registered for Bash only.
+
+### Removed
+- Hooks: removed 2 registrations of the Azure DevOps write gate that could never act (`PUSH`, `Push`). The gate matches the git subcommand `push` exactly, so they only started a process.
+
 ## [8.5.0] - 2026-11-23
 
 ### Added

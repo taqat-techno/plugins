@@ -99,7 +99,7 @@ class TestSubagentsAreReadOnly:
         text = _text(PLUGIN / "agents" / "pr-reviewer.md")
         assert "Never run `git push`" in text and "pre_bash_write_gate.py" in text
         groups = json.loads(_text(PLUGIN / "hooks" / "hooks.json"))["hooks"]["PreToolUse"]
-        bash = [g for g in groups if g["matcher"] == "Bash"]
+        bash = [g for g in groups if "Bash" in g["matcher"].split("|")]
         assert len(bash) == 1 and "pre_bash_write_gate.py" in bash[0]["hooks"][0]["command"]
 
     def test_write_gate_says_subagents_never_write(self):

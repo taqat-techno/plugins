@@ -41,12 +41,31 @@ _GUARD_RE = re.compile(r"(^|/)\.odoo-mcp/(profiles\.json|backups/)", re.IGNORECA
 _SH_GUARD_RE = re.compile(r"(^|/)\.odoo-mcp/(odoo-sh\.json|sh-backups/)", re.IGNORECASE)
 
 
-def _core_patterns():
+def _config():
     try:
         from config_loader import load_config
-        return load_config().get("core_path_patterns", [])
+        return load_config()
     except Exception:
-        return []
+        return {}
+
+
+def _in_source_tree(normalized: str, cwd: str) -> bool:
+    """True when the file is under `addons/` or `odoo/` of a folder that holds `odoo-bin`.
+
+    The name patterns only know folders called `odoo19` or `odoo-19.0`. A checkout under any
+    other name (`odoo-ce`, `community`, `src/odoo`) is still the framework, and `odoo-bin` at
+    its top is what says so. Only existing ancestors are probed: one `isfile` per candidate.
+    """
+    path = normalized
+    if not os.path.isabs(path):
+        path = os.path.join(cwd or os.getcwd(), path).replace("\\", "/")
+    parts = path.split("/")
+    for i in range(len(parts) - 1, 0, -1):
+        if parts[i] in ("addons", "odoo"):
+            root = "/".join(parts[:i])
+            if root and os.path.isfile(root + "/odoo-bin"):
+                return True
+    return False
 
 
 def main() -> int:
@@ -76,17 +95,29 @@ def main() -> int:
             "--approved-by." % file_path)
         return 0
 
-    for pattern in _core_patterns():
+    config = _config()
+    core = False
+    for pattern in config.get("core_path_patterns", []):
         try:
             if re.search(pattern, normalized):
-                hooklib.deny(
-                    "BLOCKED: Cannot modify core Odoo file: %s\n"
-                    "Core framework files (odoo/addons/, odoo/*.py) must not be edited.\n"
-                    "Use model/view inheritance in a custom module instead. A project can "
-                    "change these patterns in its own odoo-upgrade.config.json." % file_path)
-                return 0
+                core = True
+                break
         except re.error:
             continue  # Skip malformed user-provided patterns
+    if not core and config.get("detect_source_tree", True):
+        try:
+            core = _in_source_tree(normalized, str(payload.get("cwd") or ""))
+        except Exception:
+            core = False
+    if core:
+        hooklib.deny(
+            "BLOCKED: Cannot modify core Odoo file: %s\n"
+            "Core framework files (addons/ and odoo/ of an Odoo source checkout) must not "
+            "be edited.\n"
+            "Use model/view inheritance in a custom module instead. A project can change "
+            "the patterns, or set \"detect_source_tree\": false, in its own "
+            "odoo-upgrade.config.json." % file_path)
+        return 0
 
     try:   # advisory only: a migration script that cannot run, or an edit to a shipped one
         from migration_advice import advise

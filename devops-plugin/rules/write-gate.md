@@ -93,14 +93,14 @@ matcher and this table list exactly the same tools.
 |--------|-----------------------------------------------|
 | Pipelines | `pipelines_run_pipeline`, `pipelines_create_pipeline`, `pipelines_update_build_stage`, `pipelines_download_artifact` (writes files to a local path) |
 | Repos / PRs | `repo_update_pull_request` (complete / merge / abandon / edit), `repo_update_pull_request_reviewers`, `repo_vote_pull_request`, `repo_create_branch`, `repo_create_pull_request_thread`, `repo_update_pull_request_thread`, `repo_reply_to_comment` |
-| Work items | `wit_update_work_items_batch`, `wit_add_child_work_items`, `wit_work_item_unlink`, `wit_add_artifact_link`, `wit_link_work_item_to_pull_request`, `wit_update_work_item_comment` |
+| Work items | `wit_update_work_items_batch`, `wit_add_child_work_items`, `wit_work_items_link`, `wit_work_item_unlink`, `wit_add_artifact_link`, `wit_link_work_item_to_pull_request`, `wit_update_work_item_comment` |
 | Wiki | `wiki_create_or_update_page` |
 | Work / iterations | `work_update_team_capacity`, `work_create_iterations`, `work_assign_iterations` |
 | Test plans | `testplan_create_test_plan`, `testplan_create_test_suite`, `testplan_create_test_case`, `testplan_add_test_cases_to_suite`, `testplan_update_test_case_steps` |
 
-The five tools in the CREATE/UPDATE tables above (`wit_create_work_item`,
-`wit_update_work_item`, `wit_add_work_item_comment`, `wit_work_items_link`,
-`repo_create_pull_request`) are instead routed to `hooks/pre_write_validate.py`
+The four tools in the CREATE/UPDATE tables above (`wit_create_work_item`,
+`wit_update_work_item`, `wit_add_work_item_comment`, `repo_create_pull_request`)
+are instead routed to `hooks/pre_write_validate.py`
 (process-preset state checks, optional role/naming rules, mention and repo-GUID
 validation) and are not in the ask gate. That hook asks (`permissionDecision: "ask"`)
 on a rule violation or a state the active preset does not define; it hard-blocks only
