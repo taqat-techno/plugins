@@ -18,7 +18,7 @@ Sources: `src/ragtools/service/run.py`, `app.py`, `startup.py`
    - Creates `Settings()` (loads config file + env vars).
    - Validates configured project paths; logs warnings for missing paths.
    - Creates `QdrantOwner` — loads encoder (`SentenceTransformer("all-MiniLM-L6-v2", device="cpu")`) and opens Qdrant client.
-   - Ensures the `markdown_kb` collection exists.
+   - Ensures the collection exists (`markdown_kb` under the `shared` strategy; one per project under `per_project`).
 5. Post-startup thread (5-second `threading.Timer`):
    - Polls `/health` until ready (up to 30 seconds).
    - Starts the file watcher (auto-starts unconditionally if there are enabled projects).
@@ -33,7 +33,7 @@ Sources: `src/ragtools/service/run.py`, `app.py`, `startup.py`
 User/Claude → rag search / MCP search_knowledge_base / Admin panel search
   → Searcher.search(query)
   → encoder.encode_query(query) [LRU cache]
-  → client.query_points(collection="markdown_kb", query_vector,
+  → client.query_points(collection=<markdown_kb, or the project's own collection under per_project>, query_vector,
                         filter={project_id}, top_k=10, score_threshold=0.3)
   → formatter.format_context(results)  # full / compact / brief
   → Return with HIGH/MODERATE/LOW confidence labels
@@ -82,7 +82,7 @@ This means most commands work even when the service is stopped, **at the cost of
 
 | Endpoint | Purpose |
 |----------|---------|
-| `GET /health` | Lightweight ready check — `{"status":"ready","collection":"markdown_kb"}` |
+| `GET /health` | Lightweight ready check — `{"status":"ready","collection":"markdown_kb", ...}` under `shared`, `"collection":"30 collections (per_project)"` under `per_project`. `collection` is a label, not a name to query |
 | `GET /api/status` | Full index stats (files, chunks, projects, last_indexed) |
 | `GET /api/projects` | Configured projects with file/chunk counts |
 | `POST /api/projects` | Add project |

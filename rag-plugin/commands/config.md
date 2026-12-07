@@ -219,6 +219,7 @@ Commands must **never** edit inside the markers. Detect, splice, replace, or del
 1. Resolve the target CLAUDE.md path per the rules above.
 2. If the file does not exist → print `CLAUDE.md rule: not installed (target file missing: <path>)`.
 3. If the file exists → `grep -n 'rag-plugin:retrieval-rule:begin' <path>`:
+   - No match, but `grep -n 'rag-plugin:retrieval-rule:end' <path>` matches → `CLAUDE.md rule: not installed — orphan end marker at <path>:<line> (no begin marker); install will ask before removing it`
    - No match → `CLAUDE.md rule: not installed (target file: <path>)`
    - Match → extract version from the begin-marker line, compare against bundled version in `${CLAUDE_PLUGIN_ROOT}/rules/claude-md-retrieval-rule.md`, report one of:
      - `CLAUDE.md rule: installed v<N> — up to date`
@@ -242,6 +243,7 @@ The install path is idempotent: running it twice on an already-installed rule pr
 
 4. **Decide the action:**
    - File missing → **create** with just the rule block + trailing newline
+   - File present, no begin marker, but an end marker exists → **stop and ask** (rule file step 3a): show the orphan line with its number and the lines around it, and ask whether to delete that one line. `--yes` does not answer this question. Appending without removing it leaves two end markers and breaks the next upgrade.
    - File present, no begin marker → **append** the rule block (prefixed by a blank line for separation)
    - File present, begin marker exists, version matches → **no-op** (print "already at v<N>")
    - File present, begin marker exists, version differs → **upgrade**: splice the begin→end range with the new block

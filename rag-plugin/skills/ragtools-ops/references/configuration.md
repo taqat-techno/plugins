@@ -58,7 +58,7 @@ All settings can be overridden via env vars. Full list from `src/ragtools/config
 | `RAG_CONFIG_PATH` | auto | Override config file location |
 | `RAG_DATA_DIR` | auto | Override data directory |
 | `RAG_QDRANT_PATH` | `data/qdrant` | Qdrant local storage path |
-| `RAG_COLLECTION_NAME` | `markdown_kb` | Collection name (single, don't change) |
+| `RAG_COLLECTION_NAME` | `markdown_kb` | Collection name under the `shared` strategy (don't change). Under `collection_strategy = "per_project"` each project has its own collection and this name is not used |
 | `RAG_EMBEDDING_MODEL` | `all-MiniLM-L6-v2` | Model name (don't change without rebuild) |
 | `RAG_CHUNK_SIZE` | `400` | Target tokens per chunk |
 | `RAG_CHUNK_OVERLAP` | `100` | Overlap tokens |

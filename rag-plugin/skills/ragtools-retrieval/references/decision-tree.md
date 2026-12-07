@@ -33,12 +33,17 @@ Question arrives
    │
    ├─ 3. Route by question shape (see the table in SKILL.md)
    │
-   ├─ 4. ALWAYS pass project=. Unscoped search_knowledge_base /
-   │     search_project_context → HTTP 422, zero results.
+   ├─ 4. Pass project=. It is right on every version. Without it:
+   │        ragtools ≤3.5.2 → HTTP 422, zero results.
+   │        ragtools 3.5.3+ → resolved from the SESSION folder; the result's
+   │                          first line "[RAG scope: project=<id> …]" says
+   │                          which project was searched. Check it.
    │     Several projects → projects=["a","b"]: one union call, not N searches.
    │
    ├─ 5. Read the outcome
-   │        422 SCOPE_UNRESOLVED  → you omitted project=. Re-issue WITH it. (retry once)
+   │        SCOPE_UNRESOLVED      → no project was given and none could be resolved.
+   │                                Re-issue WITH project= (a 3.5.3+ refusal lists
+   │                                the candidates). (retry once)
    │        404 UNKNOWN_PROJECT   → bad id. list_projects(). Do not guess twice.
    │        409 MIGRATION_IN_PROGRESS → rebuilding. Empty ≠ absent. Filesystem.
    │        503 STORAGE/MODEL_UNAVAILABLE → RAG unusable. Filesystem only.

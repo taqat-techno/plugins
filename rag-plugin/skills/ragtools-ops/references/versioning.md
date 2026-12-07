@@ -16,7 +16,7 @@ source-sections: [§17]
 | Versioning scheme | **Semantic versioning** — `X.Y.Z` (X=major/breaking, Y=minor/features, Z=patch/fixes) |
 | Python | ≥ 3.10, tested on 3.12 |
 | Embedding model | `all-MiniLM-L6-v2` (384 dims). Changing this requires a full rebuild — collection dimensions are baked in. |
-| Qdrant collection | `markdown_kb`. One collection, project isolation via payload. |
+| Qdrant collection | `shared` strategy: one collection `markdown_kb`, project isolation via payload. `per_project` strategy: one collection per project. `/health` → `collection_strategy` says which. |
 | Config schema | Currently version 2. Version 1 auto-migrated on load. |
 | State DB schema | Single table `file_state (file_path PK, project_id, file_hash, chunk_count, last_indexed)`. Index on `project_id` added in v2.4.0. |
 

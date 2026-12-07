@@ -111,7 +111,7 @@ If the indexer truly hangs (no CPU delta across an interval, no fresh log lines 
 
 **Maps to:** F-009
 
-1. **Is the service running?** `rag service status`.
+1. **Is the service running?** `rag service status`. If not, start it (`rag service start`). On ragtools 3.5.3+ the MCP server is already connected and answers `SERVICE_DOWN` ("The RAG service is not running at <host>:<port> …") until then; the next tool call works with **no session restart**. Through 3.5.2 a session that started while the service was down may have no ragtools tools at all and needs a restart after the service is up. Never answer either case with `rag index`.
 2. **Check `.mcp.json`** — is the `command` correct? For installed mode it should be the full path to `rag.exe` with `serve` argument. The Settings page in the admin panel and `GET /api/mcp-config` show the exact correct config — use those rather than hand-writing.
 3. **Claude Code logs:** see `~/.claude/logs/` for MCP server startup failures.
 4. **Try direct launch:** run `rag-mcp` or `rag serve` in a terminal. It should block waiting for stdio input — that confirms it launched correctly.

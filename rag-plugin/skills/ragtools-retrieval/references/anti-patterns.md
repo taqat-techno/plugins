@@ -11,7 +11,7 @@ Each row is something that has actually gone wrong, with the mechanism that make
 | # | Anti-pattern | Why it fails | Do instead |
 |---|---|---|---|
 <!-- unscoped-example-ok: row 1 quotes the failing call in order to forbid it -->
-| 1 | **Unscoped `search_knowledge_base(query)`** | HTTP 422 `SCOPE_UNRESOLVED`, zero results — every time, on every ragtools ≥3.0.0 | Always `project=`; `list_projects()` first |
+| 1 | **Unscoped `search_knowledge_base(query)`** | ragtools 3.0.0–3.5.2: HTTP 422 `SCOPE_UNRESOLVED`, zero results, every time. 3.5.3+: searched in whatever project the SESSION folder is in, which may not be the one you meant, or refused when that folder is not inside exactly one project | Always `project=`; `list_projects()` first. On 3.5.3+ read the `[RAG scope: …]` first line of any result you did not scope |
 | 2 | Guessing a project id | 404 `UNKNOWN_PROJECT`. The router refuses to fall back to a shared collection rather than read another project's data | `list_projects()` |
 | 3 | **Reading an empty result as "not implemented"** | `mode: docs` means code was never indexed — 22 of 24 projects on a measured install | `project_status.mode` **before** concluding anything |
 | 4 | Treating a semantic hit as current source | The index is a point-in-time snapshot; `state` may be `indexed_stale` | Read the cited file before asserting or editing |

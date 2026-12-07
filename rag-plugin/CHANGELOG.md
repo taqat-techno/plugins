@@ -2,6 +2,35 @@
 
 All notable changes to `rag-plugin` are documented here. Format is loosely based on [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [0.22.0] - 2026-12-07
+
+Two parts: fixes measured on the hook's own decision log (2026-10-19 to 2026-12-06, 6,808 runs), and support for the scope and startup changes in ragtools 3.5.3 (taqat-techno/rag#46, merged, not released when this was written). Everything for 3.5.3 is detected at run time and falls back to the 3.5.2 behaviour, so this version is safe on either.
+
+### Added — ragtools 3.5.3
+- **The hook asks ragtools which project a folder belongs to** (`GET /api/scope?cwd=`), and uses the plugin's own matcher only when the route answers 404 or fails. The two disagreed in one case: standing above exactly one project, the plugin resolved it and the server calls it ambiguous. The gate is the route, not the version: the merged source still reported `3.5.2`.
+- **The injected block says what an unscoped call will do on this service.** When the session folder (`CLAUDE_PROJECT_DIR`) resolves to the same project, it says a search without `project=` searches it. When that folder differs, is unknown, or a restricted client profile is set, it keeps `project=` explicit. A service without the route keeps the old "unscoped is refused (HTTP 422)" line.
+- **Retrieval rule v0.7.0** and the `ragtools-retrieval` skill describe both behaviours: refused through 3.5.2; resolved from the session folder on 3.5.3+, with the `[RAG scope: project=<id> …]` first line to check. Examples still pass `project=`, which is right on every version.
+- **Service down:** `/doctor`, the repair playbook, the failure catalog and the MCP rule say that on 3.5.3+ a `SERVICE_DOWN` answer is fixed by `rag service start` with no Claude Code restart, and never by `rag index`.
+- **Rule installer:** an end marker with no begin marker is reported by `/config claude-md status`, and `install` asks before removing it instead of appending a second block.
+
+### Changed
+- **The context injector probes imperative prompts.** A knowledge question still always gets the scope block. Any other prompt of four words or more gets one scoped probe and the block only when it matches. Before, 6,047 runs (88.8%) stopped at the question-shape gate. A prompt the operational classifier catches ("where is X") now takes the same probe lane instead of being dropped. Slash commands, prompts about the conversation itself and prompts under four words are still not probed. Cost: one search per probed prompt, 50-200 ms warm on a local service, up to the 1.5 s timeout when the search is cold.
+- **The "search before answering" nudge fires from 0.5** (`RAG_PLUGIN_HOOK_PROBE_THRESHOLD`), the score where ragtools labels a result MODERATE. At 0.65 it fired zero times in 87 probes; the best score was 0.634, and 16 of the 87 were at 0.5 or above.
+- `scripts/service_discover.py --base-url` prints only the selected service URL (exit 1 when none is selected). `/projects`, `/setup`, `/reset`, `/doctor` and the ops skill use it as `<base>` instead of a fixed `127.0.0.1:21420`.
+
+### Fixed
+- **A failed project fetch is no longer cached as "no project".** A timeout or HTTP error on the project list was stored for 15 minutes as "this directory has no project".
+- **The block no longer says "No RAG project is resolved" when ragtools did not answer.** 364 of 524 such injections came from runs where the service was unreachable, kept alive only by a `/project-focus` record for another workspace. The block now says the scope is unknown.
+- `set_project_mode`: `/projects` and the ops skill's mode playbook still banned it (D-032 §3) while `rules/mcp-envelope.md` §7.5 allows it behind the capability gate (D-033). They now point at §7.5.
+- `/projects` no longer says MCP excludes `add_project`; the tool exists and is a guarded write.
+- `rules/mcp-envelope.md`: the nine diagnostics tools ship OFF in ragtools 3.5.2 (`config.py`), not ON.
+- Seven ops references described one `markdown_kb` collection as the only layout. They now cover both `shared` and `per_project`.
+
+### Tests
+- `tests/test_wp16_nudge_reach.py`: 13 cases that run the real hook against a local stand-in service. Six of them fail on 0.21.1.
+- `tests/test_wp17_server_scope.py`: 10 cases for the `/api/scope` path, with shapes read from the merged ragtools source. Seven failed before the change; the other three pin the fallback.
+- Not tested against a real 3.5.3 service: none was installed (the machine ran 3.5.2-rc.1, where `/api/scope` answers 404).
+
 ## [0.21.3] - 2026-12-07
 
 ### Fixed

@@ -30,7 +30,7 @@ cheap state-file read on every prompt and never told the other hook.
 What changed
 ------------
 * **Phase A.6** — a prompt with no resolvable repository context exits before
-  any network call. "Rewrite this email" now costs zero HTTP.
+  any search.
 * **Phase B** — scope comes from the focus override, else the resolver cache,
   else a single resolution. Warm path: **zero** HTTP calls.
 * **Phase C** — the relevance probe is **scoped**, so it measures the index
@@ -57,6 +57,23 @@ Since 0.20.0 (audit F-RAG-06, RAG-P1-05)
 * State lives in ``${CLAUDE_PLUGIN_DATA}`` (``scripts/plugin_data.py``), with the
   legacy ``~/.claude/rag-plugin`` read as a fallback.
 
+Since 0.22.0 (hook 1.2.0) — measured on 6,808 logged runs
+-----------------------------------------------------------
+* **Two lanes.** A knowledge question always gets the scope block. Any other
+  prompt of four words or more (an imperative request, a "where is X") gets one
+  scoped probe and the block only when it matches. Before, 88.8% of prompts
+  stopped at the question-shape gate and were never probed. Cost: one search
+  per such prompt, measured at 50-200 ms warm against a local service.
+* **The nudge threshold is 0.5**, where ragtools labels a result MODERATE. At
+  0.65 it fired zero times in 87 probes (best score 0.634).
+* **No answer is not "no project".** A failed project fetch is not cached, and
+  when ragtools does not answer the block says the scope is unknown.
+* **ragtools decides scope where it can.** ``GET /api/scope`` (taqat-techno/rag#46)
+  answers for the working directory; the plugin's own matcher is the fallback
+  for a service without the route (404). On such a service a search that names
+  no project is resolved from ``CLAUDE_PROJECT_DIR``, so the block only says
+  "project may be omitted" when that folder resolves to the same project.
+
 Python 3 stdlib only, plus the vendored ``hooks/_vendor/hooklib.py``.
 """
 
@@ -75,7 +92,7 @@ from typing import NamedTuple
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor"))
 import hooklib  # noqa: E402
 
-HOOK_VERSION = "1.1.0"
+HOOK_VERSION = "1.2.0"
 
 # --- endpoint -------------------------------------------------------------
 
@@ -98,7 +115,12 @@ CANDIDATE_PORTS = [int(_ENV_PORT)] if _ENV_PORT else [21420, 21421]
 
 HEALTH_TIMEOUT = float(os.environ.get("RAG_PLUGIN_HOOK_HEALTH_TIMEOUT", "0.5"))
 SEARCH_TIMEOUT = float(os.environ.get("RAG_PLUGIN_HOOK_SEARCH_TIMEOUT", "1.5"))
-PROBE_THRESHOLD = float(os.environ.get("RAG_PLUGIN_HOOK_PROBE_THRESHOLD", "0.65"))
+#: 0.5 is where ragtools itself starts labelling a result MODERATE
+#: (``retrieval/formatter.py``). The previous 0.65 was never reached: over 87
+#: real probes the best score was 0.634, so the nudge fired zero times.
+PROBE_THRESHOLD = float(os.environ.get("RAG_PLUGIN_HOOK_PROBE_THRESHOLD", "0.5"))
+#: A prompt that is not a knowledge question is probed only from this length.
+MIN_PROBE_WORDS = 4
 #: How long a "no service answered /health" verdict is trusted (F-RAG-06).
 DOWN_TTL = float(os.environ.get("RAG_PLUGIN_HOOK_DOWN_TTL", "60"))
 #: The decision log rotates when it reaches this size (RAG-P1-05).
@@ -142,6 +164,21 @@ def shape_match(prompt: str) -> bool:
     if not _QUESTION_SHAPE.search(prompt):
         return False
     return bool(_POSSESSIVE.search(prompt)) or len(prompt.split()) >= 6
+
+
+def probe_worthy(prompt: str) -> bool:
+    """Whether a prompt that is not a knowledge question is worth one scoped probe.
+
+    Not a slash command, not about the conversation itself, and long enough to
+    carry a topic. Until 0.22.0 every such prompt stopped here: 88.8% of real
+    prompts, among them every imperative request.
+    """
+    text = prompt.strip()
+    if not text or text.startswith("/"):
+        return False
+    if _CURRENT_CONTEXT_HINTS.search(text):
+        return False
+    return len(text.split()) >= MIN_PROBE_WORDS
 
 
 # --- Phase A.5: operational-intent classifier (D-027, byte-compatible) -----
@@ -255,6 +292,17 @@ class Scope(NamedTuple):
                                   # cache | resolved | none
     ambiguous: tuple = ()
     focus_note: str = ""          # "" | "other-workspace-only"
+    #: ragtools answered /api/scope: the scope above is the server's own, and
+    #: its MCP server resolves a search that names no project.
+    server_side: bool = False
+    #: Such a search, from THIS session, resolves to ``project``.
+    implicit: bool = False
+
+
+def _session_identity() -> tuple:
+    """``(project_dir, client_profile)`` as ragtools' MCP server will see them."""
+    return (os.environ.get("CLAUDE_PROJECT_DIR", "").strip(),
+            os.environ.get("RAG_CLIENT_PROFILE", "").strip())
 
 
 def resolve_scope(cwd: str) -> Scope:
@@ -289,17 +337,27 @@ def resolve_scope(cwd: str) -> Scope:
             # fact, then try to resolve THIS workspace on its own merits.
             focus_note = "other-workspace-only"
 
+    project_dir, profile = _session_identity()
     cached = scope.read_cache(workspace_key)
+    if cached and cached.get("server_side") and cached.get("cwd") != scope.norm(cwd):
+        # The server answered for one exact folder; this is another folder of
+        # the same workspace. Ask again.
+        cached = None
     if cached:
+        server_side = bool(cached.get("server_side"))
         proj = cached.get("project") or {}
         if cached.get("ambiguous"):
             ids = tuple(c.get("project_id", "")
                         for c in (cached.get("candidates") or []))
-            return Scope(source="cache", ambiguous=ids, focus_note=focus_note)
+            return Scope(source="cache", ambiguous=ids, focus_note=focus_note,
+                         server_side=server_side)
         if proj.get("project_id"):
+            implicit = bool(server_side and not profile and project_dir
+                            and cached.get("implicit_for") == scope.norm(project_dir))
             return Scope(proj["project_id"], proj.get("mode", ""),
-                         proj.get("state", ""), "cache", (), focus_note)
-        return Scope(source="cache", focus_note=focus_note)
+                         proj.get("state", ""), "cache", (), focus_note,
+                         server_side, implicit)
+        return Scope(source="cache", focus_note=focus_note, server_side=server_side)
 
     base = _first_live_base_url()
     if not base:
@@ -308,18 +366,29 @@ def resolve_scope(cwd: str) -> Scope:
         from pathlib import Path
 
         _http_calls[0] += 1
-        projects = scope.fetch_projects(base, timeout=SEARCH_TIMEOUT)
-        decision = scope.resolve(Path(cwd), projects)
-        scope.write_cache(workspace_key, decision, service={"base_url": base})
+        projects = scope.fetch_projects_or_none(base, timeout=SEARCH_TIMEOUT)
+        if projects is None:
+            # No answer is not "no project". Nothing is cached, so the next
+            # prompt asks again instead of repeating a false negative.
+            return Scope(focus_note=focus_note)
+        # ragtools decides where it can (GET /api/scope); the plugin's own
+        # matcher is the fallback for a service that has no such route.
+        decision = scope.resolve_with_service(
+            Path(cwd), projects, base, project_dir=project_dir, profile=profile,
+            timeout=SEARCH_TIMEOUT)
+        scope.write_cache(workspace_key, decision, service={"base_url": base},
+                          cwd=str(cwd))
         if decision.ambiguous:
             return Scope(source="resolved", ambiguous=tuple(decision.union_ids),
-                         focus_note=focus_note)
+                         focus_note=focus_note, server_side=decision.server_side)
         if decision.project:
             return Scope(decision.project.project_id, decision.project.mode,
-                         decision.project.state, "resolved", (), focus_note)
+                         decision.project.state, "resolved", (), focus_note,
+                         decision.server_side, bool(decision.implicit_for))
     except Exception:
         return Scope(focus_note=focus_note)
-    return Scope(source="resolved", focus_note=focus_note)
+    return Scope(source="resolved", focus_note=focus_note,
+                 server_side=decision.server_side)
 
 
 # --- HTTP -------------------------------------------------------------------
@@ -512,6 +581,18 @@ def build_block(scope, probe_score=0.0, probe_matched=False):
         ]
         return "\n".join(lines)
 
+    if not project and source == "none":
+        # ragtools did not answer, so whether this directory has a project is
+        # unknown. Saying "no project" here was false 364 times in seven weeks.
+        if foreign:
+            lines += [foreign, ""]
+        lines += [
+            "ragtools did not answer, so the RAG project for this directory is "
+            "unknown. If you need the knowledge base, call list_projects() and pass "
+            "an explicit project=.",
+        ]
+        return "\n".join(lines)
+
     if not project:
         if foreign:
             lines += [foreign, ""]
@@ -539,10 +620,29 @@ def build_block(scope, probe_score=0.0, probe_matched=False):
     else:
         label = f"resolved ({source})"
     lines.append(f"RAG scope: {' · '.join(bits)} — {label}.")
-    lines.append(
-        f'Pass project="{project}" on every search_knowledge_base and '
-        "search_project_context call; unscoped is refused (HTTP 422)."
-    )
+    if scope.implicit and source not in ("override-global", "override-workspace"):
+        # ragtools resolves the session's folder to this same project, so the
+        # old "unscoped is refused" line would be false here.
+        lines.append(
+            "On this service search_knowledge_base / search_project_context "
+            "without project= searches this project (the result's first line names "
+            f'it). Pass project="<id>" or projects=[...] to search elsewhere; '
+            f'project="{project}" is always valid.'
+        )
+    elif scope.server_side:
+        # The service resolves an unscoped call from the session's project
+        # folder, which is not known to be this project.
+        lines.append(
+            f'Pass project="{project}" on every search_knowledge_base and '
+            "search_project_context call. Without it this service resolves the "
+            "project from the session's own folder, which may be another project "
+            "or none (SCOPE_UNRESOLVED, nothing searched)."
+        )
+    else:
+        lines.append(
+            f'Pass project="{project}" on every search_knowledge_base and '
+            "search_project_context call; unscoped is refused (HTTP 422)."
+        )
 
     if mode == "docs":
         lines.append(
@@ -587,20 +687,43 @@ def main() -> None:
     prompt_length = len(prompt)
     cwd = payload.get("cwd") or os.getcwd()
 
-    # Phase A — shape
-    if not shape_match(prompt):
-        silent_pass("shape-mismatch", shape_match=False, prompt_length=prompt_length,
-                    http_calls=0)
-        return
-
-    # Phase A.5 — operational intent (D-027)
-    if is_operational_intent(prompt):
-        silent_pass("operational-intent", shape_match=True,
+    # Phase A — shape, and Phase A.5 — operational intent (D-027).
+    #
+    # A knowledge question always gets the scope block. Every other prompt —
+    # an imperative request, or a "where is X" that may be about the machine or
+    # about the project — gets it only when the scoped probe finds a match. The
+    # wording cannot tell those apart; the index can.
+    is_question = shape_match(prompt)
+    operational = is_operational_intent(prompt)
+    probe_only = not is_question or operational
+    if probe_only and not probe_worthy(prompt):
+        silent_pass("shape-mismatch", shape_match=is_question,
                     prompt_length=prompt_length, http_calls=0)
         return
 
-    # Phase A.6 — repo context. NEW: exits before any network call.
+    # Phase A.6 — repo context. Exits before any search.
     scope = resolve_scope(str(cwd))
+    if probe_only:
+        if not scope.project:
+            silent_pass("probe-only:no-project", shape_match=is_question,
+                        prompt_length=prompt_length, scope_source=scope.source,
+                        http_calls=_http_calls[0])
+            return
+        matched, score, err = domain_probe(prompt, scope.project)
+        if err or not matched:
+            silent_pass("probe-only:" + (err or "no-match"), shape_match=is_question,
+                        operational=operational, prompt_length=prompt_length,
+                        scope_source=scope.source, project_id=scope.project,
+                        probe_top_score=round(score, 3), http_calls=_http_calls[0])
+            return
+        inject(build_block(scope, score, True),
+               shape_match=is_question, operational=operational, lane="probe-only",
+               prompt_length=prompt_length, scope_source=scope.source,
+               project_id=scope.project, project_mode=scope.mode,
+               project_state=scope.state, probe_match=True,
+               probe_top_score=round(score, 3), http_calls=_http_calls[0])
+        return
+
     if (not scope.project and not scope.ambiguous and scope.source == "none"
             and not scope.focus_note):
         silent_pass("no-repo-context", shape_match=True,

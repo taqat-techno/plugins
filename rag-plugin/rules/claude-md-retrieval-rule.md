@@ -1,9 +1,9 @@
 ---
 title: CLAUDE.md Retrieval Rule
 topic: rules
-version: 0.6.0
+version: 0.7.0
 target: ~/.claude/CLAUDE.md (user-level) or project-level CLAUDE.md
-purpose: Teach Claude to use the ragtools MCP as project memory/reference, to ALWAYS pass an explicit project scope (unscoped retrieval is refused by ragtools >=3.0.0), to check a project's indexing mode before any code question, and to route each question to the source that owns its truth.
+purpose: Teach Claude to use the ragtools MCP as project memory/reference, to give every search exactly one scope (ragtools 3.0.0-3.5.2 refuses an unscoped call; 3.5.3+ resolves it from the session's project folder and says which project it searched), to check a project's indexing mode before any code question, and to route each question to the source that owns its truth.
 managed-by: /config claude-md install
 ---
 
@@ -16,7 +16,7 @@ This file is the **single source of truth** for the instruction block that tells
 The block is delimited by two machine-readable markers:
 
 ```
-<!-- rag-plugin:retrieval-rule:begin v=0.6.0 -->
+<!-- rag-plugin:retrieval-rule:begin v=0.7.0 -->
 ... content ...
 <!-- rag-plugin:retrieval-rule:end -->
 ```
@@ -36,12 +36,12 @@ An installed block older than the shipped one means the user is running instruct
 ## The block (verbatim — this is what gets injected)
 
 ```
-<!-- rag-plugin:retrieval-rule:begin v=0.6.0 -->
+<!-- rag-plugin:retrieval-rule:begin v=0.7.0 -->
 ### 0. Knowledge Base Retrieval (ragtools MCP)
 
 If `mcp__*ragtools__*` tools are present, a local ragtools knowledge base is available — your own docs, notes, decisions, and (per project, opt-in) a snapshot of your code. Authoritative for internal history and intent; a point-in-time snapshot for everything else.
 
-**1. Every search is scoped.** `search_knowledge_base` and `search_project_context` REFUSE an unscoped call — HTTP 422 `SCOPE_UNRESOLVED`, zero results. Always pass `project="<id>"`, or `projects=["a","b"]` for a union. Get valid ids from `list_projects()`; never guess one, an unknown id is a hard 404. On a 422, re-issue once WITH scope — it is the one error worth an automatic retry.
+**1. Every search has exactly one scope; nothing ever searches all projects.** Pass `project="<id>"`, or `projects=["a","b"]` for a union, to `search_knowledge_base` and `search_project_context`. Ids come from `list_projects()`; never guess one, an unknown id is a hard 404. Without a project: ragtools 3.5.3+ resolves it from the session's project folder and the result's first line says `[RAG scope: project=<id> …]` — read that line, and pass `project=` if you meant another project. Older services, and a folder that is not inside exactly one project, refuse: `SCOPE_UNRESOLVED`, nothing searched. The refusal names candidate ids when it has them; re-issue once with one — it is the one error worth an automatic retry.
 
 **2. Check the project's mode before any code question.** `project_status(project=<id>)` returns `mode`: **`docs`** means source is NOT indexed, so an empty `find_definition` / `search_project_context` means *nothing* — say so and use Grep/LSP. `code`/`general` means code is searchable. It also returns `stale` (per project — this beats collection-level freshness) and `path_exists`.
 
@@ -89,6 +89,13 @@ _Managed by rag-plugin. To update, run `/config claude-md install`. To remove, r
 <!-- rag-plugin:retrieval-rule:end -->
 ```
 
+## What changed in v0.7.0 (and why)
+
+| Change | Reason |
+|---|---|
+| **Rule 1 no longer says every unscoped call is refused** | ragtools 3.5.3 (taqat-techno/rag#46) resolves a search that names no project from the session's project folder (`CLAUDE_PROJECT_DIR`, else the MCP process's working directory) and prepends `[RAG scope: project=<id> — resolved from …]`. It still never searches more than one project implicitly: a folder that is above projects, or inside none, is refused with `SCOPE_UNRESOLVED` and the candidate ids. The rule is one static text for every installed service, so it states both behaviours and keeps `project=` as the form that works everywhere. |
+| **Still no unscoped call example** | Passing `project=` is correct on every version and does not depend on which folder the session was started in. `tests/test_wp01_scope_instructions.py` keeps refusing an example without it. |
+
 ## What changed in v0.6.0 (and why)
 
 | Change | Reason |
@@ -110,8 +117,9 @@ Commands that install this block must follow these steps:
 2. **If the file does not exist**, create it with just this block + a trailing newline.
 3. **If the file exists and already contains `<!-- rag-plugin:retrieval-rule:begin`**:
    - Parse the version from the begin marker
-   - If version matches the bundled `0.6.0`, skip (no-op)
+   - If version matches the bundled `0.7.0`, skip (no-op)
    - If version differs, locate the full begin→end range and replace with the new block
+3a. **If the file contains `<!-- rag-plugin:retrieval-rule:end -->` but no begin marker** (an orphan end marker, left by a hand edit or a partial removal): do not append. Appending would leave two end markers, and the next upgrade or removal would cut at the wrong one. Report the orphan with its line number, show the lines around it, and ask the user whether to delete that one line; install only after they answer.
 4. **If the file exists and does not contain the marker**:
    - Append a blank line + the block + a trailing newline
 5. **Never use string-replace on the rule content itself** — always splice by markers.

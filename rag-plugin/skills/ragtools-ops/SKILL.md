@@ -25,7 +25,7 @@ These come from `../../ARCHITECTURE.md` and `../../docs/decisions.md`. They are 
 1. **Never call `search_knowledge_base`, `search_project_context`, or `find_definition` yourself.** Claude Code already calls these content/discovery MCP tools directly via the running ragtools MCP server. If the user asks to search (docs or code), point them at the MCP — do not wrap it. (D-001, D-032 §1a) Ops tools like `list_projects`, `index_status`, `project_status`, `secret_audit`, etc. are different — the skill calls those freely per Phase 2.5/2.6 (D-022, D-032).
 
    For *how to use* those retrieval tools well — scope resolution, docs-vs-code mode, query refinement, framework routing, recovery — route to the **`ragtools-retrieval`** skill. Guidance is not invocation (D-034); this skill operates the product, that one uses the knowledge base.
-2. **Never write `config.toml` from a CWD-relative path.** This caused the v2.4.1 data-loss bug. Always go through the HTTP API at `127.0.0.1:21420` for project edits. (D-002, F-001)
+2. **Never write `config.toml` from a CWD-relative path.** This caused the v2.4.1 data-loss bug. Always go through the HTTP API of the resolved service (`rules/service-discovery.md`; never assume a port) for project edits. (D-002, F-001)
 3. **Never open Qdrant directly.** The service is the sole owner of the file lock.
 4. **Never recommend MPS or GPU device for the encoder.** The `device="cpu"` pinning is mandatory. (`references/risks-and-constraints.md`)
 5. **Never auto-download installer artifacts.** Produce URLs and instructions; the user clicks. (D-003)
@@ -233,7 +233,7 @@ Activates on "what tools are enabled", "why isn't tool X working", "do I have to
      Skill: reindex            | run_index           | ✅ (default ON)
      Skill: reindex            | reindex_project     | ✅ (default ON)
 4. If any are disabled: one-line toggle path for each —
-     "Enable in admin panel → http://127.0.0.1:21420/config → MCP Tool Access → toggle <name> → Save → restart Claude Code"
+     "Enable in admin panel → <base>/config (the resolved service) → MCP Tool Access → toggle <name> → Save → restart Claude Code"
 ```
 
 ### 2.5.8 Multi-project search preparation (does NOT call search)
@@ -325,16 +325,12 @@ Activates on "what mode is project X in", "enable code search for X", "turn on d
      general → both
 3. "Enable code search / turn on dev mode for X" →
    a. Explain what set_project_mode(project=X, mode=<...>) would do.
-   b. State plainly that this plugin does not call it yet (D-032 §3) — the production indexing
-      write path has a known gap where content-level secret redaction does not run, and that
-      isn't scoped to Dev Mode; it's safest to run 2.6.1's secret-audit workflow first
-      regardless of what the user ultimately decides.
-   c. If the user wants to proceed anyway, point them at the ragtools admin panel
-      (http://127.0.0.1:21420/config) where the equivalent setting exists today, outside the
-      plugin's gated path — make clear this is the user's own informed choice, not a
-      plugin-endorsed action.
-4. Never call set_project_mode from this skill. If you find yourself about to, stop — see
-   "Critical boundary rules" at the top of this file.
+   b. Follow rules/mcp-envelope.md §7.5 (D-033): run the capability probe, require the
+      user's explicit request, take a typed confirmation when narrowing to docs/code
+      (it purges the excluded chunks), and never retry automatically.
+   c. Below ragtools 3.0.0 the probe refuses: say which version is needed and point at the
+      admin panel (`<base>/config` on the resolved service) as the user's own choice.
+4. Never infer a mode change from a vague ask such as "make search better".
 ```
 
 ## Phase 3 — Answer or hand off to a command

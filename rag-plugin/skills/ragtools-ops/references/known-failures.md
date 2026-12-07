@@ -149,7 +149,7 @@ Each failure has a stable ID for use by the symptom classifier. Format: `F-NNN`.
 **Root causes:**
 - `.mcp.json` has wrong path to `rag.exe` (rebuild from `/api/mcp-config`)
 - Stray `print()` to stdout in the MCP server breaking the protocol
-- Service is down and direct-mode startup is taking longer than Claude Code's launch timeout
+- Service is down and direct-mode startup is taking longer than Claude Code's launch timeout (**through ragtools 3.5.2 only**). From 3.5.3 the handshake no longer waits for the service or the model: the server connects, tool calls answer `SERVICE_DOWN` with "The RAG service is not running at <host>:<port> …", and starting the service fixes the session without a restart. Through 3.5.2 the same state on a managed or external engine surfaced as the misleading "Knowledge base not initialized. Run `rag index`"
 
 **Playbook:** `repair-playbooks.md#mcp-not-connecting`
 

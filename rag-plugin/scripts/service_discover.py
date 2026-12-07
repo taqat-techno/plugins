@@ -479,10 +479,19 @@ if __name__ == "__main__":  # pragma: no cover - manual smoke aid
     ap.add_argument("--prefer-source", action="store_true")
     ap.add_argument("--with-owner", action="store_true",
                     help="also show the owning process (diagnostics)")
+    ap.add_argument("--base-url", action="store_true",
+                    help="print only the selected service's base URL; exit 1 "
+                         "when none is selected (down or ambiguous)")
     args = ap.parse_args()
 
     result = discover(Path(args.workspace),
                       prefer_source=True if args.prefer_source else None)
+    if args.base_url:
+        if result.base_url and not result.ambiguous:
+            print(result.base_url)
+            raise SystemExit(0)
+        print(result.describe(), file=sys.stderr)
+        raise SystemExit(1)
     print(f"workspace : {args.workspace}")
     print(f"decision  : {result.describe()}")
     print(f"reason    : {result.reason}")

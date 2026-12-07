@@ -13,7 +13,7 @@ The structural gates in `tests/` prove the plugin's *artefacts* are correct. The
 
 ## Preconditions
 
-- Plugin installed and enabled; `/config claude-md status` reports the shipped block version (currently `v0.6.0`).
+- Plugin installed and enabled; `/config claude-md status` reports the shipped block version (currently `v0.7.0`).
 - A running ragtools service the session can reach.
 - At least one `docs`-mode project and, for E4, one project linking a framework corpus.
 - Note the service version — several expectations differ below ragtools 3.0.0.

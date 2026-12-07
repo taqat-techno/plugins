@@ -58,6 +58,7 @@ import os
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -71,8 +72,11 @@ __all__ = [
     "ProjectMatch",
     "ScopeDecision",
     "resolve",
+    "resolve_with_service",
+    "server_scope",
     "match_project",
     "fetch_projects",
+    "fetch_projects_or_none",
     "detect_git_root",
     "norm",
     "resolve_workspace_key",
@@ -204,6 +208,12 @@ class ScopeDecision:
     ambiguous: bool = False
     source: str = "none"          # resolved | override | cache | none
     reason: str = ""
+    #: ragtools answered ``GET /api/scope`` itself, so this decision is the
+    #: server's and its MCP server resolves a search that names no project.
+    server_side: bool = False
+    #: Normalised session project folder for which such a search resolves to
+    #: THIS project. Empty when it would not, or when that is unknown.
+    implicit_for: str = ""
 
     @property
     def project_id(self) -> Optional[str]:
@@ -249,7 +259,21 @@ def _http_json(url: str, timeout: float = 1.5) -> Any:
 
 
 def fetch_projects(base_url: str, timeout: float = 1.5) -> list[dict[str, Any]]:
+    """Every configured project, or ``[]`` when the service did not answer.
+
+    Callers that must tell "no projects" from "no answer" use
+    :func:`fetch_projects_or_none`.
+    """
+    return fetch_projects_or_none(base_url, timeout=timeout) or []
+
+
+def fetch_projects_or_none(base_url: str,
+                           timeout: float = 1.5) -> Optional[list[dict[str, Any]]]:
     """Every configured project, with ``path``, ``mode`` and ``state``.
+
+    ``None`` means neither endpoint gave a usable answer (timeout, HTTP error,
+    bad JSON). That is not "this directory has no project", and a caller that
+    caches it as such reports a false negative for ``CACHE_TTL_SECONDS``.
 
     ``/api/projects/configured`` (ragtools 3.x) answers in ONE request. The
     pre-3.x fallback is ``/api/projects`` + one ``/status`` per project, which
@@ -268,6 +292,8 @@ def fetch_projects(base_url: str, timeout: float = 1.5) -> list[dict[str, Any]]:
         raw = [p for p in data if isinstance(p, dict)]
     elif isinstance(data, dict) and isinstance(data.get("projects"), list):
         raw = [p for p in data["projects"] if isinstance(p, dict)]
+    else:
+        return None
     out: list[dict[str, Any]] = []
     for proj in raw:
         pid = str(proj.get("project_id") or proj.get("id") or "").strip()
@@ -412,6 +438,87 @@ def resolve(
     return ScopeDecision(reason="no configured project covers this directory")
 
 
+def server_scope(base_url: str, cwd: str, timeout: float = 1.5,
+                 profile: str = "") -> Optional[dict[str, Any]]:
+    """ragtools' own answer for ``cwd``, or ``None`` when it has none to give.
+
+    ``GET /api/scope?cwd=`` exists from the release that carries
+    taqat-techno/rag#46. ``None`` covers a 404 (an older service), any other
+    HTTP error, a timeout and an unusable body: in every one of those the caller
+    keeps its own matcher. The route is the gate, never the version string.
+    """
+    url = f"{base_url.rstrip('/')}/api/scope?" + urllib.parse.urlencode({"cwd": cwd})
+    headers = {"User-Agent": f"rag-plugin-scope/{SCRIPT_VERSION}"}
+    if profile:
+        headers["X-Client-Profile"] = profile
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, OSError, ValueError, TimeoutError):
+        return None
+    if not isinstance(body, dict) or body.get("reason") not in (
+            "inside", "ambiguous", "no_match"):
+        return None
+    candidates = body.get("candidates")
+    return {
+        "project": body.get("project") if isinstance(body.get("project"), str) else None,
+        "reason": body["reason"],
+        "candidates": [c for c in candidates if isinstance(c, str)]
+        if isinstance(candidates, list) else [],
+    }
+
+
+def resolve_with_service(
+    cwd: Path,
+    projects: list[dict[str, Any]],
+    base_url: str,
+    project_dir: str = "",
+    profile: str = "",
+    timeout: float = 1.5,
+) -> ScopeDecision:
+    """Resolve ``cwd`` the way the service will, falling back to :func:`resolve`.
+
+    ``projects`` supplies ``mode`` and ``state`` for whatever id the service
+    names; the service decides the id. ``project_dir`` is the session's project
+    folder (``CLAUDE_PROJECT_DIR``): the folder ragtools' MCP server resolves an
+    unscoped search from. ``implicit_for`` is set only when that folder resolves
+    to the same project, for the owner.
+    """
+    answer = server_scope(base_url, str(cwd), timeout=timeout, profile=profile)
+    if answer is None:
+        return resolve(cwd, projects)
+
+    by_id = {_project_id(p): p for p in projects if _project_id(p)}
+
+    def match(pid: str) -> ProjectMatch:
+        proj = by_id.get(pid) or {"id": pid}
+        path = (_candidate_paths(proj) or [""])[0]
+        return _make(proj, path, ANCESTOR, 500)
+
+    if answer["reason"] == "inside" and answer["project"]:
+        decision = ScopeDecision(project=match(answer["project"]),
+                                 candidates=[match(answer["project"])],
+                                 source="resolved", reason="server: inside",
+                                 server_side=True)
+        folder = norm(project_dir) if project_dir else ""
+        if folder and not profile:
+            if folder == norm(str(cwd)):
+                decision.implicit_for = folder
+            else:
+                session = server_scope(base_url, project_dir, timeout=timeout)
+                if session and session["project"] == answer["project"]:
+                    decision.implicit_for = folder
+        return decision
+    if answer["reason"] == "ambiguous" and answer["candidates"]:
+        return ScopeDecision(
+            candidates=[match(c) for c in answer["candidates"]], ambiguous=True,
+            source="resolved", server_side=True,
+            reason="server: this folder contains these projects and is inside none")
+    return ScopeDecision(reason="server: no configured project covers this directory",
+                         server_side=True)
+
+
 def _dedupe(matches: list[ProjectMatch]) -> list[ProjectMatch]:
     """Best match per project id, preserving the strongest score."""
     best: dict[str, ProjectMatch] = {}
@@ -463,8 +570,13 @@ def read_cache(workspace_key: str, ttl: float = CACHE_TTL_SECONDS,
 
 def write_cache(workspace_key: str, decision: ScopeDecision,
                 service: Optional[dict[str, Any]] = None,
-                now: Optional[float] = None) -> bool:
-    """Persist a resolved context. Returns success; never raises."""
+                now: Optional[float] = None, cwd: str = "") -> bool:
+    """Persist a resolved context. Returns success; never raises.
+
+    ``cwd`` is the folder the decision was made for. A server-side decision is
+    about that exact folder, while the cache key is the whole workspace, so the
+    reader must compare it before trusting the entry.
+    """
     try:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         blob: dict[str, Any] = {"schema": 1, "workspaces": {}}
@@ -482,6 +594,9 @@ def write_cache(workspace_key: str, decision: ScopeDecision,
             "ambiguous": decision.ambiguous,
             "source": decision.source,
             "reason": decision.reason,
+            "server_side": decision.server_side,
+            "implicit_for": decision.implicit_for,
+            "cwd": norm(cwd) if cwd else "",
             "service": service or {},
         }
         tmp = CACHE_FILE.with_suffix(".tmp")

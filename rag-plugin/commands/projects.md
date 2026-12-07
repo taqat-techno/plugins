@@ -7,7 +7,7 @@ disable-model-invocation: false
 
 # /projects
 
-CRUD on ragtools projects via the HTTP API at `127.0.0.1:21420`. **Never edits `config.toml` directly** — every write goes through `POST /api/projects`, `DELETE /api/projects/{id}`, or `POST /api/projects/{id}/rebuild`. The HTTP API funnels writes through `get_config_write_path()`, which is the only path that survived the v2.4.1 audit (F-001).
+CRUD on ragtools projects via the HTTP API of the resolved service. `<base>` in every command below is the URL printed by `python "${CLAUDE_PLUGIN_ROOT}/scripts/service_discover.py" --base-url` (exit 1 = no service selected: stop and say so). Never assume a port (`rules/service-discovery.md`). **Never edits `config.toml` directly** — every write goes through `POST /api/projects`, `DELETE /api/projects/{id}`, or `POST /api/projects/{id}/rebuild`. The HTTP API funnels writes through `get_config_write_path()`, which is the only path that survived the v2.4.1 audit (F-001).
 
 ## Behavior
 
@@ -47,7 +47,7 @@ Whitelist:
 | `summary` | `<id> [<top_n>]` | read | `project_summary` (project ops, default ON) |
 | `files` | `<id> [<limit>]` | read | `list_project_files` (project ops, default ON) |
 | `audit` | `<id>` | read | `secret_audit` (Code Knowledge Index tool, v2.7.0+, see `rules/mcp-envelope.md` §1 and `docs/decisions.md` D-032) |
-| `add` | `<path> [<name>]` | write | HTTP only — MCP excludes `add_project` by design (see `rules/mcp-envelope.md` §8) |
+| `add` | `<path> [<name>]` | write | HTTP `POST /api/projects`. The MCP tool `add_project` also exists (a guarded Tier 3 write, `rules/mcp-envelope.md` §1); this command uses HTTP |
 | `remove` | `<id>` | write | HTTP only — MCP excludes `remove_project` by design |
 | `enable` | `<id>` | write | HTTP only (no equivalent MCP tool) |
 | `disable` | `<id>` | write | HTTP only (no equivalent MCP tool) |
@@ -106,7 +106,7 @@ mcp__plugin_rag_ragtools__list_projects()
 
 **Fallback:**
 ```bash
-curl --max-time 2 -s http://127.0.0.1:21420/api/projects
+curl --max-time 2 -s <base>/api/projects
 ```
 
 Parse the JSON response. Render as a markdown table with these columns: `ID`, `Name`, `Enabled`, `Files`, `Chunks`. Cap at 10 rows in compact mode; show `+N more — use --verbose` if exceeded.
@@ -227,7 +227,7 @@ Complete file list for a project. Useful as the first step of the "why isn't X i
 
 4. **POST the new project:**
    ```bash
-   curl --max-time 5 -s -X POST http://127.0.0.1:21420/api/projects \
+   curl --max-time 5 -s -X POST <base>/api/projects \
      -H "Content-Type: application/json" \
      -d '{"name": "<derived name>", "path": "<absolute path>"}'
    ```
@@ -253,7 +253,7 @@ Complete file list for a project. Useful as the first step of the "why isn't X i
 
 3. **DELETE via API:**
    ```bash
-   curl --max-time 5 -s -X DELETE http://127.0.0.1:21420/api/projects/<id>
+   curl --max-time 5 -s -X DELETE <base>/api/projects/<id>
    ```
 
 4. **Verify by re-listing.** Print the updated table.
@@ -263,7 +263,7 @@ Complete file list for a project. Useful as the first step of the "why isn't X i
 1. **Look up the project** as in `remove`.
 2. **POST the toggle:**
    ```bash
-   curl --max-time 5 -s -X PATCH http://127.0.0.1:21420/api/projects/<id> \
+   curl --max-time 5 -s -X PATCH <base>/api/projects/<id> \
      -H "Content-Type: application/json" \
      -d '{"enabled": <true|false>}'
    ```
@@ -291,7 +291,7 @@ Complete file list for a project. Useful as the first step of the "why isn't X i
 
    **Fallback** (MCP not granted or in failed mode): HTTP POST
    ```bash
-   curl --max-time 5 -s -X POST http://127.0.0.1:21420/api/projects/<id>/rebuild
+   curl --max-time 5 -s -X POST <base>/api/projects/<id>/rebuild
    ```
    Same typed-DELETE gate applies. HTTP path does NOT include the auto-backup discipline — warn the user of this difference in the info line.
 
@@ -306,7 +306,7 @@ Complete file list for a project. Useful as the first step of the "why isn't X i
    ```
    Then HTTP:
    ```bash
-   curl --max-time 5 -s -X POST http://127.0.0.1:21420/api/rebuild
+   curl --max-time 5 -s -X POST <base>/api/rebuild
    ```
 
 3. **Incremental alternative (v0.5.0+):** if the user just wants to pick up new files (not re-encode existing ones), suggest:
@@ -385,7 +385,7 @@ then re-run: /projects add <path>
 
 - **Do NOT edit `config.toml`** under any circumstances. Always go through the HTTP API. The v2.4.1 incident is the reason. (D-002, F-001)
 - **Do NOT call `search_knowledge_base`, `search_project_context`, or `find_definition`.** Those are content/discovery tools — search lives in Claude's own direct MCP calls, never the plugin's. (D-001, D-032 §1a) Ops/audit tools used above (`project_status`, `secret_audit`, `reindex_project`, etc.) are fine — D-022/D-032 cover those.
-- **Do NOT call `set_project_mode`.** It is documented in `rules/mcp-envelope.md` but not wired into any command yet — pending an app-side fix. (D-032 §3)
+- **`set_project_mode` is capability-gated, not banned.** Call it only as `rules/mcp-envelope.md` §7.5 says: capability probe first, an explicit user request, typed confirmation when narrowing to `docs`/`code`, never an automatic retry. (D-033, which reversed D-032 §3)
 - **Do NOT delete files on disk** when a project is removed. Removal is a config-only operation that drops the project from the index. The user's source files are untouched.
 - **Do NOT retry failed writes automatically.** A failed write is information; silent retry hides it.
 - **Do NOT poll for indexing completion** here. That's `/doctor`'s job.

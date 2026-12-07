@@ -288,10 +288,10 @@ This branch is the **default end state** for all other branches. It is also what
 
 ### D.1 — Read the canonical MCP config
 
-**CRITICAL:** never hand-construct `.mcp.json`. Read it from the running service:
+**CRITICAL:** never hand-construct `.mcp.json`. Read it from the running service. `<base>` here and in D.4 is the URL printed by `python "${CLAUDE_PLUGIN_ROOT}/scripts/service_discover.py" --base-url`; never assume a port (`rules/service-discovery.md`):
 
 ```bash
-curl --max-time 2 -s http://127.0.0.1:21420/api/mcp-config
+curl --max-time 2 -s <base>/api/mcp-config
 ```
 
 This endpoint computes paths dynamically via `sys.frozen` detection. See `references/mcp-wiring.md` and D-020.
@@ -330,12 +330,12 @@ Remind the user: the rule takes effect in the **next** Claude Code session (curr
 
 ### D.4 — Add first project (only if `--project <path>` was passed or projects list is empty on a fresh install)
 
-Probe: `curl http://127.0.0.1:21420/api/projects`. If empty and the user is in the first-install flow (came from Branch A), ask for a project path.
+Probe: `curl <base>/api/projects`. If empty and the user is in the first-install flow (came from Branch A), ask for a project path.
 
 Validate: `test -d "<path>"`. POST:
 
 ```bash
-curl --max-time 5 -s -X POST http://127.0.0.1:21420/api/projects \
+curl --max-time 5 -s -X POST <base>/api/projects \
   -H "Content-Type: application/json" \
   -d '{"name": "<basename>", "path": "<path>"}'
 ```

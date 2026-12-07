@@ -150,7 +150,7 @@ The Phase 9 section that follows is a historical record of the 10-phase roadmap'
 - **9 slash commands** — 8 user-facing + `/sync-docs` (maintainer-only)
 - **4 skills:** `ragtools-ops` (operate the product) · **`ragtools-retrieval` (use the knowledge base — new, D-034)** · `markdown-authoring` · `ragtools-release`
 - **2 hooks:** `lock_conflict_check.py` (PreToolUse Bash, **guarded**) and **`context_inject.py`** (UserPromptSubmit, **advisory**) — the latter merged the two previous injectors (D-037). `prompt_retrieval_reminder.py` and `project_focus_inject.py` are retired; their target names stay mapped in `hook_launcher.py` for one release.
-- **6 rules:** `claude-md-retrieval-rule` (v0.6.0) · `mcp-envelope` · `state-detection` · `hook-failopen` · **`service-discovery`** · **`trust-model`**
+- **6 rules:** `claude-md-retrieval-rule` (v0.7.0) · `mcp-envelope` · `state-detection` · `hook-failopen` · **`service-discovery`** · **`trust-model`**
 - **Deterministic helpers:** `scope_resolve.py` · `service_discover.py` · `capability_probe.py` · `citation_path.py` · `verify_tool_inventory.py` — behaviour that must be *decided the same way every time* lives in Python, not prose.
 - **Tests:** `tests/` (127) + `tests/baseline_v0.17.0/` (pre-fix fixture for negative controls), plus `test_hook_launcher` (24), `test_project_focus` (30), `test_rag_report` (80).
 - **Decisions:** D-001 … **D-037**; RFC-001 **closed**.

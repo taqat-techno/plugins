@@ -142,7 +142,8 @@ Wait 5–10 seconds for the encoder to load, then verify:
 
 ```bash
 curl --max-time 2 -s http://127.0.0.1:21420/health
-# Expected: {"status":"ready","collection":"markdown_kb"}
+# Expected: "status":"ready". "collection" is "markdown_kb" (shared strategy)
+# or "<N> collections (per_project)"; either is healthy.
 ```
 
 If the service still won't start, jump to `repair-playbooks.md#service-will-not-start`.

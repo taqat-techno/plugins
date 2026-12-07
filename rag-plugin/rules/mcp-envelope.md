@@ -43,11 +43,11 @@ All read-only, all proxy-required. `project_status` is the most important tool o
 
 Governs the framework corpora. On a measured install these held **68 % of all indexed vectors** — a family the plugin was entirely unaware of until v0.18.0. `list_dependencies` is read-only and plugin-callable; the other three are user-authorised writes.
 
-### Tier 5 — Diagnostics (9, default ON)
+### Tier 5 — Diagnostics (9, default OFF)
 
 `service_status` · `recent_activity` · `tail_logs` · `crash_history` · `get_config` · `get_ignore_rules` · `get_paths` · `system_health` · `list_indexed_paths`
 
-**Correction to earlier versions of this file:** these are *not* "default OFF". Registration is `access.get(name, True)` — a tool absent from `settings.mcp_tools` is **enabled**, and `config.py` ships every entry `True`. Absence from the session registry therefore means the user explicitly opted out, not that it needs enabling by default.
+**These ship OFF.** ragtools 3.5.2 `config.py` sets all nine to `False` in the default `mcp_tools` ("disabled by default, opt-in for operators"); Tiers 2–4 ship `True`. Registration is `access.get(name, True)`, so only a tool whose name is missing from `mcp_tools` altogether is enabled by that fallback. A diagnostics tool absent from the session is therefore the default state, not an opt-out: tell the user how to enable it (admin panel → MCP Tool Access) instead of treating it as a fault. An earlier version of this file said every entry ships `True`; that was wrong.
 
 ### Not on the MCP — never look for an equivalent
 
@@ -90,7 +90,7 @@ So §3's "branch on `error_code`" is **not achievable for five of the six core t
 | **`SCOPE_UNRESOLVED`** | A retrieval call omitted `project`/`projects` | **Retry once, WITH scope.** The only auto-retryable error on the surface — the fix is deterministic |
 | **`CAPABILITY_DENIED`** | The active client profile may not use this tool | **Never retry.** Name the capability; do not work around it |
 | **`UNAUTHORIZED`** | `RAG_CLIENT_PROFILE` names a profile the store lacks — fails closed | Misconfiguration; do not escalate to owner |
-| `SERVICE_DOWN` | Tool needs proxy mode; service not responding | Offer `rag service start`; do not retry immediately |
+| `SERVICE_DOWN` | Tool needs proxy mode; service not responding. On ragtools 3.5.3+ with a managed or external engine every tool answers this while the service is down ("The RAG service is not running at <host>:<port> …") | Offer `rag service start`; do not retry immediately. On 3.5.3+ the session recovers by itself once the service is up (re-probed every ~2 s): never ask for a Claude Code restart, never suggest `rag index` |
 | `DEGRADED_MODE` | Same, raised via the `require_proxy` guard | As `SERVICE_DOWN` |
 | `STARTUP_FAILED` | MCP init crashed; process alive only to report it | Show verbatim; route to `/doctor --full`; do not retry |
 | `INVALID_ARG` | Bad argument (empty query, unknown log source) | **Never retry with the same args.** Surface `hint` — it usually names the valid values |
@@ -108,7 +108,7 @@ ragtools maps domain conditions to actionable HTTP rather than 500s. None of the
 
 | Code | HTTP | Meaning | Response |
 |---|---|---|---|
-| `SCOPE_UNRESOLVED` | **422** | Unscoped retrieval | Re-issue once with `project=` |
+| `SCOPE_UNRESOLVED` | **422** | Retrieval with no project that the service could not resolve: always through 3.5.2; on 3.5.3+ only when the session folder is not inside exactly one project (the text lists the candidates, `meta.candidates` when structured) | Re-issue once with `project=` |
 | `UNKNOWN_PROJECT` | **404** | No such project; the router refuses to fall back to a shared collection | `list_projects()`; never guess twice |
 | `MIGRATION_IN_PROGRESS` | **409** | Index is being rebuilt; carries plan/done/total | Report progress. **Empty ≠ absent.** Filesystem meanwhile |
 | `MIGRATION_BLOCKED` | 409 | A migration unit is parked | Report `blocked_reason_recorded` as *history*, not current state |
@@ -278,7 +278,7 @@ When a required tool is not registered, name it and its toggle path (admin panel
 
 ## 12. Quick reference
 
-1. **Inventory:** 30 tools — 6 core (unconditional) + 24 optional (**default ON**). Verify with `scripts/verify_tool_inventory.py`.
+1. **Inventory:** 30 tools — 6 core (unconditional) + 24 optional (15 default ON, the 9 diagnostics default OFF). Verify with `scripts/verify_tool_inventory.py`.
 2. **Scope:** mandatory for `search_knowledge_base` / `search_project_context`; optional (and framework-spanning) for `find_definition` / `secret_audit`.
 3. **Envelope:** branch on `error_code` — and know that five core tools cannot give you one.
 4. **Mode:** locked at startup; never assume `proxy`.

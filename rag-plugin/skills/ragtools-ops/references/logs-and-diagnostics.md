@@ -35,7 +35,7 @@ A ring buffer of **500 recent events** held in memory (`src/ragtools/service/act
 
 | Endpoint | Purpose |
 |----------|---------|
-| `GET /health` | Lightweight ready check — `{"status":"ready","collection":"markdown_kb"}` |
+| `GET /health` | Lightweight ready check — `{"status":"ready","collection":"markdown_kb", ...}` under `shared`, `"collection":"30 collections (per_project)"` under `per_project`. `collection` is a label, not a name to query |
 | `GET /api/status` | Full index stats (files, chunks, projects, last_indexed) |
 | `GET /api/projects` | Configured projects with file/chunk counts |
 | `GET /api/watcher/status` | Watcher running state and watched paths |

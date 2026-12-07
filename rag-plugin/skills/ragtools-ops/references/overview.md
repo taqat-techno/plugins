@@ -23,7 +23,7 @@ From `docs/decisions.md` in the upstream repo:
 - **Single-process model** — one service process is the sole owner of the Qdrant data directory. Qdrant local mode takes an exclusive file lock; concurrent writers are not possible.
 - **No cloud, no Docker, no API keys** — everything runs on the user's machine.
 - **No external vector server** — Qdrant runs in embedded mode: `QdrantClient(path="...")`.
-- **Single collection** called `markdown_kb` with per-project payload filtering (project isolation via `project_id` field).
+- **Two collection layouts** (`collection_strategy`): `shared` keeps one collection called `markdown_kb` and isolates projects by a `project_id` payload filter; `per_project` gives every project its own collection. Read `/health` → `collection_strategy` to know which one an install uses; never assume `markdown_kb` exists.
 - **Embedding model** `all-MiniLM-L6-v2` (384 dimensions, SentenceTransformers), forced to CPU device for cross-platform consistency.
 
 ## Repository components (upstream ragtools repo)

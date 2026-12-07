@@ -91,10 +91,11 @@ On `{"ok": false, "error_code": "SERVICE_DOWN"}` — not unusual if the user has
 
 **Fallback (when MCP is not loaded or returns STARTUP_FAILED):** fetch from HTTP directly:
 ```bash
-curl --max-time 2 -s http://127.0.0.1:21420/api/status
-curl --max-time 2 -s http://127.0.0.1:21420/api/projects
-curl --max-time 2 -s http://127.0.0.1:21420/api/watcher/status
+curl --max-time 2 -s <base>/api/status
+curl --max-time 2 -s <base>/api/projects
+curl --max-time 2 -s <base>/api/watcher/status
 ```
+`<base>` is the service selected in the inventory step (`scripts/service_discover.py --base-url` prints it). Never assume a port.
 
 Extract `version`, `projects` count, total `files`, total `chunks`, `last_indexed`, watcher `running`, watched paths count, and per-project stats.
 
@@ -276,7 +277,7 @@ One line per non-OK finding:
 ```
 findings:
   [ERROR] Service status "not running" → /doctor --symptom F-005 --fix
-  [ERROR] CLAUDE.md rule OUTDATED v0.4.0 → v0.6.0. Claude is running superseded
+  [ERROR] CLAUDE.md rule OUTDATED v0.4.0 → v0.7.0. Claude is running superseded
           retrieval guidance; the installed block predates the mandatory-scope
           fix. → /config claude-md install (D-016)
   [WARN]  CLAUDE.md rule missing → /config claude-md install (D-016)
@@ -429,7 +430,9 @@ No destructive steps.
 
 ### P-mcp — MCP not connecting (F-009)
 
-1. Service running? `rag service status`.
+1. Service running? `rag service status`. If it is down, the remedy depends on the ragtools build:
+   - **With lazy MCP start (3.5.3+, taqat-techno/rag#46):** the MCP server connects whether or not the service is up, and a tool call answers `SERVICE_DOWN` — "The RAG service is not running at <host>:<port> … Start it with `rag service start` (or open RAG Tools), then retry — this session picks it up without a restart." Tell the user to start the service. **Do not** tell them to restart Claude Code, and **do not** suggest `rag index`.
+   - **Through 3.5.2:** `rag serve` loads the model before it answers the handshake when the service is down, which can outlast Claude Code's connect timeout; the tools are then missing for the whole session. Start the service, then restart the session. A message "Knowledge base not initialized. Run `rag index`" on a managed or external engine means the same thing (the service is down), not a missing index.
 2. Check `.mcp.json` — is `command` correct? Compare against `curl /api/mcp-config` (canonical source).
 3. Claude Code logs: `~/.claude/logs/`.
 4. Try direct launch: `rag serve` in a terminal — should block on stdio.
@@ -545,7 +548,7 @@ Every destructive step in Mode A / playbook walks must match one of these patter
 ## Boundary reminders
 
 - **Do NOT call `search_knowledge_base`, `search_project_context`, or `find_definition`** — content/discovery tools stay Claude-direct, never plugin-called (D-001, D-032 §1a). The ops/debug tools used throughout this command (`index_status`, `system_health`, `crash_history`, `tail_logs`, etc.) are fine — D-022 covers those.
-- **Do NOT call `set_project_mode`.** Documented, not wired. (D-032 §3)
+- **Do NOT call `set_project_mode` from this command.** `/doctor` diagnoses; a mode change is a guarded write that follows `rules/mcp-envelope.md` §7.5. (D-033)
 - **Do NOT edit `config.toml`** except in the F-001 workaround flow with explicit gate.
 - **Do NOT delete the Qdrant data directory.** Only `.lock`.
 - **Do NOT confuse F-010 with F-003.** Always check service mode.

@@ -24,16 +24,18 @@ Guidance for **using** the ragtools knowledge base well. This skill never calls 
 
 ## The two facts that cause most failures
 
-**1. Every search is scoped, or it fails.**
+**1. Every search has exactly one scope. Nothing ever searches all projects.**
 
-ragtools ≥3.0.0 refuses an unscoped retrieval call:
+`search_knowledge_base` and `search_project_context` take `project="<id>"` or `projects=["a","b"]`. Passing it is right on every ragtools version. What happens without it depends on the service:
 
-```
-HTTP 422  {"error_code": "SCOPE_UNRESOLVED",
-           "error": "no project scope resolved; refusing to search globally."}
-```
+| Service | A call that names no project |
+|---|---|
+| 3.0.0 – 3.5.2 | Refused: HTTP 422 `SCOPE_UNRESOLVED`, nothing searched |
+| 3.5.3+, session folder inside exactly one project | Searched in that project. The result's **first line** says which: `[RAG scope: project=<id> — resolved from CLAUDE_PROJECT_DIR (<path>). …]`. Read it; if it is not the project you meant, re-issue with `project=` |
+| 3.5.3+, session folder above projects or inside none | Refused: `SCOPE_UNRESOLVED`, nothing searched. The text lists the candidate ids (`meta.candidates` with `structured=True`), or tells you to call `list_projects()` |
+| 3.5.3+, restricted client profile | Unchanged from 3.5.2: narrowed to the profile's own projects |
 
-`search_knowledge_base` and `search_project_context` **both** require `project="<id>"` or `projects=["a","b"]`. Get ids from `list_projects()` — never guess one; an unknown id is a hard **404 `UNKNOWN_PROJECT`**, because the collection router refuses to fall back to a shared collection rather than read another project's data.
+The session folder is `CLAUDE_PROJECT_DIR` (the folder the session was started in), not the directory you later moved to — in a worktree or after a `cd` they differ, so name the project. The context injector tells you which case you are in. Get ids from `list_projects()` — never guess one; an unknown id is a hard **404 `UNKNOWN_PROJECT`**, because the collection router refuses to fall back to a shared collection rather than read another project's data.
 
 `find_definition` and `secret_audit` are the exceptions: they accept an unscoped call and will span **every project and every framework corpus**. Scope them anyway, for relevance.
 

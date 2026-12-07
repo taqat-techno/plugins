@@ -190,8 +190,9 @@ Which? (1/2):
 2. Wait for `DELETE`.
 3. **Show the command** (do not auto-execute):
    ```bash
-   curl --max-time 5 -s -X POST http://127.0.0.1:21420/api/rebuild
+   curl --max-time 5 -s -X POST <base>/api/rebuild
    ```
+   `<base>` is the URL printed by `python "${CLAUDE_PLUGIN_ROOT}/scripts/service_discover.py" --base-url`; show the command with it filled in. Never assume a port (`rules/service-discovery.md`).
 4. Wait for the user to run it; poll `/api/status` for `chunks` to start increasing. Cap at 30s, then suggest `/doctor` for ongoing monitoring.
 
 **Fallback (MCP unavailable for Scope 1):** falls through to HTTP `POST /api/projects/<id>/rebuild` with the same typed-DELETE gate. Warn the user that the auto-backup is not taken on this path.

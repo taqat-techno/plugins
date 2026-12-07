@@ -23,7 +23,8 @@ rag doctor
 
 # 3. Service should be running (installer starts it automatically)
 curl http://127.0.0.1:21420/health
-# Expected: {"status":"ready","collection":"markdown_kb"}
+# Expected: "status":"ready". "collection" is "markdown_kb" (shared strategy)
+# or "<N> collections (per_project)"; either is healthy.
 
 # 4. Admin panel smoke test
 # Open http://127.0.0.1:21420 in a browser.
