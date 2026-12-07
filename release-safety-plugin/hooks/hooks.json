@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; for w in 'push' 'release'; do case \"$i\" in *$w*) m=1; break;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/release_push_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\"; else $c \"$s\"; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; [ ${#i} -gt 8000 ] && m=1; j=; [ -n \"$m\" ] || j=${i//[\\\\\\\"\\'\\`]/}; for w in 'push' 'release'; do [ -n \"$m\" ] && break; case \"$j\" in *$w*) m=1;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/release_push_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\"; else $c \"$s\"; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }
         ]

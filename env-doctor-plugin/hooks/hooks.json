@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; for w in 'sleep' 'pytest' 'py.test' 'manage.py' 'playwright' 'pg_dump' 'pg_restore' 'pgrep' 'pkill' 'after-init' '--test-' 'test:e2e'; do case \"$i\" in *$w*) m=1; break;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\"; else $c \"$s\"; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; [ ${#i} -gt 8000 ] && m=1; j=; [ -n \"$m\" ] || j=${i//[\\\\\\\"\\'\\`]/}; for w in 'sleep' 'pytest' 'py.test' 'manage.py' 'playwright' 'pg_dump' 'pg_restore' 'pgrep' 'pkill' 'after-init' '--test-' 'test:e2e'; do [ -n \"$m\" ] && break; case \"$j\" in *$w*) m=1;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/long_job_advisory.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\"; else $c \"$s\"; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 5
           }
         ]
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; for w in 'odoo-bin' 'runserver' 'run*dev' 'compose*up' 'uvicorn' 'gunicorn' 'systemd-run'; do case \"$i\" in *$w*) m=1; break;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/mechanic_hook.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\" start; else $c \"$s\" start; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; [ ${#i} -gt 8000 ] && m=1; j=; [ -n \"$m\" ] || j=${i//[\\\\\\\"\\'\\`]/}; for w in 'odoo-bin' 'runserver' 'run*dev' 'compose*up' 'uvicorn' 'gunicorn' 'systemd-run'; do [ -n \"$m\" ] && break; case \"$j\" in *$w*) m=1;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/mechanic_hook.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\" start; else $c \"$s\" start; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "asyncRewake": true
           }
         ]

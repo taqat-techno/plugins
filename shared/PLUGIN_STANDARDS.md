@@ -55,9 +55,8 @@ finding. CI enforces the rules marked **(CI)**.
       hook runs a day). A timed-out PreToolUse guard does not gate anything.
     - **One handler per script per group (CI error otherwise), with the keyword gate in the
       command:**
-      `f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; for w in
-      'word' 'other word'; do case "$i" in *$w*) m=1; break;; esac; done; [ -n "$m" ] || exit 0;
-      fi; …; if [ -n "$f" ]; then printf '%s' "$i" | $c "$s"; else $c "$s"; fi; …`
+      copy the launcher from an existing guard's hooks.json and change only the word list
+      (`for w in 'word' 'other word'; do`) and the script name.
       The shell reads the payload with builtins only, looks for the words in any letter case,
       and starts Python only on a match, passing the payload on unchanged. A shell without
       `shopt` skips the gate and starts Python as before. Measured: 0.03 s for a non-matching
@@ -78,8 +77,12 @@ finding. CI enforces the rules marked **(CI)**.
       requires: `after-init`, not `odoo`, which also matches every path under an odoo folder.
     - Prove a new or changed word list by replaying real commands: every command without a
       word must produce no decision when fed to the guard.
-    - **Limit: the gate stops accidents, not deliberate evasion.** It does not strip quotes,
-      so `fl"u"sh` skips a guard whose own check would dequote it. A hard block belongs in
+    - **Quoting does not hide a word.** The gate strips quotes, backslashes and backticks
+      before it looks, so `fl"u"sh` and `g\it` still start the guard. A payload over 8000
+      characters always starts it, because stripping is slow on a very large payload (20 ms at
+      2 KB, 15 s at 200 KB).
+    - **Limit: the gate stops accidents, not deliberate evasion.** A word built at run time
+      (`$a$b`, base64, `eval`) is invisible to it, and to the script. A hard block belongs in
       permission rules (`permissions.deny`), and a guard that must resist an adversarial
       command should stay ungated and be recorded as exempt.
     - **Exemption:** a guard that can't have a fixed word list (it matches names read from

@@ -44,7 +44,7 @@ os.makedirs(os.path.join(_DATA, "mechanic"), exist_ok=True)
 open(os.path.join(_DATA, "mechanic", "active"), "w").close()
 
 
-WORDS_RE = re.compile(r"for w in ((?:'[^']+' ?)+); do case")
+WORDS_RE = re.compile(r"for w in ((?:'[^']+' ?)+); do ")
 
 
 def _payload(command):

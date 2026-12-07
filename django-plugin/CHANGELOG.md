@@ -3,6 +3,15 @@
 All notable changes to the `django` plugin are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); this plugin uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.4] - 2026-12-07
+
+### Fixed
+- A trigger word broken up by quoting no longer slips past the launcher's word test. The test added in the previous release looked at the raw payload, so `g"i"t`, `fl'u'sh` or `g\it` inside a command Claude Code cannot split did not start the guard, although the shell runs them as the plain word. Before that release such a command always started it. The launcher now strips quotes, backslashes and backticks before it looks.
+
+### Changed
+- A payload over 8000 characters always starts the guard's script. Stripping is slow on a very large payload (20 ms at 2 KB, 15 s at 200 KB), so the launcher does not decide for those.
+- Still out of reach, for the launcher and for the script alike: a word built at run time (`$a$b`, base64, `eval`).
+
 ## [0.6.3] - 2026-12-07
 
 ### Fixed

@@ -37,7 +37,7 @@ def _command_hooks():
                     yield event, hook["command"]
 
 
-WORDS_RE = re.compile(r"for w in ((?:'[^']+' ?)+); do case")
+WORDS_RE = re.compile(r"for w in ((?:'[^']+' ?)+); do ")
 
 
 def _payload(command):

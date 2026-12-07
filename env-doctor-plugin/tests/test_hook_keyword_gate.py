@@ -7,7 +7,9 @@ started every variant at once, about a hundred shell and Python processes, and o
 they all ran past their timeout.
 
 So each guard is registered once, with no `if`. The launcher reads the payload in the shell, looks
-for the guard's trigger words in any letter case, and starts Python only when one is present.
+for the guard's trigger words in any letter case, with quotes, backslashes and backticks stripped
+first (the shell would run `g"i"t` as `git`), and starts Python only when one is present. A payload
+over 8000 characters always starts Python.
 These tests keep that true:
   * no shell-tool hook carries an `if`, and no script is registered twice in a group;
   * a payload without a trigger word exits 0 and never starts the script;
@@ -26,7 +28,7 @@ PLUGIN_ROOT = pathlib.Path(__file__).resolve().parent.parent
 HOOKS_JSON = PLUGIN_ROOT / "hooks" / "hooks.json"
 BASH = shutil.which("bash")
 SCRIPT_RE = re.compile(r'"\$\{CLAUDE_PLUGIN_ROOT\}/hooks/([^"]+\.py)"')
-WORDS_RE = re.compile(r"for w in ((?:'[^']+' ?)+); do case")
+WORDS_RE = re.compile(r"for w in ((?:'[^']+' ?)+); do ")
 SHELL_TOOLS = ("Bash", "PowerShell")
 STUB = ("import os, sys\n"
         "data = sys.stdin.buffer.read()\n"
@@ -97,6 +99,37 @@ class KeywordGateTests(unittest.TestCase):
                 code, seen = _run(cmd, payload)
                 self.assertEqual(code, 0)
                 self.assertIsNone(seen, "the script started although no trigger word was present")
+
+    @unittest.skipUnless(BASH, "bash not available")
+    def test_a_trigger_word_broken_up_by_quoting_still_starts_python(self):
+        # The shell would run these as the plain word, so the gate strips quotes, backslashes
+        # and backticks before it looks. (In the JSON payload a quote is written as \".)
+        for event, cmd, words in _gated():
+            word = words[0].replace("*", " ")
+            if len(word) < 2:
+                continue
+            a, b = word[0], word[1:]
+            for shown in (f'{a}"{b[0]}"{b[1:]}', f"{a}'{b[0]}'{b[1:]}", f"{a}\\{b}", f"{a}``{b}",
+                          f'"{a}"\'{b}\''):
+                payload = json.dumps({"tool_name": "Bash", "tool_input": {
+                    "command": f"x=1; {shown} --flag"}}).encode("utf-8")
+                with self.subTest(event=event, word=shown):
+                    code, seen = _run(cmd, payload)
+                    self.assertEqual(code, 3)
+                    self.assertEqual(seen, payload)
+
+    @unittest.skipUnless(BASH, "bash not available")
+    def test_a_large_payload_always_starts_python(self):
+        # Stripping is slow on a very large payload, so above 8000 characters the gate does not
+        # decide: the script starts and decides for itself.
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {
+            "command": "cat > f <<'EOF'\n" + "zzzz zzzz\n" * 900 + "EOF"}}).encode("utf-8")
+        self.assertGreater(len(payload), 8000)
+        for event, cmd, _ in _gated():
+            with self.subTest(event=event):
+                code, seen = _run(cmd, payload)
+                self.assertEqual(code, 3)
+                self.assertEqual(seen, payload)
 
     @unittest.skipUnless(BASH, "bash not available")
     def test_empty_payload_exits_zero(self):

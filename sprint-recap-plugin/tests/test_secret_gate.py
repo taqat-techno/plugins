@@ -321,7 +321,7 @@ class PowerShellIsRegistered(unittest.TestCase):
         hooks = [h for e in data["hooks"]["PreToolUse"] for h in e["hooks"]]
         self.assertEqual(len(hooks), 1, "one registration serves both shells")
         self.assertNotIn("if", hooks[0])
-        self.assertIn("for w in 'git'; do case", hooks[0]["command"])
+        self.assertIn("for w in 'git'; do ", hooks[0]["command"])
         self.assertIn("nocasematch", hooks[0]["command"])
         matchers = {e["matcher"] for e in data["hooks"]["PreToolUse"]}
         self.assertEqual(matchers, {"Bash|PowerShell"})

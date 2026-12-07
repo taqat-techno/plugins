@@ -8,26 +8,26 @@ Listed in marketplace order. Component counts are the real contents of each plug
 
 | # | Plugin | Version | Category | Commands | Agents | Skills | Hooks | MCP | Evals | Docs |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | **odoo** | `4.8.4` | development | 21 | 5 | 25 | 8 | yes | 31 + 26 | [[Odoo Plugin\|Odoo-Plugin]] · [README](../../odoo-plugin/README.md) |
-| 2 | **devops** | `8.5.2` | productivity | 9 | 3 | 1 | 4 | yes | 1 + 1 | [[DevOps Plugin\|DevOps-Plugin]] · [README](../../devops-plugin/README.md) |
+| 1 | **odoo** | `4.8.5` | development | 21 | 5 | 25 | 8 | yes | 31 + 26 | [[Odoo Plugin\|Odoo-Plugin]] · [README](../../odoo-plugin/README.md) |
+| 2 | **devops** | `8.5.3` | productivity | 9 | 3 | 1 | 4 | yes | 1 + 1 | [[DevOps Plugin\|DevOps-Plugin]] · [README](../../devops-plugin/README.md) |
 | 3 | **m365** | `0.14.1` | productivity | 2 | 0 | 1 | 2 | yes | n/a | [README](../../m365-plugin/README.md) |
 | 4 | **google** | `0.12.1` | productivity | 0 | 0 | 1 | 1 | yes | n/a | [README](../../google-plugin/README.md) |
 | 5 | **notification** | `1.2.1` | productivity | 1 | 0 | 0 | 7 | — | n/a | [[Notification Plugin\|Notification-Plugin]] · [README](../../notification-plugin/README.md) |
 | 6 | **pandoc** | `3.0.3` | productivity | 4 | 0 | 1 | 0 | — | 1 + 1 | [[Pandoc Plugin\|Pandoc-Plugin]] · [README](../../pandoc-plugin/README.md) |
 | 7 | **remotion** | `3.0.3` | development | 4 | 0 | 1 | 0 | — | 1 + 1 | [[Remotion Plugin\|Remotion-Plugin]] · [README](../../remotion-plugin/README.md) |
 | 8 | **ui-ux-mechanics** | `4.0.3` | design | 1 | 2 | 3 | 0 | — | 3 + 3 | [[Ui Ux Mechanics Plugin\|Ui-Ux-Mechanics-Plugin]] · [README](../../ui-ux-mechanics-plugin/README.md) |
-| 9 | **rag** | `0.21.2` | productivity | 9 | 1 | 4 | 2 | yes | 4 + 5 | [[Rag Plugin\|Rag-Plugin]] · [README](../../rag-plugin/README.md) |
+| 9 | **rag** | `0.21.3` | productivity | 9 | 1 | 4 | 2 | yes | 4 + 5 | [[Rag Plugin\|Rag-Plugin]] · [README](../../rag-plugin/README.md) |
 | 10 | **react-kit** | `0.8.2` | development | 3 | 1 | 16 | 0 | — | 16 + 16 | [README](../../react-kit-plugin/README.md) |
 | 11 | **qa-browser** | `0.9.10` | productivity | 5 | 2 | 13 | 4 | — | 13 + 13 | [README](../../qa-browser-plugin/README.md) |
 | 12 | **docs-wiki** | `0.11.3` | productivity | 7 | 3 | 10 | 0 | — | 10 + 7 | [README](../../docs-wiki-plugin/README.md) |
-| 13 | **env-doctor** | `0.11.5` | productivity | 2 | 1 | 5 | 6 | — | 6 + 5 | [README](../../env-doctor-plugin/README.md) |
-| 14 | **agent-safety-guards** | `0.10.2` | productivity | 0 | 0 | 8 | 3 | — | 8 + 4 | [README](../../agent-safety-guards-plugin/README.md) |
-| 15 | **release-safety** | `0.6.3` | productivity | 1 | 0 | 3 | 2 | — | 4 + 3 | [README](../../release-safety-plugin/README.md) |
-| 16 | **django** | `0.6.3` | development | 4 | 3 | 7 | 3 | — | 7 + 8 | [README](../../django-plugin/README.md) |
-| 17 | **fastapi** | `0.6.3` | development | 4 | 3 | 8 | 3 | — | 8 + 9 | [README](../../fastapi-plugin/README.md) |
-| 18 | **git-safety** | `0.7.2` | productivity | 0 | 0 | 2 | 1 | — | 3 + 2 | [README](../../git-safety-plugin/README.md) |
+| 13 | **env-doctor** | `0.11.6` | productivity | 2 | 1 | 5 | 6 | — | 6 + 5 | [README](../../env-doctor-plugin/README.md) |
+| 14 | **agent-safety-guards** | `0.10.3` | productivity | 0 | 0 | 8 | 3 | — | 8 + 4 | [README](../../agent-safety-guards-plugin/README.md) |
+| 15 | **release-safety** | `0.6.4` | productivity | 1 | 0 | 3 | 2 | — | 4 + 3 | [README](../../release-safety-plugin/README.md) |
+| 16 | **django** | `0.6.4` | development | 4 | 3 | 7 | 3 | — | 7 + 8 | [README](../../django-plugin/README.md) |
+| 17 | **fastapi** | `0.6.4` | development | 4 | 3 | 8 | 3 | — | 8 + 9 | [README](../../fastapi-plugin/README.md) |
+| 18 | **git-safety** | `0.7.3` | productivity | 0 | 0 | 2 | 1 | — | 3 + 2 | [README](../../git-safety-plugin/README.md) |
 | 19 | **worktree** | `2.1.6` | development | 0 | 0 | 13 | 0 | — | 3 + 1 | [README](../../worktree-plugin/README.md) |
-| 20 | **sprint-recap** | `0.5.3` | productivity | 2 | 0 | 5 | 2 | — | 5 + 2 | [README](../../sprint-recap-plugin/README.md) |
+| 20 | **sprint-recap** | `0.5.4` | productivity | 2 | 0 | 5 | 2 | — | 5 + 2 | [README](../../sprint-recap-plugin/README.md) |
 
 **Totals:** 79 commands · 24 agents · 127 skills · 48 hook handlers · 5 bundled MCP servers · 231 eval cases (124 must-fire + 107 must-not-fire).
 

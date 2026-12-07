@@ -425,7 +425,7 @@ def _matches_tool(matcher, tool: str) -> bool:
     return tool in re.split(r"[|^$()\s]+", str(matcher))
 
 
-_KEYWORD_GATE = re.compile(r"for w in (?:'[a-z0-9 ._:*-]+' ?)+; do case \"\$i\" in \*\$w\*\)")
+_KEYWORD_GATE = re.compile(r"for w in (?:'[a-z0-9 ._:*-]+' ?)+; do \[ -n \"\$m\" \] && break; case \"\$j\" in \*\$w\*\)")
 
 
 def check_hot_path(dirs: list[Path]) -> None:

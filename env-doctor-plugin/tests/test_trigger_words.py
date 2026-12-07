@@ -27,7 +27,7 @@ def _bash_words():
             command = hook.get("command") or ""
             if SCRIPT in command and MARK in command:
                 assert "if" not in hook, "one gated registration, no `if` variants"
-                m = re.search(r"for w in ((?:'[^']+' ?)+); do case", command)
+                m = re.search(r"for w in ((?:'[^']+' ?)+); do ", command)
                 if m:
                     words += re.findall(r"'([^']+)'", m.group(1))
     assert words, "no trigger words found for " + SCRIPT
