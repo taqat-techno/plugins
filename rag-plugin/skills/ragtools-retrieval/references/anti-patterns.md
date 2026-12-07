@@ -15,7 +15,7 @@ Each row is something that has actually gone wrong, with the mechanism that make
 | 2 | Guessing a project id | 404 `UNKNOWN_PROJECT`. The router refuses to fall back to a shared collection rather than read another project's data | `list_projects()` |
 | 3 | **Reading an empty result as "not implemented"** | `mode: docs` means code was never indexed — 22 of 24 projects on a measured install | `project_status.mode` **before** concluding anything |
 | 4 | Treating a semantic hit as current source | The index is a point-in-time snapshot; `state` may be `indexed_stale` | Read the cited file before asserting or editing |
-| 5 | **Citing the formatted path verbatim** | `rag/rag/docs/x.md` does not exist — the text formatter re-prefixes an already-prefixed path | `structured=True`, or strip one duplicate and verify |
+| 5 | **Citing the formatted path verbatim** | Through ragtools 3.5.2 the text formatter printed the project id twice, so `rag/rag/docs/x.md` does not exist. 3.5.3 prints it once, and stripping there would eat a real directory | `structured=True`; else check the path as cited, and strip one leading segment only if it is missing |
 | 6 | Trusting indexed docs over current code | Documents record intent; code records behaviour. Planning documents especially describe what was *going* to be built | Code wins for behaviour; surface the conflict |
 | 7 | **Reindexing to "improve search quality"** | Reindexing does not change relevance. It is destructive per project and costs hours | Refine the query; `run_index` only for staleness |
 | 8 | Assuming a port | Installed defaults to 21420, **source to 21421**, both can run at once reporting the same version | Resolve it (`rules/service-discovery.md`) |

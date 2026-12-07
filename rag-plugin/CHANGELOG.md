@@ -2,6 +2,20 @@
 
 All notable changes to `rag-plugin` are documented here. Format is loosely based on [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [0.22.2] - 2026-12-07
+
+Found by running 0.22.1 against an installed ragtools 3.5.3 (`/health` version 3.5.3): the scope route, the hook's wording in seven cases, and five real `rag serve` sessions all behaved as designed. These four texts were wrong or imprecise there.
+
+### Fixed
+- **Citation helper no longer strips a real directory on 3.5.3.** ragtools 3.5.3 prints the project id once in text output. `scripts/citation_path.py` stripped a leading segment whenever the first two segments equalled the project id, which is also what `odoo/odoo/addons/x.py` looks like for a project whose folder contains a directory named like its id. With a project root it now checks the path as cited first and strips only when that does not exist. The ≤3.5.2 doubled and tripled forms are still repaired.
+- **Retrieval rule v0.7.1**, the retrieval skill and `rules/mcp-envelope.md` §6 say the same: check the path as cited, strip one segment only if it is missing, and the doubled form is ≤3.5.2 output.
+- **The ambiguous and no-project blocks name `SCOPE_UNRESOLVED`, not "HTTP 422"**, on a service that resolves scope itself; the ambiguous block adds that the refusal lists the same candidates. A service without the route keeps the 422 wording.
+- **Restricted client profile** (`RAG_CLIENT_PROFILE`): the block no longer says an unscoped call is resolved from the session folder or refused. It says the call is narrowed to that profile's own projects, which is what `mcp_server._implicit_scope` does. Read from the source; not run with a restricted profile over MCP.
+
+### Tests
+- `tests/test_wp17_server_scope.py`: 10 more cases (20 in the file).
+- Not tested on the real service: `SERVICE_DOWN` and recovery without a restart, because stopping the service cuts off its other clients.
+
 ## [0.22.1] - 2026-12-07
 
 ### Added

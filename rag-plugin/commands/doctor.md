@@ -277,7 +277,7 @@ One line per non-OK finding:
 ```
 findings:
   [ERROR] Service status "not running" → /doctor --symptom F-005 --fix
-  [ERROR] CLAUDE.md rule OUTDATED v0.4.0 → v0.7.0. Claude is running superseded
+  [ERROR] CLAUDE.md rule OUTDATED v0.4.0 → v0.7.1. Claude is running superseded
           retrieval guidance; the installed block predates the mandatory-scope
           fix. → /config claude-md install (D-016)
   [WARN]  CLAUDE.md rule missing → /config claude-md install (D-016)

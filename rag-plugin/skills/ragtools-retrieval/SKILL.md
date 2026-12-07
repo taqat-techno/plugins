@@ -101,7 +101,7 @@ The plugin's context injector usually supplies steps 1–2 for the current direc
 | `scope: "framework"` | Vendored dependency — never describe it as the user's code. |
 | `source_class` ≠ `owned` | Vendored/generated; already down-ranked by the reranker. |
 
-**Citations need care.** Prefer `structured=True`: its `file_path` is correct. Default text output repeats the project id as the first segment — `rag/rag/docs/x.md` for `rag/docs/x.md`. Strip **one** duplicate, verify the file exists, and never show the doubled form. Full rule: `rules/mcp-envelope.md` §6.
+**Citations need care.** A cited path is `<project id>/<path inside the project>`; the file is at `<project root>/<the rest>`. Through ragtools 3.5.2 the text output printed the id twice — `rag/rag/docs/x.md` for `rag/docs/x.md` — and 3.5.3 prints it once. So check the path as cited first, and strip **one** leading segment only when it does not exist that way; never show a doubled form. Prefer `structured=True`, which never has it. Full rule: `rules/mcp-envelope.md` §6.
 
 **Conflicts.** When the knowledge base disagrees with live code or official docs, the code/docs win — and say so explicitly rather than silently picking one (D-029).
 

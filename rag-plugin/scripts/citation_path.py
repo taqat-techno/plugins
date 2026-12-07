@@ -134,7 +134,21 @@ def normalize(
 
     stripped = False
     pid = (project_id or "").strip()
-    if pid and len(segments) >= 2 and segments[0] == pid and segments[1] == pid:
+    doubled = bool(pid and len(segments) >= 2 and segments[0] == pid
+                   and segments[1] == pid)
+    if doubled and project_root:
+        # ragtools 3.5.3 prints the project id once, so "odoo/odoo/addons/x.py"
+        # there is the id plus a REAL directory called odoo, not a doubled
+        # prefix. The file system decides: a path that exists as cited is left
+        # alone. (Through 3.5.2 the same file was rendered odoo/odoo/odoo/…,
+        # which does not exist as cited and is still repaired below.)
+        try:
+            as_cited = os.path.join(project_root, *segments[1:])
+            if os.path.exists(as_cited):
+                doubled = False
+        except (OSError, ValueError, TypeError):
+            pass
+    if doubled:
         # Exactly once. Never a loop: see the module docstring on odoo/odoo/.
         segments = segments[1:]
         stripped = True

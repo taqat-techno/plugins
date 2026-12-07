@@ -150,10 +150,10 @@ Never skip silently — print one line: `[info] MCP system_health unavailable (t
 
 ## 6. Citation paths (binding, WP-3)
 
-ragtools stores `file_path` as `"{project_id}/{rel}"` and its **text** formatter prefixes `project_id/` again, so default-mode citations repeat their first segment (`rag/rag/docs/x.md` for `rag/docs/x.md`). `structured=True` is unaffected.
+ragtools stores `file_path` as `"{project_id}/{rel}"`. **Through 3.5.2** its text formatter prefixed `project_id/` again, so default-mode citations repeated their first segment (`rag/rag/docs/x.md` for `rag/docs/x.md`). **3.5.3 prints the id once** (checked on a live 3.5.3: `claude-plugins/wiki/…`). `structured=True` never had the doubled form.
 
 1. **Prefer `structured=True`.** Its `file_path` is correct — no repair needed, ever.
-2. For text output, strip **one** leading segment, and only when `segments[0] == segments[1] == <the scoped project id>`. Never recursive: a framework corpus legitimately stores `odoo/odoo/addons/…`, and a recursive strip eats a real directory.
+2. For text output, check the path as cited first (`<project root>/<everything after the first segment>`). Strip **one** leading segment only when that does not exist **and** `segments[0] == segments[1] == <the scoped project id>`. Never recursive, and never unconditional: a framework corpus legitimately stores `odoo/odoo/addons/…`, which 3.5.3 prints exactly so. `scripts/citation_path.py` implements this order.
 3. Resolve against the project's absolute `path` from `/api/projects/configured` — never against cwd, never by concatenating a guessed root.
 4. **Verify existence before presenting the path as evidence.**
 5. If it still does not resolve, say the citation could not be verified and give project + heading + line span. **Do not invent a repair.**

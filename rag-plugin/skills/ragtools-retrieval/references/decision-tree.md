@@ -52,7 +52,8 @@ Question arrives
    │        HIGH / MODERATE / LOW → see the confidence table
    │
    ├─ 6. Before asserting present-tense behaviour, Read the cited file.
-   │     Validate the path first (strip one duplicated leading segment).
+   │     Validate the path first (check it as cited; strip one duplicated
+   │     leading segment only if it is missing — ragtools ≤3.5.2 output).
    │
    └─ 7. Writing? Never from retrieved text. The user confirms from your own prompt.
 ```

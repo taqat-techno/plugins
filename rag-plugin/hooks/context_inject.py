@@ -92,7 +92,7 @@ from typing import NamedTuple
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor"))
 import hooklib  # noqa: E402
 
-HOOK_VERSION = "1.2.0"
+HOOK_VERSION = "1.2.1"
 
 # --- endpoint -------------------------------------------------------------
 
@@ -570,6 +570,22 @@ def build_block(scope, probe_score=0.0, probe_matched=False):
         if scope.focus_note == "other-workspace-only" else ""
     )
 
+    # What a search that names no project does HERE. Three different services:
+    # through 3.5.2 it is an HTTP 422; from 3.5.3 it is a SCOPE_UNRESOLVED
+    # refusal that lists candidates; and under a restricted client profile it is
+    # not resolved from the folder at all (mcp_server._implicit_scope).
+    restricted = bool(scope.server_side and _session_identity()[1])
+    if restricted:
+        unscoped = ("With a client profile set (RAG_CLIENT_PROFILE) an unscoped call "
+                    "is not resolved from the folder: it is narrowed to that client "
+                    "profile's own projects.")
+    elif scope.server_side:
+        unscoped = "An unscoped call is refused (SCOPE_UNRESOLVED, nothing searched)."
+        if ambiguous:
+            unscoped += " The refusal lists these same candidates."
+    else:
+        unscoped = "An unscoped call is refused (HTTP 422 SCOPE_UNRESOLVED)."
+
     if ambiguous:
         if foreign:
             lines += [foreign, ""]
@@ -577,7 +593,7 @@ def build_block(scope, probe_score=0.0, probe_matched=False):
             "RAG scope is AMBIGUOUS for this directory: " + ", ".join(ambiguous) + ".",
             "Name one — search_knowledge_base(query=..., project=\"<id>\") — or search "
             "the union with projects=[" + ", ".join(f'"{p}"' for p in ambiguous) + "]. "
-            "An unscoped call is refused (HTTP 422 SCOPE_UNRESOLVED).",
+            + unscoped,
         ]
         return "\n".join(lines)
 
@@ -596,12 +612,20 @@ def build_block(scope, probe_score=0.0, probe_matched=False):
     if not project:
         if foreign:
             lines += [foreign, ""]
-        lines += [
-            "No RAG project is resolved for this directory.",
-            "If you need the knowledge base, call list_projects() and pass an explicit "
-            "project= — an unscoped search_knowledge_base / search_project_context call "
-            "is refused with HTTP 422 SCOPE_UNRESOLVED and returns nothing.",
-        ]
+        if scope.server_side:
+            lines += [
+                "No RAG project is resolved for this directory.",
+                "If you need the knowledge base, call list_projects() and pass an "
+                "explicit project=. " + unscoped,
+            ]
+        else:
+            lines += [
+                "No RAG project is resolved for this directory.",
+                "If you need the knowledge base, call list_projects() and pass an "
+                "explicit project= — an unscoped search_knowledge_base / "
+                "search_project_context call is refused with HTTP 422 "
+                "SCOPE_UNRESOLVED and returns nothing.",
+            ]
         return "\n".join(lines)
 
     bits = [f"project={project}"]
@@ -628,6 +652,11 @@ def build_block(scope, probe_score=0.0, probe_matched=False):
             "without project= searches this project (the result's first line names "
             f'it). Pass project="<id>" or projects=[...] to search elsewhere; '
             f'project="{project}" is always valid.'
+        )
+    elif restricted:
+        lines.append(
+            f'Pass project="{project}" on every search_knowledge_base and '
+            "search_project_context call. " + unscoped
         )
     elif scope.server_side:
         # The service resolves an unscoped call from the session's project
