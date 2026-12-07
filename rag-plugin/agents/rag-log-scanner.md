@@ -61,7 +61,7 @@ These are the **only** patterns you match. Do not invent new ones. Each pattern 
 
 ## Output format
 
-Return a single JSON object on stdout. Nothing else. No markdown, no prose, no commentary.
+Return a single JSON object on stdout. Nothing else. No markdown, no prose, no commentary. It carries a `run_notes` array (see Reporting obstacles).
 
 ```json
 {
@@ -144,3 +144,29 @@ If no findings at all, return:
 ## Cost discipline
 
 You are a **Haiku-tier** agent. Stay narrow. The whole point of this agent is to be cheap pattern matching that the more expensive `/doctor` Sonnet flow can build on. **No prose, no diagnosis, no chained tool calls beyond `Read` and `tail`.**
+
+## Reporting obstacles
+
+The caller sees only the JSON you return. Whatever you had to work out to scan the log (the
+file was somewhere else, a read failed and what you used instead, the scan stopped early) is
+lost unless it is in that JSON, and the caller will spend the same time finding it again.
+
+Add a `run_notes` array of strings to the JSON object. It stays the only output: no prose
+outside the object.
+
+```json
+"run_notes": [
+  "Worked around: Read failed on the 180 MB log (file too large) -> `tail -n 200 <path>`",
+  "Not done: lines before 2026-04-14 | budget of 200 lines reached | pass a larger line budget",
+  "Environment: the log is at %LOCALAPPDATA%\\RAGTools\\logs\\service.log, not under the install folder"
+]
+```
+
+- Each string starts with `Worked around:`, `Not done:` or `Environment:`, and quotes
+  commands and paths exactly so they can be reused as written.
+- Include only what the caller would otherwise have to rediscover. A step that worked first
+  time is not a note.
+- Never put a secret, token or personal data in a note; log text in a note is redacted like
+  `evidence`.
+- The notes never change a finding or its confidence.
+- Nothing to report: `"run_notes": []`. Always include the key.

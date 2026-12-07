@@ -2,6 +2,11 @@
 
 All notable changes to this plugin are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.7] - 2026-12-07
+
+### Added
+- Sub-agents report obstacles. `env-probe-reporter` now ends the report with a `RUN NOTES` block: `Worked around` (what failed, with the error, and the exact command, flag, path or tool that worked), `Not done` (what, why, what would unblock it) and `Environment` (a fact the caller will need again), or `RUN NOTES: none`. The main conversation sees only a sub-agent's final message, so a workaround left out of it had to be found again.
+
 ## [0.11.6] - 2026-12-07
 
 ### Fixed

@@ -74,7 +74,7 @@ Every command has a **default-mode line budget**. Going over the budget requires
 
 **Skill (`ragtools-ops`):** loads exactly **one** reference file by default (per INDEX routing rules). Loading more requires the user's question to span multiple topics.
 
-**Agent (`rag-log-scanner`):** returns a single JSON object. No prose. No markdown. The JSON is structured to be small — `findings` array sorted by confidence-then-line, capped at the line budget passed in (default 200).
+**Agent (`rag-log-scanner`):** returns a single JSON object. No prose. No markdown. The JSON is structured to be small — `findings` array sorted by confidence-then-line, capped at the line budget passed in (default 200). It also carries a `run_notes` array (`Worked around:`, `Not done:`, `Environment:` lines; empty when there is nothing): read it before repeating a step the agent already had to work around.
 
 ### 4. `--verbose` is opt-in, never default
 

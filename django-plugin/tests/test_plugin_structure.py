@@ -179,7 +179,8 @@ def test_no_plugin_prefixed_command_references_remain():
         if path.name == "CHANGELOG.md" or path.parent.name == "evals":
             continue
         text = path.read_text(encoding="utf-8")
-        assert not re.search(rf"/{PLUGIN}-({'|'.join(COMMANDS)})\b", text), path
+        # `\b(?!-)`: a skill folder such as /skills/django-security-audit/ is not a command.
+        assert not re.search(rf"/{PLUGIN}-({'|'.join(COMMANDS)})\b(?!-)", text), path
 
 
 @pytest.mark.parametrize("agent", sorted(AGENTS_DIR.glob("*.md")), ids=lambda p: p.stem)

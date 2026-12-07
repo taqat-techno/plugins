@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.5.4] - 2026-12-07
+
+### Added
+- Sub-agents report obstacles. `work-item-ops`, `sprint-planner` and `pr-reviewer` now end the report with a `RUN NOTES` block: `Worked around` (what failed, with the error, and the exact command, flag, path or tool that worked), `Not done` (what, why, what would unblock it) and `Environment` (a fact the caller will need again), or `RUN NOTES: none`. The main conversation sees only a sub-agent's final message, so a workaround left out of it had to be found again.
+
+### Fixed
+- `work-item-ops` was told to filter by state, type or assignee through the `az` CLI, and to use `search_workitem` for text search, but held neither a shell nor that tool. It now holds `wit_query_by_wiql`, `search_workitem`, `wit_list_work_item_comments` and `work_list_team_iterations`. Guard 1 names `wit_query_by_wiql` first.
+- `pr-reviewer` could not read thread comments, list a project's repositories (the Guard 3 fallback) or read a linked work item, and was told the server has no diff tool. It now holds `repo_get_pull_request_changes`, `repo_list_pull_request_thread_comments`, `repo_list_repos_by_project` and `wit_get_work_item`.
+- `sprint-planner` gained `core_list_project_teams`, `work_get_iteration_capacities`, `work_list_iterations`, `wit_query_by_wiql` and `wit_list_work_item_revisions` for capacity, velocity and standup reports.
+- Every added tool is a read; the agents still hold no write tool.
+
 ## [8.5.3] - 2026-12-07
 
 ### Fixed

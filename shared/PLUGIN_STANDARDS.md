@@ -132,6 +132,20 @@ finding. CI enforces the rules marked **(CI)**.
    stub: `description: "Deprecated: use /<plugin>:<new>"` plus a one-line body.
    [ECO-18]
 3. **Bare invocation works.** A command with no arguments does something sensible.
+4. **Report obstacles (CI).** The caller sees only a sub-agent's final message. Every
+   `agents/*.md` has a `## Reporting obstacles` section and ends its report with a `RUN NOTES`
+   block of three line types: `Worked around:` (what failed, with the error -> the exact
+   command, flag, path or tool that worked), `Not done:` (what | why | what would unblock it)
+   and `Environment:` (a fact the caller will need again). `RUN NOTES: none` when there is
+   nothing; never omit it. An agent that returns JSON carries the same lines in a `run_notes`
+   array. Copy the section from an existing agent and change only the example line.
+   - **A skill is not loaded for a sub-agent.** It can invoke one only with `Skill` in
+     `tools:`. An agent that applies a skill's rules is told to read
+     `${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md` first (the variable is substituted in the
+     agent body), which needs only `Read`.
+   - **Grant every tool the prompt tells the agent to use.** A step that names a tool the
+     agent does not hold (an MCP read, `Edit` for a fix, a shell for a CLI) fails at run time
+     and the agent improvises. Read the prompt against the `tools:` line when either changes.
 
 ## 4. Configuration and state
 

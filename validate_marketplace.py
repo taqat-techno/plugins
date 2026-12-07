@@ -482,6 +482,21 @@ def check_hot_path(dirs: list[Path]) -> None:
                                          f"{'/'.join(tools)} call; add the shell keyword gate")
 
 
+def check_agent_report(dirs: list[Path]) -> None:
+    """Every sub-agent ends its report with run notes (PLUGIN_STANDARDS: agents).
+
+    ERROR: an agents/*.md without a `## Reporting obstacles` section that names the `RUN NOTES`
+    block (or a `run_notes` key, for an agent that returns JSON). The caller sees only the
+    agent's final message, so a workaround left out of it is rediscovered at full cost.
+    """
+    for d in dirs:
+        for agent in sorted((d / "agents").glob("*.md")) if (d / "agents").is_dir() else []:
+            text = agent.read_text(encoding="utf-8", errors="replace")
+            if "## Reporting obstacles" not in text or not re.search(r"RUN NOTES|run_notes", text):
+                err("agent-report", f"{d.name}/agents/{agent.name}: no `## Reporting obstacles` section "
+                                    "with a RUN NOTES block")
+
+
 CHECKS = [
     ("identity",    "marketplace <-> plugin.json identity, duplicates, orphans"),
     ("discovery",   "SKILL.md is at the discoverable path skills/<name>/SKILL.md"),
@@ -495,6 +510,7 @@ CHECKS = [
     ("license",     "LICENSE file and matching license field in every plugin"),
     ("vendor",      "vendored hooklib copies match shared/hooklib.py"),
     ("hot-path",    "sync Bash/PowerShell tool hooks are registered once, with a shell keyword gate"),
+    ("agent-report", "every sub-agent reports workarounds and gaps in a RUN NOTES block"),
 ]
 
 
@@ -531,6 +547,7 @@ def main() -> int:
     check_license(dirs)
     check_vendor(dirs)
     check_hot_path(dirs)
+    check_agent_report(dirs)
 
     skills = sum(len(list((d / "skills").glob("*/SKILL.md"))) for d in dirs if (d / "skills").is_dir())
 

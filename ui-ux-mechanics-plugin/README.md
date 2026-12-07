@@ -1,6 +1,6 @@
 # ui-ux-mechanics
 
-![Version](https://img.shields.io/badge/version-4.0.3-blue.svg)
+![Version](https://img.shields.io/badge/version-4.0.4-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 ## What it does

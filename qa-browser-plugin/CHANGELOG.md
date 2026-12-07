@@ -2,6 +2,11 @@
 
 All notable changes to `qa-browser-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [0.9.11] - 2026-12-07
+
+### Added
+- Sub-agents report obstacles. `qa-evidence-collector` and `qa-failure-classifier` now end the report with a `RUN NOTES` block: `Worked around` (what failed, with the error, and the exact command, flag, path or tool that worked), `Not done` (what, why, what would unblock it) and `Environment` (a fact the caller will need again), or `RUN NOTES: none`. The main conversation sees only a sub-agent's final message, so a workaround left out of it had to be found again.
+
 ## [0.9.10] - 2026-12-06
 
 ### Fixed

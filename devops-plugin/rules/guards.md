@@ -14,7 +14,7 @@ Four mandatory guards. Guards 1-3 run before specific operations; Guard 4 applie
 |-------------|-------------|-----------|
 | "My tasks" / "assigned to me" | `wit_my_work_items` | `search_workitem` |
 | "Search for [text] in items" | `search_workitem` | — |
-| Filter by state/type/assignee | CLI `az boards query --wiql` | `search_workitem` |
+| Filter by state/type/assignee | `wit_query_by_wiql` (or CLI `az boards query --wiql` where a shell is available) | `search_workitem` |
 | Specific item #123 | `wit_get_work_item` | — |
 | Multiple items by ID | `wit_get_work_items_batch_by_ids` | — |
 | Sprint items / iteration | `wit_get_work_items_for_iteration` | `search_workitem` |

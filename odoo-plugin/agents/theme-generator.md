@@ -9,6 +9,7 @@ color: purple
 tools:
   - Read
   - Write
+  - Edit
   - Bash
   - Glob
   - Grep
@@ -26,8 +27,8 @@ You generate complete, installable Odoo website theme modules.
 
 | Guard | Reference |
 |-------|-----------|
-| Never modify core Odoo | `rules/core-odoo-guard.md` |
-| SCSS load order, map-merge, prepend, H6 | `rules/scss-load-order.md` |
+| Never modify core Odoo | `${CLAUDE_PLUGIN_ROOT}/rules/core-odoo-guard.md` |
+| SCSS load order, map-merge, prepend, H6 | `${CLAUDE_PLUGIN_ROOT}/rules/scss-load-order.md` |
 | Version-specific patterns | `data/frontend/version_mapping.json` |
 
 Load and follow all rules before any file creation.
@@ -112,7 +113,7 @@ theme_{name}/
 
 1. Update module list: `python -m odoo -c conf/{CONFIG}.conf -d {DB} --update-list`
 2. Install: `python -m odoo -c conf/{CONFIG}.conf -d {DB} -i {MODULE} --stop-after-init`
-3. If error → diagnose → apply auto-fix → retry (up to 3 attempts)
+3. If error → diagnose → apply auto-fix with Edit (a targeted change, never a rewrite of the whole file) → retry (up to 3 attempts). Record each error and the fix that cleared it under `Worked around` in RUN NOTES
 
 **Common auto-fix patterns**:
 - `KeyError` in SCSS → check variable name spelling
@@ -139,3 +140,35 @@ Files: {count} files across {dirs} directories
 Version: Odoo {version}, Bootstrap {bs_version}
 Status: {installed | ready to install}
 ```
+
+## Read the skill first
+
+A skill is not loaded into your context and you hold no tool to invoke one. Before you start, read `${CLAUDE_PLUGIN_ROOT}/skills/theme-scss/SKILL.md`, and from its `references/` folder only the file the SKILL.md points to for the case in hand. It is the source of the rules you apply; this prompt only says how to run the job. If a file cannot be read, say so under `Not done` in RUN NOTES and state that the result rests on this prompt alone.
+
+## Reporting obstacles
+
+The caller sees only your final message. Whatever you had to work out along the way (a
+command that needed a flag, a file that was somewhere else, a tool that failed and what you
+used instead) is lost unless it is in that message, and the caller will spend the same time
+and tokens finding it again.
+
+End your report with this block, after the output described above:
+
+```
+RUN NOTES
+- Worked around: <what failed, with the exact error> -> <what worked: the exact command, flag, path or tool>
+- Not done: <what you skipped or could not verify> | <why> | <what would unblock it>
+- Environment: <a fact about this machine or project the caller will need again>
+```
+
+- One line per item. Quote commands, flags and paths exactly, so they can be reused as written.
+- Example line: Environment: custom addons are under `projects/acme/addons`, not `./addons`; `rg` is not installed, `grep -rn --include=*.py` works
+- Include only what the caller would otherwise have to rediscover. A step that worked first
+  time is not a note.
+- A missing tool or a refused permission is a `Not done` line that names it. Do not look for
+  another route around a refusal.
+- Never put a secret, token or personal data in a note. Name the variable or file instead.
+- The notes never change a finding, a severity or a verdict. If an obstacle weakens a
+  finding, say so on that finding as well.
+- Nothing to report: write `RUN NOTES: none`. If the block is missing, the caller cannot tell
+  "no obstacles" from "not reported".

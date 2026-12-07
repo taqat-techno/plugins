@@ -64,9 +64,9 @@ All three are read-only. When a task needs a write, they return a `PROPOSED WRIT
 
 | Agent | Model | Tools |
 |-------|-------|-------|
-| `work-item-ops` | haiku | Read, work-item reads, identity lookup |
-| `sprint-planner` | sonnet | Read, Glob, Grep, work-item / iteration / capacity reads, search |
-| `pr-reviewer` | sonnet | Read, Bash (local read-only git for diffs), Glob, Grep, repo / branch / PR / thread reads, identity lookup |
+| `work-item-ops` | haiku | Read, work-item reads (incl. WIQL query, text search, comments), iteration list, identity lookup |
+| `sprint-planner` | sonnet | Read, Glob, Grep, work-item / iteration / capacity / team reads, WIQL query, revisions, search |
+| `pr-reviewer` | sonnet | Read, Bash (local read-only git for diffs), Glob, Grep, repo / branch / PR / PR-changes / thread and comment reads, linked work item read, identity lookup |
 
 ## Hooks
 

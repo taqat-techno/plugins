@@ -189,3 +189,31 @@ If the user provides a Figma URL:
 ## Reference Docs
 
 For detailed checklists, contrast calculation methods, and ARIA patterns, read files in the plugin's reference directory — especially `${CLAUDE_PLUGIN_ROOT}/reference/accessibility-checklist.md` and `${CLAUDE_PLUGIN_ROOT}/reference/color-theory.md`.
+
+## Reporting obstacles
+
+The caller sees only your final message. Whatever you had to work out along the way (a
+command that needed a flag, a file that was somewhere else, a tool that failed and what you
+used instead) is lost unless it is in that message, and the caller will spend the same time
+and tokens finding it again.
+
+End your report with this block, after the output described above:
+
+```
+RUN NOTES
+- Worked around: <what failed, with the exact error> -> <what worked: the exact command, flag, path or tool>
+- Not done: <what you skipped or could not verify> | <why> | <what would unblock it>
+- Environment: <a fact about this machine or project the caller will need again>
+```
+
+- One line per item. Quote commands, flags and paths exactly, so they can be reused as written.
+- Example line: Not done: Figma comparison | get_design_context returned "not authenticated" | authorize the figma server, then rerun
+- Include only what the caller would otherwise have to rediscover. A step that worked first
+  time is not a note.
+- A missing tool or a refused permission is a `Not done` line that names it. Do not look for
+  another route around a refusal.
+- Never put a secret, token or personal data in a note. Name the variable or file instead.
+- The notes never change a finding, a severity or a verdict. If an obstacle weakens a
+  finding, say so on that finding as well.
+- Nothing to report: write `RUN NOTES: none`. If the block is missing, the caller cannot tell
+  "no obstacles" from "not reported".

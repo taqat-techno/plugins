@@ -2,6 +2,11 @@
 
 All notable changes to `rag-plugin` are documented here. Format is loosely based on [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [0.22.1] - 2026-12-07
+
+### Added
+- `rag-log-scanner` reports obstacles: its JSON now carries a `run_notes` array (`Worked around`, `Not done`, `Environment` lines; empty when there is nothing). The caller sees only that JSON, so a workaround left out of it had to be found again.
+
 ## [0.22.0] - 2026-12-07
 
 Two parts: fixes measured on the hook's own decision log (2026-10-19 to 2026-12-06, 6,808 runs), and support for the scope and startup changes in ragtools 3.5.3 (taqat-techno/rag#46, merged, not released when this was written). Everything for 3.5.3 is detected at run time and falls back to the 3.5.2 behaviour, so this version is safe on either.

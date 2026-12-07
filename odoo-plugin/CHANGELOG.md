@@ -2,6 +2,15 @@
 
 All notable changes to `odoo-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [4.8.6] - 2026-12-07
+
+### Added
+- Sub-agents report obstacles. The five agents now end the report with a `RUN NOTES` block: `Worked around` (what failed, with the error, and the exact command, flag, path or tool that worked), `Not done` (what, why, what would unblock it) and `Environment` (a fact the caller will need again), or `RUN NOTES: none`. The main conversation sees only a sub-agent's final message, so a workaround left out of it had to be found again.
+
+### Fixed
+- `security-auditor`, `test-analyzer`, `upgrade-analyzer`, `solution-analyst` and `theme-generator` named a skill to apply but could not load one: a sub-agent invokes a skill only with `Skill` in its `tools:` line, and none had it. Each now reads the skill's `SKILL.md` by path before it starts, which needs only `Read`.
+- `theme-generator` applies fixes after a failed install but held no `Edit` tool, so a fix meant rewriting a whole file. It now holds `Edit`. Its two guard files are named with `${CLAUDE_PLUGIN_ROOT}`; the bare `rules/...` paths did not resolve from a project folder.
+
 ## [4.8.5] - 2026-12-07
 
 ### Fixed

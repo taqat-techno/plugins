@@ -109,7 +109,7 @@ Skills load on their own when the request matches; each can also be invoked as
 | `security-auditor` | Read, Glob, Grep, Bash | Read-only security scan of a module; returns a structured report |
 | `test-analyzer` | Read, Glob, Grep, Bash | Read-only test-coverage gap analysis |
 | `upgrade-analyzer` | Read, Glob, Grep, Bash | Read-only version-compatibility analysis |
-| `theme-generator` | Read, Write, Bash, Glob, Grep | Generates a theme module for `/create-theme` |
+| `theme-generator` | Read, Write, Edit, Bash, Glob, Grep | Generates a theme module for `/create-theme` |
 | `solution-analyst` | Read, Grep, Glob, Bash, WebFetch, WebSearch | Read-only fit-gap search (core source, OCA branch, Apps store) for a list of process steps; returns the verdict table |
 
 ## MCP server

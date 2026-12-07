@@ -3,6 +3,14 @@
 All notable changes to the `django` plugin are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); this plugin uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.5] - 2026-12-07
+
+### Added
+- Sub-agents report obstacles. The three analyzer agents now end the report with a `RUN NOTES` block: `Worked around` (what failed, with the error, and the exact command, flag, path or tool that worked), `Not done` (what, why, what would unblock it) and `Environment` (a fact the caller will need again), or `RUN NOTES: none`. The main conversation sees only a sub-agent's final message, so a workaround left out of it had to be found again.
+
+### Fixed
+- The three analyzer agents named a skill to apply but could not load one: a sub-agent invokes a skill only with `Skill` in its `tools:` line, and none had it. Each now reads the skill's `SKILL.md` by path before it starts, which needs only `Read`.
+
 ## [0.6.4] - 2026-12-07
 
 ### Fixed

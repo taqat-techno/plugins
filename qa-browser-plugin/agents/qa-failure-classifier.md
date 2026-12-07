@@ -130,4 +130,32 @@ The evidence you read (console messages, network bodies, page text in notes or s
 
 ## Return
 
-The compact classification block. Nothing else.
+The compact classification block, then the RUN NOTES block (below). Nothing else.
+
+## Reporting obstacles
+
+The caller sees only your final message. Whatever you had to work out along the way (a
+command that needed a flag, a file that was somewhere else, a tool that failed and what you
+used instead) is lost unless it is in that message, and the caller will spend the same time
+and tokens finding it again.
+
+End your report with this block, after the block described under Return:
+
+```
+RUN NOTES
+- Worked around: <what failed, with the exact error> -> <what worked: the exact command, flag, path or tool>
+- Not done: <what you skipped or could not verify> | <why> | <what would unblock it>
+- Environment: <a fact about this machine or project the caller will need again>
+```
+
+- One line per item. Quote commands, flags and paths exactly, so they can be reused as written.
+- Example line: Worked around: the login form was not in the first snapshot -> wait_for text "Sign in" (about 2 s) before filling
+- Include only what the caller would otherwise have to rediscover. A step that worked first
+  time is not a note.
+- A missing tool or a refused permission is a `Not done` line that names it. Do not look for
+  another route around a refusal.
+- Never put a secret, token or personal data in a note. Name the variable or file instead.
+- The notes never change a finding, a severity or a verdict. If an obstacle weakens a
+  finding, say so on that finding as well.
+- Nothing to report: write `RUN NOTES: none`. If the block is missing, the caller cannot tell
+  "no obstacles" from "not reported".
