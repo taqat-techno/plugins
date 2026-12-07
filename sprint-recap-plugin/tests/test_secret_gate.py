@@ -318,10 +318,11 @@ class GitInAnyCase(unittest.TestCase):
 class PowerShellIsRegistered(unittest.TestCase):
     def test_gate_is_wired_for_both_shells(self):
         data = json.loads((HOOK.parent / "hooks.json").read_text(encoding="utf-8"))
-        conds = {h.get("if") for e in data["hooks"]["PreToolUse"] for h in e["hooks"]}
-        for cond in ("Bash(*git*)", "Bash(*Git*)", "Bash(*GIT*)"):
-            self.assertIn(cond, conds)
-        self.assertIn("PowerShell(*git*)", conds)
+        hooks = [h for e in data["hooks"]["PreToolUse"] for h in e["hooks"]]
+        self.assertEqual(len(hooks), 1, "one registration serves both shells")
+        self.assertNotIn("if", hooks[0])
+        self.assertIn("for w in 'git'; do case", hooks[0]["command"])
+        self.assertIn("nocasematch", hooks[0]["command"])
         matchers = {e["matcher"] for e in data["hooks"]["PreToolUse"]}
         self.assertEqual(matchers, {"Bash|PowerShell"})
 

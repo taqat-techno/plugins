@@ -2,6 +2,16 @@
 
 All notable changes to `odoo-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [4.8.4] - 2026-12-07
+
+### Fixed
+- Hook timeouts on commands Claude Code cannot split. The volume, restart and Odoo.sh guards had 46 registrations, one per trigger word and letter case, each with an `if` filter. Claude Code runs a hook "regardless of the pattern" when it cannot split a Bash command into subcommands (a `$var`, `$(...)`, a loop or a heredoc is enough), so one such command started every registration at once. Across the marketplace that was about 100 shell and Python processes for a single command, and on a slower machine they all ran past their timeout: about half of all Bash calls, 10,000 to 23,000 timed-out hook runs a day.
+
+### Changed
+- 46 registrations are now 4. The launcher reads the payload in the shell, looks for the trigger words in any letter case, and starts Python only when one is present. A call without a trigger word costs one shell start (0.03 s measured, against 0.13 s) and no Python process. The trigger words are unchanged, and the guard's decisions are unchanged.
+- Proven by replay: 140,311 real commands that contain none of the trigger words were run through the guard's own script, and it stayed silent on every one.
+- A call the old filters skipped entirely (a plain command with no trigger word) now costs one shell start per guard instead of none.
+
 ## [4.8.3] - 2026-12-06
 
 ### Added

@@ -44,38 +44,46 @@ finding. CI enforces the rules marked **(CI)**.
     when the payload is irrelevant, before any import-heavy work. [ECO-13]
 11. **No dead assets.** Every script under `hooks/` is registered or deleted. A plugin with
     no hooks ships no `hooks.json`. [ECO-20]
-12. **Gate Bash/PowerShell guards with `if` filters (CI).** Without one, a synchronous
-    PreToolUse/PostToolUse handler starts a shell plus Python on every command. In October 2026,
-    12 such handlers added ~0.45 s to each of 52,000 commands and timed out 326 times. A
-    timed-out PreToolUse guard does not gate anything. Register one handler per trigger word,
-    each with `"if": "Bash(*word*)"`:
-    - **Keyword, not prefix.** `Bash(git *)` misses `sudo git …`, `env X=1 git …`,
-      `timeout 10 git …` and `bash -c "git …"`; `Bash(*git*)` catches all of them (measured
-      live on Claude Code 2.1.317). A command Claude Code cannot parse (subshell, heredoc,
-      loop, `$(…)`) runs every handler anyway, so the filter fails safe.
+12. **Register a Bash/PowerShell guard once and gate it in the shell (CI).** A synchronous
+    PreToolUse/PostToolUse handler otherwise starts a shell plus Python on every command.
+    - **Never use a `Bash(...)` or `PowerShell(...)` `if` on a guard (CI error).** Claude Code
+      documents it: "When Claude Code can't split the Bash input into subcommands, it runs
+      your hook regardless of the pattern." A `$var`, `$(…)`, loop or heredoc is enough. With one
+      handler per trigger word and case variant, one such command started every variant at
+      once: about 100 shell and Python processes, measured in December 2026 on a laptop where
+      about half of all Bash calls then had every guard time out (10,000 to 23,000 timed-out
+      hook runs a day). A timed-out PreToolUse guard does not gate anything.
+    - **One handler per script per group (CI error otherwise), with the keyword gate in the
+      command:**
+      `f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; for w in
+      'word' 'other word'; do case "$i" in *$w*) m=1; break;; esac; done; [ -n "$m" ] || exit 0;
+      fi; …; if [ -n "$f" ]; then printf '%s' "$i" | $c "$s"; else $c "$s"; fi; …`
+      The shell reads the payload with builtins only, looks for the words in any letter case,
+      and starts Python only on a match, passing the payload on unchanged. A shell without
+      `shopt` skips the gate and starts Python as before. Measured: 0.03 s for a non-matching
+      call against 0.13 s, and no Python process.
+    - **The gate sees the whole payload** (command, cwd, and on PostToolUse the output), so it
+      starts the script at least as often as a filter on the command would. It can only add
+      starts, never lose one.
+    - **Words are lowercase and plain** (`a-z 0-9 space . _ : -`), because they sit inside
+      single quotes in the command. A `*` inside a word stands for any text: use it where the
+      script's own check allows any whitespace (`run*dev` for `run\s+dev`), because the literal
+      `run dev` would skip `run  dev`.
     - **The words cover the guard's own pre-check.** Every token the script's first cheap
-      check accepts must contain one of the filter words, or the filter skips calls the guard
-      would have acted on.
-    - **Bash matching is case-sensitive; PowerShell is not.** When the script lowercases the
-      command before checking it, add `word`, `WORD` and `Word` variants for Bash. A lowercase
-      `drop` filter misses `psql -c "DROP DATABASE …"`.
-    - **One filter per tool.** `Bash(...)` never matches a PowerShell call. A handler group
-      whose matcher covers both tools needs `PowerShell(*word*)` handlers as well (CI error).
-    - **Read the payload with `hooklib.read_payload()` (CI error otherwise).** It claims each
-      tool call once per script, so a command with two trigger words still runs the guard once.
+      check accepts must contain one of the words, or the gate skips calls the guard would
+      have acted on.
+    - **Read the payload with `hooklib.read_payload()`.**
     - **Guards with no single cheap pre-check** (a test-runner or long-job classifier): take
       the words from every branch that can decide. Prefer the narrowest word each branch
       requires: `after-init`, not `odoo`, which also matches every path under an odoo folder.
-    - Prove a new or changed filter set by replaying real commands: every command the filters
-      skip must produce no decision when fed to the guard (run the decision function
-      in-process on all of them, not a sample).
-    - **Limit: these filters stop accidents, not deliberate evasion.** Bash matching is
-      case-sensitive and doesn't strip quotes, so `DoCkEr …` or `fl"u"sh` skip a guard whose
-      own check would lowercase or dequote them. Claude Code documents `if` as best-effort.
-      A hard block belongs in permission rules (`permissions.deny`), and a guard that must
-      resist an adversarial command should stay unfiltered and be recorded as exempt.
+    - Prove a new or changed word list by replaying real commands: every command without a
+      word must produce no decision when fed to the guard.
+    - **Limit: the gate stops accidents, not deliberate evasion.** It does not strip quotes,
+      so `fl"u"sh` skips a guard whose own check would dequote it. A hard block belongs in
+      permission rules (`permissions.deny`), and a guard that must resist an adversarial
+      command should stay ungated and be recorded as exempt.
     - **Exemption:** a guard that can't have a fixed word list (it matches names read from
-      project data, for instance) stays unfiltered. Record that in the hooks.json
+      project data, for instance) stays ungated. Record that in the hooks.json
       `description` as `hot-path-exempt: <script>.py (<reason>)` and keep its
       irrelevant-payload path fast.
     `validate_marketplace.py` warns on any unfiltered synchronous Bash/PowerShell handler that

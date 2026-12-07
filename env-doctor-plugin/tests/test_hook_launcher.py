@@ -44,11 +44,21 @@ os.makedirs(os.path.join(_DATA, "mechanic"), exist_ok=True)
 open(os.path.join(_DATA, "mechanic", "active"), "w").close()
 
 
+WORDS_RE = re.compile(r"for w in ((?:'[^']+' ?)+); do case")
+
+
+def _payload(command):
+    """A payload that passes the launcher's keyword gate, so the script itself is reached."""
+    m = WORDS_RE.search(command)
+    word = re.findall(r"'([^']+)'", m.group(1))[0].replace("*", " ") if m else ""
+    return ('{"prompt": "\u0639", "w": "%s"}' % word).encode("utf-8")
+
+
 def _run(command, root, path=None):
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(root), CLAUDE_PLUGIN_DATA=_DATA)
     if path is not None:
         env["PATH"] = path
-    return subprocess.run([SH, "-c", command], input=b'{"prompt": "\xd8\xb9"}',
+    return subprocess.run([SH, "-c", command], input=_payload(command),
                           env=env, capture_output=True, timeout=60)
 
 

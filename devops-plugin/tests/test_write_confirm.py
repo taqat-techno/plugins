@@ -131,7 +131,10 @@ class TestRouting:
     def test_ask_hook_uses_same_launcher(self):
         groups = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
         cmds = [g["hooks"][0]["command"] for g in groups]
-        assert len({re.sub(r"hooks/[\w-]+\.py", "hooks/X.py", c) for c in cmds}) == 1
+        for c in cmds:
+            assert "for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; " \
+                   "[ $c = py ] && c='py -3'; " in c, c
+            assert c.endswith("r=$?; [ $r -eq 49 ] || exit $r; done; exit 0"), c
 
 
 class TestAskGate:

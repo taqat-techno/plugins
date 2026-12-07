@@ -1,7 +1,7 @@
 """The destructive-command guard must cover the PowerShell tool as well as Bash.
 
 It was registered for Bash only, so the same command sent through the PowerShell tool ran
-with no check. PowerShell `if` filters ignore case, so one lowercase entry per word is enough.
+with no check. One registration now serves both tools: the launcher looks for the trigger words in any case.
 """
 import json
 import os
@@ -25,13 +25,13 @@ def _entry():
     return hits[0]
 
 
-def test_every_bash_trigger_word_is_also_registered_for_powershell():
+def test_one_gated_registration_covers_both_shells():
     entry = _entry()
     assert set(entry["matcher"].split("|")) == {"Bash", "PowerShell"}
-    conds = [h["if"] for h in entry["hooks"]]
-    bash_words = {c[len("Bash(*"):-2].lower() for c in conds if c.startswith("Bash(")}
-    ps_words = {c[len("PowerShell(*"):-2] for c in conds if c.startswith("PowerShell(")}
-    assert bash_words == ps_words
+    assert len(entry["hooks"]) == 1, "one registration; the launcher's keyword list does the filtering"
+    hook = entry["hooks"][0]
+    assert "if" not in hook
+    assert "nocasematch" in hook["command"]
 
 
 def _project(tmp_path):

@@ -2,6 +2,16 @@
 
 All notable changes to this plugin are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.3] - 2026-12-07
+
+### Fixed
+- Hook timeouts on commands Claude Code cannot split. The release push guard had 6 registrations, one per trigger word and letter case, each with an `if` filter. Claude Code runs a hook "regardless of the pattern" when it cannot split a Bash command into subcommands (a `$var`, `$(...)`, a loop or a heredoc is enough), so one such command started every registration at once. Across the marketplace that was about 100 shell and Python processes for a single command, and on a slower machine they all ran past their timeout: about half of all Bash calls, 10,000 to 23,000 timed-out hook runs a day.
+
+### Changed
+- 6 registrations are now 1. The launcher reads the payload in the shell, looks for the trigger words in any letter case, and starts Python only when one is present. A call without a trigger word costs one shell start (0.03 s measured, against 0.13 s) and no Python process. The trigger words are unchanged, and the guard's decisions are unchanged.
+- Proven by replay: 45,923 real commands that contain none of the trigger words were run through the guard's own script, and it stayed silent on every one.
+- A call the old filters skipped entirely (a plain command with no trigger word) now costs one shell start per guard instead of none.
+
 ## [0.6.2] - 2026-12-06
 
 ### Changed

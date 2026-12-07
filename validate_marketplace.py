@@ -425,15 +425,19 @@ def _matches_tool(matcher, tool: str) -> bool:
     return tool in re.split(r"[|^$()\s]+", str(matcher))
 
 
-def check_hot_path(dirs: list[Path]) -> None:
-    """Synchronous tool hooks on Bash/PowerShell are gated by `if` filters (PLUGIN_STANDARDS 1.12).
+_KEYWORD_GATE = re.compile(r"for w in (?:'[a-z0-9 ._:*-]+' ?)+; do case \"\$i\" in \*\$w\*\)")
 
-    WARN: a synchronous handler that runs on every Bash/PowerShell call (no `if`), unless the
-    hooks.json description records `hot-path-exempt: <script>.py (<reason>)`.
-    ERROR: a malformed `if`; a group matching both tools whose filters for one script cover
-    only one tool (the other tool silently loses the guard); a script registered under several
-    `if` handlers that does not read its payload through hooklib (no claim-once, so it can run
-    twice on one call).
+
+def check_hot_path(dirs: list[Path]) -> None:
+    """Synchronous tool hooks on Bash/PowerShell are registered once and gated in the shell
+    (PLUGIN_STANDARDS 1.12).
+
+    ERROR: a handler with a `Bash(...)` or `PowerShell(...)` `if` (Claude Code runs it regardless
+    of the pattern on a command it cannot split, so N variants become N processes at once); a
+    script registered more than once in one group.
+    WARN: a synchronous handler whose command has no keyword gate, so Python starts on every
+    Bash/PowerShell call, unless the hooks.json description records
+    `hot-path-exempt: <script>.py (<reason>)`.
     """
     for d in dirs:
         hj = d / "hooks" / "hooks.json"
@@ -450,44 +454,32 @@ def check_hot_path(dirs: list[Path]) -> None:
                 tools = [t for t in ("Bash", "PowerShell") if _matches_tool(matcher, t)]
                 if not tools:
                     continue
-                by_cmd: dict[str, list[str]] = {}
+                seen: dict[str, int] = {}
                 for h in group.get("hooks", []):
-                    if h.get("async") or h.get("type") != "command":
+                    if h.get("type") != "command":
                         continue
                     cmd = h.get("command", "")
                     m = _SCRIPT_REF.search(cmd)
                     label = m.group(1) if m else (cmd[:50] or "?")
                     rule = h.get("if")
-                    if rule is None:
-                        if label.rsplit("/", 1)[-1] in exempt:
-                            continue
-                        warn("hot-path", f"{d.name}: {event} {label} runs on every "
-                                         f"{'/'.join(tools)} call; add an `if` filter per trigger word")
+                    if rule is not None:
+                        rm = _IF_RULE.match(str(rule))
+                        if not rm:
+                            err("hot-path", f"{d.name}: {event} {label} has malformed if {rule!r}")
+                        elif rm.group(1) in ("Bash", "PowerShell"):
+                            err("hot-path", f"{d.name}: {event} {label} uses `if` {rule!r}; it does not "
+                                            "filter a command Claude Code cannot split and starts one "
+                                            "process per variant. Register the script once and put the "
+                                            "word in the launcher's keyword list")
+                    seen[cmd] = seen.get(cmd, 0) + 1
+                    if seen[cmd] == 2:
+                        err("hot-path", f"{d.name}: {event} {label} is registered more than once "
+                                        f"for {'/'.join(tools)}")
+                    if h.get("async") or rule is not None:
                         continue
-                    rm = _IF_RULE.match(str(rule))
-                    if not rm:
-                        err("hot-path", f"{d.name}: {event} {label} has malformed if {rule!r}")
-                        continue
-                    by_cmd.setdefault(cmd, []).append(rm.group(1))
-                for cmd, rule_tools in by_cmd.items():
-                    m = _SCRIPT_REF.search(cmd)
-                    label = m.group(1) if m else cmd[:50]
-                    for t in tools:
-                        if t not in rule_tools:
-                            err("hot-path", f"{d.name}: {event} {label}: matcher covers {t} but no "
-                                            f"`{t}(...)` filter exists, so {t} calls never reach the guard")
-                    if len(rule_tools) > 1 and m:
-                        script = d / m.group(1)
-                        text = script.read_text(encoding="utf-8", errors="replace") if script.is_file() else ""
-                        # A launcher that runs a sibling target in-process (rag's hook_launcher.py)
-                        # passes when a target it names reads the payload through hooklib.
-                        targets = [p for p in script.parent.glob("*.py") if p != script and p.name in text]
-                        uses = "hooklib.read_payload" in text or any(
-                            "hooklib.read_payload" in p.read_text(encoding="utf-8", errors="replace")
-                            for p in targets)
-                        if not uses:
-                            err("hot-path", f"{d.name}: {label} is registered under {len(rule_tools)} `if` "
-                                            "handlers but does not use hooklib.read_payload (claim-once)")
+                    if not _KEYWORD_GATE.search(cmd) and label.rsplit("/", 1)[-1] not in exempt:
+                        warn("hot-path", f"{d.name}: {event} {label} starts its script on every "
+                                         f"{'/'.join(tools)} call; add the shell keyword gate")
 
 
 CHECKS = [
@@ -502,7 +494,7 @@ CHECKS = [
     ("budget",      f"skill description <= {DESC_BUDGET} chars, trigger clause first"),
     ("license",     "LICENSE file and matching license field in every plugin"),
     ("vendor",      "vendored hooklib copies match shared/hooklib.py"),
-    ("hot-path",    "sync Bash/PowerShell tool hooks carry `if` filters for every tool they match"),
+    ("hot-path",    "sync Bash/PowerShell tool hooks are registered once, with a shell keyword gate"),
 ]
 
 

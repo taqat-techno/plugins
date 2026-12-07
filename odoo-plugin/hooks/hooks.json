@@ -39,146 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(*docker*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*DOCKER*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Docker*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*podman*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*PODMAN*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Podman*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*db_manager*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*DB_MANAGER*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Db_manager*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*server_manager*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*SERVER_MANAGER*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Server_manager*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*dropdb*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*DROPDB*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Dropdb*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*psql*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*PSQL*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Psql*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*docker*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*podman*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*db_manager*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*server_manager*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*dropdb*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*psql*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; for w in 'docker' 'podman' 'db_manager' 'server_manager' 'dropdb' 'psql'; do case \"$i\" in *$w*) m=1; break;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_volume_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\"; else $c \"$s\"; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }
         ]
@@ -188,62 +49,7 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(*pkill*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*PKILL*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Pkill*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*psql*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*PSQL*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Psql*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*createdb*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*CREATEDB*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Createdb*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*retry-connrefused*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; for w in 'pkill' 'psql' 'createdb' 'retry-connrefused'; do case \"$i\" in *$w*) m=1; break;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_restart_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\"; else $c \"$s\"; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }
         ]
@@ -263,38 +69,7 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(*odoo_sh*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*ODOO_SH*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Odoo_sh*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*odoo-sh*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*ODOO-SH*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*Odoo-sh*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; for w in 'odoo_sh' 'odoo-sh'; do case \"$i\" in *$w*) m=1; break;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\"; else $c \"$s\"; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }
         ]
@@ -304,38 +79,7 @@
         "hooks": [
           {
             "type": "command",
-            "if": "PowerShell(*odoo_sh*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*ODOO_SH*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*Odoo_sh*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*odoo-sh*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*ODOO-SH*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*Odoo-sh*)",
-            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; for w in 'odoo_sh' 'odoo-sh'; do case \"$i\" in *$w*) m=1; break;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\"; else $c \"$s\"; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }
         ]

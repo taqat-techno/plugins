@@ -180,9 +180,14 @@ class TestHooksJsonShape(unittest.TestCase):
     def test_every_command_uses_the_standard_launcher(self):
         for event, hook in _commands().items():
             cmd = hook["command"]
-            self.assertTrue(cmd.startswith(STANDARD_PREFIX), event)
+            # The Bash/PowerShell guard carries the shell keyword gate in front of the launcher.
+            gated = cmd.startswith("f=; if shopt -s nocasematch 2>/dev/null; then f=1; ")
+            self.assertEqual(gated, event == "PreToolUse", event)
+            self.assertIn(STANDARD_PREFIX, cmd)
+            self.assertTrue(gated or cmd.startswith(STANDARD_PREFIX), event)
             self.assertIn("for c in python3 python py; do command -v $c >/dev/null 2>&1 "
-                          "|| continue; [ $c = py ] && c='py -3'; $c \"$s\" ", cmd)
+                          "|| continue; [ $c = py ] && c='py -3'; ", cmd)
+            self.assertIn('$c "$s" ', cmd)
             self.assertTrue(cmd.endswith("r=$?; [ $r -eq 49 ] || exit $r; done; exit 0"), event)
 
     def test_every_hook_has_a_timeout(self):
