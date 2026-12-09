@@ -1,8 +1,8 @@
 {
   "name": "devops",
-  "version": "8.5.4",
+  "version": "8.6.0",
   "license": "MIT",
-  "description": "Azure DevOps for Claude Code: work items, pull requests, sprints, standups and time logging through the pinned @azure-devops/mcp 2.8.0 server and the az CLI (browser sign-in, az login or PAT; optional read-only mode), with stock Basic/Agile/Scrum/CMMI process presets, a hook that asks before 26 MCP write tools and Azure DevOps CLI writes, and process validation on the other five write tools.",
+  "description": "Azure DevOps for Claude Code: work items, pull requests, sprints, standups and time logging through the pinned @azure-devops/mcp 2.8.0 server and the az CLI (browser sign-in, az login or PAT; optional read-only mode), with stock Basic/Agile/Scrum/CMMI process presets, a hook that asks before 26 MCP write tools and Azure DevOps CLI writes, process validation on the other five write tools, and opt-in scoped trust for plain feature-branch pushes and safe edits on your own pull requests.",
   "author": {
     "name": "TaqaTechno",
     "email": "info@taqatechno.com",
@@ -75,6 +75,30 @@
       "default": 14,
       "min": 1,
       "max": 365
+    },
+    "trusted_push_branches": {
+      "type": "string",
+      "title": "Trusted push branches (optional)",
+      "description": "Comma-separated branch patterns a plain `git push [-u] <remote> <branch>` may go to without the plugin asking, e.g. ai/yourname-*. Your own Claude Code permission rules still decide. Protected branches, force, delete, refspec and URL pushes always ask. Empty (default): every push to Azure DevOps asks.",
+      "default": ""
+    },
+    "protected_branches": {
+      "type": "string",
+      "title": "Extra protected branches (optional)",
+      "description": "Comma-separated patterns that are never trusted, added to the built-in list (dev, develop, stage, staging, production, prod, main, master, release/*, hotfix/*), which always applies.",
+      "default": ""
+    },
+    "trusted_pr_writes": {
+      "type": "boolean",
+      "title": "Trusted pull request edits",
+      "description": "On: a title, description, draft or label edit, a reply, a new thread, or a status change on a thread you opened, on your own active PR from a trusted push branch, goes to your own permission rules instead of a plugin prompt. Completing, abandoning, voting, reviewers and pipelines always ask. Needs trusted push branches.",
+      "default": false
+    },
+    "trusted_pr_targets": {
+      "type": "string",
+      "title": "Trusted PR target branches",
+      "description": "Comma-separated target branches a pull request may point at for trusted edits. A trusted push branch is always accepted as a target.",
+      "default": "dev, develop"
     }
   }
 }

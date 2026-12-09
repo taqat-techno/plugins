@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.6.0] - 2026-12-09
+
+### Added
+- **Scoped trust (opt-in, off by default), GitHub issue #29.** A plugin prompt cannot be pre-approved by an allow rule or by auto mode, so a developer confirmed every push of their own feature branch and every edit of their own pull request. Four new options let a narrow, plainly safe set of calls go to the user's own Claude Code permission rules instead:
+  - `trusted_push_branches` (e.g. `ai/jane-*`): a plain `git push [-u] <remote> <branch>`, alone on its command line, of a trusted local branch to a named remote in the configured organization gets no plugin decision. A push chained after other commands asks, because an earlier command (`git config`, `git remote set-url`, `export GIT_CONFIG_*`, a function named `git`) runs after the check and could redirect it. Force, delete, refspec, `--all`/`--mirror`/`--tags`/`--prune`, URL remotes, `git -C`/`-c`, environment prefixes, wrappers, folder changes, config redirects (`pushurl`, `push`, `mirror`, `push.default`, `insteadOf`) and a tag of the same name all still ask.
+  - `protected_branches`: extra branches never trusted, on top of a built-in list that always applies (`dev`, `develop`, `stage`, `staging`, `production`, `prod`, `main`, `master`, `release/*`, `hotfix/*`, letter case ignored).
+  - `trusted_pr_writes`: a title, description, draft or label edit, a reply, a new thread, or a status change on a thread the user opened, on the user's own active PR from a trusted branch, gets no plugin decision. Completion, auto-complete, abandon, policy bypass, target change, reviewers, votes, pipelines and every other write still ask.
+  - `trusted_pr_targets` (default `dev, develop`): the targets such a PR may have.
+- The gates never return `allow`: an in-scope call gets no hook output, so the user's own allow, ask and deny rules still decide. Any doubt keeps the prompt (fail closed). Plugin options are read from the user's or managed settings only, so a repository cannot widen trust.
+- `hooks/scoped_trust.py`, a PostToolUse hook on the PR read tools, keeps the branch, status and author fields the server returned for 30 minutes, so the PR rules work with every sign-in method (the hooks have no network access and, with browser sign-in, no token). It parses only the response's own JSON, so a PR description cannot plant a record. Records are kept per organization; "yours" carries over only within one repository; a list call counts as yours only with `created_by_me` and no `created_by_user` (the server applies `created_by_user` first); a thread whose first comment was deleted has no known author. It does nothing unless `trusted_pr_writes` is on.
+- Any error inside the scoped-trust checks (an unreadable profile, an unusable data folder) keeps the prompt; it can never turn an ask into silence.
+- Each skipped prompt is one line in `${CLAUDE_PLUGIN_DATA}/scoped-trust/audit.jsonl`. The session-start check names a bad pattern, `trusted_pr_writes` without trusted branches, and a missing organization.
+
+### Changed
+- Every prompt names its risk, for every user: force push, deleted remote branch, local branch written onto another remote branch, protected branch, URL remote, bulk push; abandon, auto-complete, policy bypass, target change, vote, pipeline run, a comment others will see. A harmless call and a dangerous one no longer read alike, which was training people to click Allow without reading.
+- When scoped trust is configured but a call is out of scope, the prompt says why (for example "there is no fresh record of PR 42: read it with repo_get_pull_request_by_id first").
+
+### Fixed
+- The push gate found remotes with `git remote -v`, which exits on any malformed remote setting; the gate then saw no Azure DevOps remote and did not ask. It now reads the remote URLs (and `pushurl`) from git config.
+- A PowerShell command could hide a push from the gate entirely (found in review; it predates this release). The gate split PowerShell lines with bash rules, so `echo "a\"; git push -f origin main; echo "b"` read as one `echo` (in PowerShell a backslash does not escape a quote), and a lone carriage return did not end a command. PowerShell commands are now read with PowerShell's rules, and a carriage return ends a command in both shells. Replaying 2,785 real commands gives the same decisions as before.
+
 ## [8.5.4] - 2026-12-07
 
 ### Added

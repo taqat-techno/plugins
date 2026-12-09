@@ -125,6 +125,95 @@ It parses the shell line (`bash -c`, `sudo`/`env` wrappers, `eval`, `powershell 
 and ignores text inside quotes. Every other command gets no decision. The user can switch
 it off with `DEVOPS_BASH_WRITE_GATE=off` before starting Claude Code.
 
+Every prompt from either gate names its risk: force push, deleted remote branch, local
+branch written onto another remote branch, protected branch, URL remote, bulk push;
+abandon, auto-complete, policy bypass, target change, vote, pipeline run, a comment others
+will see. A harmless call and a dangerous one never read alike.
+
+### Scoped trust (opt-in): when the gates make no decision
+
+A plugin `ask` cannot be pre-approved by any allow rule or permission mode, so without this
+a developer confirms every push of their own branch and every edit of their own PR. Scoped
+trust lets a narrow, plainly safe set of calls fall through to the **user's own** Claude
+Code permission rules. Code: `hooks/scoped_trust.py`. Tests: `tests/test_scoped_trust.py`.
+
+**Rules of the design**
+
+- **Off by default.** With the options unset, every decision is the same as before.
+- **No decision, never `allow`.** An in-scope call gets no hook output, so the user's own
+  allow, ask and deny rules, other hooks and the permission mode decide.
+- **Fail closed.** Any doubt keeps the `ask`, and the prompt then says why scoped trust did
+  not apply ("Scoped trust did not apply: ..."). A bad pattern switches scoped trust off
+  entirely until it is fixed, and the session-start check names it.
+- **Only the user can widen trust.** Plugin options live in the user's or managed settings
+  (`pluginConfigs`); a repository's `.claude/settings.json` cannot set them.
+- **Audit.** Every no-decision result is one line in
+  `${CLAUDE_PLUGIN_DATA}/scoped-trust/audit.jsonl` (time, gate, target, matched rule).
+
+**Options** (comma-separated patterns; `*` and `?` are wildcards)
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `trusted_push_branches` | empty: off | Branches a plain push may go to, e.g. `ai/jane-*` |
+| `protected_branches` | empty | Extra branches never trusted. Always protected, whatever is set: `dev`, `develop`, `stage`, `staging`, `production`, `prod`, `main`, `master`, `release/*`, `hotfix/*` (letter case ignored) |
+| `trusted_pr_writes` | `false` | Turns on the PR rules below. Needs `trusted_push_branches` |
+| `trusted_pr_targets` | `dev, develop` | Branches such a PR may target. A trusted branch is always accepted |
+
+**A push gets no decision only when all of these hold**
+
+1. The whole command line is exactly `git push [-u|--set-upstream] <remote> <branch>`:
+   nothing else on the line (anything before it, such as `git config`, `git remote
+   set-url`, `export GIT_CONFIG_*` or a function named `git`, would run after the check and
+   could redirect the push), no other option, no `git -C`/`-c`, no environment prefix, not
+   inside `bash -c`, `eval`, `powershell -Command` or another wrapper. Commit first, then
+   push in its own call.
+2. `<branch>` is one plain branch name (no `:`, leading `+`, `refs/`, `HEAD`, `@`, `*`,
+   `?`) that matches `trusted_push_branches` and no protected pattern.
+3. `<remote>` is a configured remote name with exactly one URL, on `dev.azure.com`,
+   `ssh.dev.azure.com` or `*.visualstudio.com`, in the configured organization.
+4. Nothing redirects the push: no `remote.<remote>.pushurl`, `.push` or `.mirror`, a
+   `push.default` that is unset, `simple` or `current`, no `insteadOf`/`pushInsteadOf`
+   rule rewriting the URL, and no `GIT_DIR`, `GIT_WORK_TREE` or `GIT_CONFIG_*` override.
+5. `refs/heads/<branch>` exists in the working folder and no tag has the same name.
+
+`az` CLI writes are never in scope.
+
+**An MCP PR write gets no decision only when all of these hold**
+
+- The tool and its input are one of:
+  - `repo_update_pull_request` changing only `title`, `description`, `isDraft` or
+    `labels` (any of `status`, `autoComplete`, `bypassReason`, `mergeStrategy`,
+    `mergeCommitMessage`, `deleteSourceBranch`, `transitionWorkItems`, `targetRefName`
+    keeps the ask);
+  - `repo_reply_to_comment` or `repo_create_pull_request_thread`;
+  - `repo_update_pull_request_thread` on a thread whose first comment is the user's, or
+    that was created in this session. A reviewer's thread keeps the ask: resolving it
+    can satisfy a comment-resolution policy.
+- A **fresh record** of the PR exists (at most 30 minutes old), in the same repository.
+  The hooks have no network access and, with browser sign-in, no token, so the record
+  comes from what the MCP server itself returned: `hooks/scoped_trust.py` runs after
+  `repo_get_pull_request_by_id`, `repo_list_pull_requests_by_repo_or_project`,
+  `repo_create_pull_request`, `repo_update_pull_request` and the thread list/create/update
+  tools, and keeps only branch, status, author and repository fields. It parses only the
+  response's own JSON, never text inside a field, so a PR description cannot plant one.
+- The PR is active, its source is `refs/heads/<trusted branch>`, its target is in
+  `trusted_pr_targets` or a trusted branch.
+- The PR is the user's: its author matches the profile identity (`/init profile`), or it
+  was created in this session, or it came from a list call with `created_by_me: true` and
+  no `created_by_user` (the server applies `created_by_user` first). Records are kept per
+  organization, and "yours" carries over only within the same repository.
+- For a thread, comment 1 (the opener's) must be in the record; the server drops deleted
+  comments, so without it the author is unknown and the call asks.
+
+**Model guidance.** Run a trusted push as its own Bash call, not chained after `git commit`.
+With `trusted_pr_writes` on, call `repo_get_pull_request_by_id` (and,
+before a thread status change, `repo_list_pull_request_threads`) before an in-scope PR write,
+so the record exists. Without it the user is asked, and the prompt says so.
+
+**Never in scope:** PR completion, auto-complete, abandon, policy bypass, target change,
+reviewers, votes, branch creation, every pipeline write, batch and link work-item writes,
+wiki, iteration, capacity and test-plan writes, and every `az` write. They always ask.
+
 ---
 
 ## Confirmation Summary Templates

@@ -187,6 +187,14 @@ def collect_messages() -> list:
                 "Re-run /init profile to refresh."
             )
 
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scoped_trust
+        for warning in scoped_trust.config_warnings():
+            msgs.append("[DevOps] Scoped trust: " + warning + ".")
+    except Exception:
+        pass
+
     for fname in ("state_machine.json", "hierarchy_rules.json", "project_defaults.json"):
         fpath = os.path.join(DATA_DIR, fname)
         if not os.path.isfile(fpath):

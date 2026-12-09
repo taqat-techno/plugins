@@ -1,5 +1,5 @@
 {
-  "description": "Azure DevOps hooks: a SessionStart configuration/profile health check (context only, silent when healthy), process-aware validation of five work-item/PR write tools, a permissionDecision 'ask' gate on every other Azure DevOps MCP write tool (list: rules/write-gate.md), and a Bash 'ask' gate on Azure DevOps CLI write verbs (az devops|boards|repos|pipelines|artifacts) and on git push to an Azure DevOps remote. Matchers also accept the un-namespaced tool names of a globally configured azure-devops server.",
+  "description": "Azure DevOps hooks: a SessionStart configuration/profile health check (context only, silent when healthy), process-aware validation of five work-item/PR write tools, a permissionDecision 'ask' gate on every other Azure DevOps MCP write tool (list: rules/write-gate.md), and a Bash 'ask' gate on Azure DevOps CLI write verbs (az devops|boards|repos|pipelines|artifacts) and on git push to an Azure DevOps remote. Matchers also accept the un-namespaced tool names of a globally configured azure-devops server. A PostToolUse recorder (scoped_trust.py) keeps the PR fields that opt-in scoped trust needs; it does nothing unless trusted_pr_writes is on.",
   "hooks": {
     "SessionStart": [
       {
@@ -40,6 +40,18 @@
           {
             "type": "command",
             "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; [ ${#i} -gt 8000 ] && m=1; j=; [ -n \"$m\" ] || j=${i//[\\\\\\\"\\'\\`]/}; for w in 'az' 'push'; do [ -n \"$m\" ] && break; case \"$j\" in *$w*) m=1;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash_write_gate.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\"; else $c \"$s\"; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^mcp__(plugin_devops_)?azure-devops__(repo_get_pull_request_by_id|repo_list_pull_requests_by_repo_or_project|repo_create_pull_request|repo_update_pull_request|repo_list_pull_request_threads|repo_create_pull_request_thread|repo_update_pull_request_thread)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/scoped_trust.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }
         ]

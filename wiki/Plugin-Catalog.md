@@ -9,14 +9,14 @@ Listed in marketplace order. Component counts are the real contents of each plug
 | # | Plugin | Version | Category | Commands | Agents | Skills | Hooks | MCP | Evals | Docs |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | **odoo** | `4.8.6` | development | 21 | 5 | 25 | 8 | yes | 31 + 26 | [[Odoo Plugin\|Odoo-Plugin]] · [README](../../odoo-plugin/README.md) |
-| 2 | **devops** | `8.5.4` | productivity | 9 | 3 | 1 | 4 | yes | 1 + 1 | [[DevOps Plugin\|DevOps-Plugin]] · [README](../../devops-plugin/README.md) |
+| 2 | **devops** | `8.6.0` | productivity | 9 | 3 | 1 | 5 | yes | 1 + 1 | [[DevOps Plugin\|DevOps-Plugin]] · [README](../../devops-plugin/README.md) |
 | 3 | **m365** | `0.14.1` | productivity | 2 | 0 | 1 | 2 | yes | n/a | [README](../../m365-plugin/README.md) |
 | 4 | **google** | `0.12.1` | productivity | 0 | 0 | 1 | 1 | yes | n/a | [README](../../google-plugin/README.md) |
 | 5 | **notification** | `1.2.1` | productivity | 1 | 0 | 0 | 7 | — | n/a | [[Notification Plugin\|Notification-Plugin]] · [README](../../notification-plugin/README.md) |
 | 6 | **pandoc** | `3.0.3` | productivity | 4 | 0 | 1 | 0 | — | 1 + 1 | [[Pandoc Plugin\|Pandoc-Plugin]] · [README](../../pandoc-plugin/README.md) |
 | 7 | **remotion** | `3.0.3` | development | 4 | 0 | 1 | 0 | — | 1 + 1 | [[Remotion Plugin\|Remotion-Plugin]] · [README](../../remotion-plugin/README.md) |
 | 8 | **ui-ux-mechanics** | `4.0.4` | design | 1 | 2 | 3 | 0 | — | 3 + 3 | [[Ui Ux Mechanics Plugin\|Ui-Ux-Mechanics-Plugin]] · [README](../../ui-ux-mechanics-plugin/README.md) |
-| 9 | **rag** | `0.22.1` | productivity | 9 | 1 | 4 | 2 | yes | 4 + 5 | [[Rag Plugin\|Rag-Plugin]] · [README](../../rag-plugin/README.md) |
+| 9 | **rag** | `0.22.2` | productivity | 9 | 1 | 4 | 2 | yes | 4 + 5 | [[Rag Plugin\|Rag-Plugin]] · [README](../../rag-plugin/README.md) |
 | 10 | **react-kit** | `0.8.3` | development | 3 | 1 | 16 | 0 | — | 16 + 16 | [README](../../react-kit-plugin/README.md) |
 | 11 | **qa-browser** | `0.9.11` | productivity | 5 | 2 | 13 | 4 | — | 13 + 13 | [README](../../qa-browser-plugin/README.md) |
 | 12 | **docs-wiki** | `0.11.4` | productivity | 7 | 3 | 10 | 0 | — | 10 + 7 | [README](../../docs-wiki-plugin/README.md) |
@@ -29,7 +29,7 @@ Listed in marketplace order. Component counts are the real contents of each plug
 | 19 | **worktree** | `2.1.6` | development | 0 | 0 | 13 | 0 | — | 3 + 1 | [README](../../worktree-plugin/README.md) |
 | 20 | **sprint-recap** | `0.5.4` | productivity | 2 | 0 | 5 | 2 | — | 5 + 2 | [README](../../sprint-recap-plugin/README.md) |
 
-**Totals:** 79 commands · 24 agents · 127 skills · 48 hook handlers · 5 bundled MCP servers · 231 eval cases (124 must-fire + 107 must-not-fire).
+**Totals:** 79 commands · 24 agents · 127 skills · 49 hook handlers · 5 bundled MCP servers · 231 eval cases (124 must-fire + 107 must-not-fire).
 
 > `sprint-recap`'s 4 fire cases cover `sprint-evidence-correlation`, `sprint-step-script`, `sprint-capture-clips` and `sprint-repro-guide`. `sprint-video-overlays` has no case: it documents rendering conventions for a generated project rather than a question a user arrives with, so there is no natural prompt that should route to it.
 
