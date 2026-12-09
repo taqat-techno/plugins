@@ -251,25 +251,46 @@ def git_push(argv):
     return workdir, remote
 
 
-def _remote_urls(cwd):
-    """remote name -> its fetch and push URLs, read from git config.
-
-    `git remote -v` exits on any malformed remote setting (an invalid push refspec, say),
-    which left the gate thinking there was no Azure DevOps remote; the config read does
-    not validate refspecs and includes `pushurl`."""
+def _run_git(cwd, *args):
     try:
-        out = subprocess.run(["git", "config", "-z", "--get-regexp", r"^remote\..*\.(url|pushurl)$"],
-                             cwd=cwd or None, capture_output=True, timeout=3,
-                             check=False).stdout.decode("utf-8", "replace")
+        p = subprocess.run(["git", *args], cwd=cwd or None, capture_output=True, timeout=3, check=False)
     except (OSError, subprocess.SubprocessError):
-        return {}
-    urls = {}
-    for item in out.split("\0"):
+        return None
+    return p.stdout.decode("utf-8", "replace") if p.returncode == 0 else None
+
+
+def _remote_urls(cwd):
+    """remote name -> every URL a push to it could go to.
+
+    The union of three views, so that no single failure hides an Azure DevOps remote:
+    the raw `url`/`pushurl` values from git config; those values after git's
+    `url.<base>.insteadOf` / `pushInsteadOf` rewrites; and `git remote -v`, which shows the
+    rewritten URLs but exits on any malformed remote setting (an invalid push refspec)."""
+    out = _run_git(cwd, "config", "-z", "--get-regexp",
+                   r"^(remote\..*\.(url|pushurl)|url\..*\.(insteadof|pushinsteadof))$")
+    raw, rules = {}, []
+    for item in (out or "").split("\0"):
         key, _, value = item.partition("\n")
-        if not key.startswith("remote.") or not value:
+        value = value.strip()
+        if not value:
             continue
-        name = key[len("remote."):].rsplit(".", 1)[0]
-        urls.setdefault(name, set()).add(value.strip())
+        low = key.lower()
+        if low.startswith("remote."):
+            raw.setdefault(key[len("remote."):].rsplit(".", 1)[0], set()).add(value)
+        elif low.startswith("url.") and low.endswith((".insteadof", ".pushinsteadof")):
+            rules.append((value, key[len("url."):].rsplit(".", 1)[0]))  # (prefix, base)
+    urls = {}
+    for name, values in raw.items():
+        found = set(values)
+        for url in values:
+            for prefix, base in rules:
+                if url.startswith(prefix):
+                    found.add(base + url[len(prefix):])
+        urls[name] = found
+    for line in (_run_git(cwd, "remote", "-v") or "").splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            urls.setdefault(parts[0], set()).add(parts[1])
     return urls
 
 

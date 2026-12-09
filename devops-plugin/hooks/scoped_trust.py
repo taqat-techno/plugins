@@ -189,20 +189,51 @@ def audit(gate, target, rule):
 
 # ------------------------------------------------------------------ git push
 
+_ORG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_VS_HOST_RE = re.compile(r"^([a-z0-9][a-z0-9-]*)\.visualstudio\.com$")
+_USER_RE = re.compile(r"^[A-Za-z0-9._%+-]+(:[^@/\s]*)?$")
+
+
 def _org_of(url):
-    """The Azure DevOps organization in a remote URL, or None for any other host."""
+    """The Azure DevOps organization of a remote URL, or None for anything else.
+
+    Parsed strictly: the host must be exactly dev.azure.com, <org>.visualstudio.com,
+    ssh.dev.azure.com or vs-ssh.visualstudio.com, and anything git or curl might read
+    differently from a simple parse (`?`, `#`, `\\`, whitespace, an odd user part, a port
+    other than the default) makes it None, so the push asks. For example
+    `https://evil.example?@dev.azure.com/acme/...` connects to evil.example."""
+    from urllib.parse import urlsplit
     u = url.strip()
-    patterns = (
-        r"^https?://(?:[^@/]+@)?dev\.azure\.com/([^/]+)/",
-        r"^(?:ssh://)?(?:[^@/]+@)?ssh\.dev\.azure\.com(?::22)?[:/]v3/([^/]+)/",
-        r"^https?://(?:[^@/]+@)?([A-Za-z0-9-]+)\.visualstudio\.com/",
-        r"^(?:ssh://)?(?:[^@/]+@)?vs-ssh\.visualstudio\.com(?::22)?[:/]v3/([^/]+)/",
-    )
-    for p in patterns:
-        m = re.match(p, u, re.IGNORECASE)
-        if m:
-            return m.group(1)
-    return None
+    if not u or any(c in u for c in "?#\\") or any(c.isspace() or ord(c) < 32 for c in u):
+        return None
+    m = re.match(r"^([A-Za-z0-9._-]+)@(ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com):v3/([^/]+)/[^/]+/[^/]+$", u)
+    if m:  # scp-style ssh
+        return m.group(3) if _ORG_RE.match(m.group(3)) else None
+    try:
+        parts = urlsplit(u)
+        host, port = (parts.hostname or "").lower(), parts.port
+    except ValueError:
+        return None
+    if "@" in parts.netloc:
+        user = parts.netloc.rsplit("@", 1)[0]
+        if parts.netloc.count("@") != 1 or not _USER_RE.match(user):
+            return None
+    segs = [s for s in parts.path.split("/") if s]
+    scheme = parts.scheme.lower()
+    if scheme in ("https", "http") and port in (None, 443, 80):
+        if host == "dev.azure.com" and len(segs) >= 3:
+            org = segs[0]
+        elif _VS_HOST_RE.match(host):
+            org = _VS_HOST_RE.match(host).group(1)
+        else:
+            return None
+    elif scheme == "ssh" and port in (None, 22) and host in ("ssh.dev.azure.com", "vs-ssh.visualstudio.com"):
+        if len(segs) < 4 or segs[0] != "v3":
+            return None
+        org = segs[1]
+    else:
+        return None
+    return org if _ORG_RE.match(org) else None
 
 
 def _git(cwd, *args):

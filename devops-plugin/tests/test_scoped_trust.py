@@ -224,6 +224,27 @@ class TestPushStillAsks:
         assert "protected branch `main`" in d["permissionDecisionReason"]
 
 
+class TestRemoteUrls:
+    """Found by the automated review of 8.6.0."""
+
+    def test_an_alias_that_git_rewrites_to_azure_devops_still_asks(self, repo):
+        env = _env(repo.parent)
+        _git(repo, "remote", "set-url", "origin", "https://ado-alias/acme/Proj/_git/repo", env=env)
+        _git(repo, "config", "url.https://dev.azure.com/.insteadOf", "https://ado-alias/", env=env)
+        assert asks(bash(repo, "git push origin main"))           # options off: the gate itself
+        assert asks(bash(repo, "git push origin ai/dev1-x", **TRUST))
+
+    @pytest.mark.parametrize("url", [
+        "https://evil.example?@dev.azure.com/acme/Proj/_git/repo",  # git connects to evil.example
+        "https://evil.example#@dev.azure.com/acme/Proj/_git/repo",
+        "https://dev.azure.com.evil.example/acme/Proj/_git/repo",
+        "https://dev.azure.com:8443/acme/Proj/_git/repo",
+    ])
+    def test_a_confusable_remote_url_is_never_trusted(self, repo, url):
+        _git(repo, "remote", "set-url", "origin", url, env=_env(repo.parent))
+        assert asks(bash(repo, "git push origin ai/dev1-x", **TRUST)), url
+
+
 class TestPowerShellParsing:
     """The gate reads a PowerShell command with PowerShell's rules (found in review; the gap
     predates scoped trust): a backslash is literal, so `"a\\"` closes the string, and a lone

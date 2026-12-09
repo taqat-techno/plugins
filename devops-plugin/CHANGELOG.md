@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.6.1] - 2026-12-09
+
+### Fixed
+- A push to a remote written as an alias that git rewrites to Azure DevOps (`url.https://dev.azure.com/.insteadOf`) got no prompt in 8.6.0. The gate read remote URLs from git config without applying the rewrites; `git remote -v`, used before 8.6.0, applied them. The gate now takes the union of the raw URLs, the rewritten URLs and `git remote -v`, so no single view can hide an Azure DevOps remote. Found by the automated security review of 8.6.0.
+- Scoped trust read a remote's organization with patterns that a confusable URL could pass: `https://evil.example?@dev.azure.com/acme/...` connects to evil.example, but matched organization `acme`. The URL is now parsed strictly: the host must be exactly `dev.azure.com`, `<org>.visualstudio.com`, `ssh.dev.azure.com` or `vs-ssh.visualstudio.com` on its default port, and a `?`, `#`, `\`, whitespace or an unusual user part makes the push ask.
+
 ## [8.6.0] - 2026-12-09
 
 ### Added
