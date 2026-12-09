@@ -190,6 +190,9 @@ def audit(gate, target, rule):
 # ------------------------------------------------------------------ git push
 
 _ORG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+# One URL path segment as Azure DevOps writes it: no `.` or `..`, and no percent-encoded
+# dot, slash or backslash, so no client can normalise the path into another organization.
+_SEG_RE = re.compile(r"^(?!\.{1,2}$)(?:[A-Za-z0-9._~()!'*+,;=@-]|%(?![2][eEfF]|[5][cC])[0-9A-Fa-f]{2})+$")
 _VS_HOST_RE = re.compile(r"^([a-z0-9][a-z0-9-]*)\.visualstudio\.com$")
 _USER_RE = re.compile(r"^[A-Za-z0-9._%+-]+(:[^@/\s]*)?$")
 
@@ -206,9 +209,10 @@ def _org_of(url):
     u = url.strip()
     if not u or any(c in u for c in "?#\\") or any(c.isspace() or ord(c) < 32 for c in u):
         return None
-    m = re.match(r"^([A-Za-z0-9._-]+)@(ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com):v3/([^/]+)/[^/]+/[^/]+$", u)
-    if m:  # scp-style ssh
-        return m.group(3) if _ORG_RE.match(m.group(3)) else None
+    m = re.match(r"^([A-Za-z0-9._-]+)@(ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com):v3/([^/]+)/([^/]+)/([^/]+)$", u)
+    if m:  # scp-style ssh: <user>@<host>:v3/<org>/<project>/<repo>
+        ok = _ORG_RE.match(m.group(3)) and all(_SEG_RE.match(s) for s in m.group(3, 4, 5))
+        return m.group(3) if ok else None
     try:
         parts = urlsplit(u)
         host, port = (parts.hostname or "").lower(), parts.port
@@ -218,17 +222,30 @@ def _org_of(url):
         user = parts.netloc.rsplit("@", 1)[0]
         if parts.netloc.count("@") != 1 or not _USER_RE.match(user):
             return None
-    segs = [s for s in parts.path.split("/") if s]
+    # Only the canonical shapes, every segment strict (no empty, `.`, `..` or encoded separator):
+    #   https://dev.azure.com/<org>[/<project>]/_git/<repo>
+    #   https://<org>.visualstudio.com[/DefaultCollection][/<project>]/_git/<repo>
+    #   ssh://<user>@ssh.dev.azure.com/v3/<org>/<project>/<repo>
+    path = parts.path[:-1] if parts.path.endswith("/") else parts.path
+    if not path.startswith("/"):
+        return None
+    segs = path[1:].split("/")
+    if not all(_SEG_RE.match(s) for s in segs):
+        return None
     scheme = parts.scheme.lower()
     if scheme in ("https", "http") and port in (None, 443, 80):
-        if host == "dev.azure.com" and len(segs) >= 3:
+        vs = _VS_HOST_RE.match(host)
+        if host == "dev.azure.com" and len(segs) in (3, 4) and segs[-2] == "_git" and "_git" not in segs[:-2]:
             org = segs[0]
-        elif _VS_HOST_RE.match(host):
-            org = _VS_HOST_RE.match(host).group(1)
+        elif vs:
+            rest = segs[1:] if segs and segs[0].lower() == "defaultcollection" else segs
+            if len(rest) not in (2, 3) or rest[-2] != "_git" or "_git" in rest[:-2]:
+                return None
+            org = vs.group(1)
         else:
             return None
     elif scheme == "ssh" and port in (None, 22) and host in ("ssh.dev.azure.com", "vs-ssh.visualstudio.com"):
-        if len(segs) < 4 or segs[0] != "v3":
+        if len(segs) != 4 or segs[0] != "v3":
             return None
         org = segs[1]
     else:

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.6.2] - 2026-12-09
+
+### Fixed
+- Scoped trust accepted a remote URL whose path a client normalises into another organization: `https://dev.azure.com/acme/../evil/P/_git/r` was read as organization `acme`, but git and curl resolve it to `evil`. Only the canonical shapes are accepted now (`dev.azure.com/<org>[/<project>]/_git/<repo>`, `<org>.visualstudio.com[/DefaultCollection][/<project>]/_git/<repo>`, `ssh.dev.azure.com:v3/<org>/<project>/<repo>`), and every path segment must be non-empty, not `.` or `..`, and free of an encoded dot, slash or backslash. Anything else asks. Found by the automated security review of 8.6.1.
+
 ## [8.6.1] - 2026-12-09
 
 ### Fixed

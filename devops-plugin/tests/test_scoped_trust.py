@@ -239,6 +239,10 @@ class TestRemoteUrls:
         "https://evil.example#@dev.azure.com/acme/Proj/_git/repo",
         "https://dev.azure.com.evil.example/acme/Proj/_git/repo",
         "https://dev.azure.com:8443/acme/Proj/_git/repo",
+        "https://dev.azure.com/acme/../evil/Proj/_git/repo",         # normalises to org `evil`
+        "https://dev.azure.com/acme/%2e%2e/evil/Proj/_git/repo",
+        "https://dev.azure.com//acme/Proj/_git/repo",
+        "git@ssh.dev.azure.com:v3/acme/../evil/repo",
     ])
     def test_a_confusable_remote_url_is_never_trusted(self, repo, url):
         _git(repo, "remote", "set-url", "origin", url, env=_env(repo.parent))
