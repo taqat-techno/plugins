@@ -101,6 +101,66 @@ def test_emitters_write_hook_specific_output(capsys):
     assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"] == "note"
 
 
+def test_guard_mode_defaults_to_advise():
+    assert hooklib.guard_mode(environ={}) == "advise"
+    assert hooklib.guard_mode(env="X_MODE", environ={}) == "advise"
+
+
+def test_guard_mode_env_beats_option():
+    environ = {"X_MODE": "ask", "CLAUDE_PLUGIN_OPTION_GUARD_MODE": "off"}
+    assert hooklib.guard_mode(env="X_MODE", environ=environ) == "ask"
+    assert hooklib.guard_mode(env="OTHER", environ=environ) == "off"
+
+
+def test_guard_mode_reads_a_named_option():
+    environ = {"CLAUDE_PLUGIN_OPTION_TEST_SCOPE_GUARD": "Enforce"}
+    assert hooklib.guard_mode(option="test_scope_guard", environ=environ) == "deny"
+
+
+def test_guard_mode_typo_never_tightens():
+    # An unknown value falls through to the next source and finally the default; the old
+    # agent-safety bug was a typo landing on the strictest mode.
+    for bad in ("nonee", "strict", " ", "yes please"):
+        assert hooklib.guard_mode(env="X_MODE", environ={"X_MODE": bad}) == "advise"
+    environ = {"X_MODE": "garbage", "CLAUDE_PLUGIN_OPTION_GUARD_MODE": "ask"}
+    assert hooklib.guard_mode(env="X_MODE", environ=environ) == "ask"
+
+
+def test_norm_mode_aliases():
+    expected = {"advise": "advise", "warn": "advise", "confirm": "ask", "ASK": "ask",
+                "block": "deny", "enforce": "deny", "false": "off", "0": "off", "off": "off"}
+    for raw, mode in expected.items():
+        assert hooklib.norm_mode(raw) == mode, raw
+    assert hooklib.norm_mode(None) is None
+    assert hooklib.norm_mode(5) is None
+
+
+def test_gate_default_only_adds_context(capsys, monkeypatch):
+    monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_GUARD_MODE", raising=False)
+    assert hooklib.gate("drops db shop") == "advise"
+    out = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert out == {"hookEventName": "PreToolUse", "additionalContext": "drops db shop"}
+    assert "permissionDecision" not in out
+
+
+def test_gate_follows_each_mode(capsys, monkeypatch):
+    monkeypatch.setenv("X_MODE", "ask")
+    assert hooklib.gate("r", env="X_MODE") == "ask"
+    assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "ask"
+    assert hooklib.gate("r", mode="deny") == "deny"
+    assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert hooklib.gate("r", mode="off") == "off"
+    assert capsys.readouterr().out == ""
+
+
+def test_rail_refuses_whatever_the_mode(capsys, monkeypatch):
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_GUARD_MODE", "off")
+    hooklib.rail("secret file into git")
+    assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    hooklib.rail("index lock held", ask_user=True)
+    assert json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "ask"
+
+
 def test_emit_survives_a_cp1252_stdout(tmp_path):
     script = tmp_path / "e.py"
     script.write_text(textwrap.dedent(f"""

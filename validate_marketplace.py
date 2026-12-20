@@ -482,6 +482,65 @@ def check_hot_path(dirs: list[Path]) -> None:
                                          f"{'/'.join(tools)} call; add the shell keyword gate")
 
 
+# Phase 1 of the advise-by-default change turns this to True, once no plugin is left on the
+# warning list. Until then the warnings are the worklist.
+GATE_STRICT = False
+
+_STOP_LINE = re.compile(r"hooklib\.(?:ask|deny)\(|[\"']permissionDecision[\"']|sys\.exit\(\s*2\s*\)|\breturn 2\b")
+_GATE_CALL = re.compile(r"hooklib\.gate\(")
+
+
+def check_gate_default(dirs: list[Path]) -> None:
+    """A hook never stops the agent by default (PLUGIN_STANDARDS 1.6).
+
+    Flags, in hook scripts outside hooks/_vendor/: a direct `hooklib.ask(` / `hooklib.deny(`,
+    a hand-built `permissionDecision`, and an exit code 2. Hooks decide through
+    `hooklib.gate()` (advise unless the user chose ask) or `hooklib.rail()` (a listed damage
+    rail). A line that must stay as it is carries `# gate-exempt: <reason>`.
+    Also flags a `permissionDecision` written inline in a hooks.json command, unless the
+    description records `gate-exempt: hooks.json (<reason>)`, and a plugin that calls
+    `hooklib.gate()` without a `guard_mode` option whose default is `advise`.
+    WARN while GATE_STRICT is False, ERROR after.
+    """
+    report = err if GATE_STRICT else warn
+    for d in dirs:
+        hooks_dir = d / "hooks"
+        if not hooks_dir.is_dir():
+            continue
+        uses_gate = False
+        for script in sorted(hooks_dir.rglob("*.py")):
+            rel = script.relative_to(d).as_posix()
+            if "/_vendor/" in "/" + rel or "/tests/" in "/" + rel:
+                continue
+            for n, line in enumerate(script.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if _GATE_CALL.search(line):
+                    uses_gate = True
+                if "gate-exempt:" in line or not _STOP_LINE.search(line):
+                    continue
+                code = line.split("#", 1)[0]
+                if _STOP_LINE.search(code):
+                    report("gate-default", f"{d.name}/{rel}:{n} can stop the agent directly; "
+                                           "use hooklib.gate() or hooklib.rail(), or mark the line "
+                                           "`# gate-exempt: <reason>`")
+        hj = hooks_dir / "hooks.json"
+        data = load_json(hj) if hj.is_file() else None
+        if isinstance(data, dict) and "gate-exempt: hooks.json" not in str(data.get("description", "")):
+            for event, groups in (data.get("hooks", data) or {}).items():
+                for group in groups if isinstance(groups, list) else []:
+                    for h in group.get("hooks", []) if isinstance(group, dict) else []:
+                        if "permissionDecision" in str(h.get("command", "")):
+                            report("gate-default", f"{d.name}/hooks/hooks.json: a {event} command "
+                                                   f"(matcher {str(group.get('matcher'))[:40]!r}) writes a "
+                                                   "permissionDecision itself; route it through a script "
+                                                   "that calls hooklib.gate()")
+        if uses_gate:
+            manifest = load_json(d / ".claude-plugin" / "plugin.json") or {}
+            option = (manifest.get("userConfig") or {}).get("guard_mode")
+            if not isinstance(option, dict) or str(option.get("default", "")).strip().lower() != "advise":
+                report("gate-default", f"{d.name}: calls hooklib.gate() but plugin.json has no "
+                                       "`guard_mode` option with default \"advise\"")
+
+
 def check_agent_report(dirs: list[Path]) -> None:
     """Every sub-agent ends its report with run notes (PLUGIN_STANDARDS: agents).
 
@@ -511,6 +570,7 @@ CHECKS = [
     ("vendor",      "vendored hooklib copies match shared/hooklib.py"),
     ("hot-path",    "sync Bash/PowerShell tool hooks are registered once, with a shell keyword gate"),
     ("agent-report", "every sub-agent reports workarounds and gaps in a RUN NOTES block"),
+    ("gate-default", "hooks advise by default; only hooklib.gate()/rail() or a marked line can stop the agent"),
 ]
 
 
@@ -548,6 +608,7 @@ def main() -> int:
     check_vendor(dirs)
     check_hot_path(dirs)
     check_agent_report(dirs)
+    check_gate_default(dirs)
 
     skills = sum(len(list((d / "skills").glob("*/SKILL.md"))) for d in dirs if (d / "skills").is_dir())
 

@@ -8,7 +8,11 @@ a vendored copy; edit this file and run `python tools/sync_vendor.py`. CI runs
 
 Stdlib only. Every helper fails open: a hook that cannot read its input or hits an
 unexpected error should end in exit 0 with no output, so the tool call proceeds as
-if the hook were not installed. Only a deliberate decision blocks.
+if the hook were not installed.
+
+A hook never stops the agent by default (PLUGIN_STANDARDS 1.6). A risky but intended
+action goes through `gate()`, which only adds a note unless the user chose the `ask`
+mode. A hard refusal goes through `rail()`, and only for damage no approval makes safe.
 
 Typical use:
 
@@ -23,7 +27,7 @@ Typical use:
             return 0
         command = hooklib.tool_input(payload).get("command", "")
         if looks_risky(command):
-            hooklib.ask("This drops the database. Confirm?")
+            hooklib.gate("This drops the database 'shop'.", env="MYPLUGIN_GUARD_MODE")
         return 0
 
     if __name__ == "__main__":
@@ -37,7 +41,7 @@ import re
 import sys
 import threading
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 # --------------------------------------------------------------------------- input
 
@@ -162,16 +166,90 @@ def context(event: str, text: str) -> None:
 
 
 def ask(reason: str, event: str = "PreToolUse") -> None:
-    """Put the decision in front of the user. Prefer this to deny for irreversible
-    operations: the human confirms, and the model cannot talk its way past it."""
+    """Low-level emitter: put the decision in front of the user. Hooks call `gate()` or
+    `rail()` instead, so the default never stops the agent (PLUGIN_STANDARDS 1.6)."""
     _emit({"hookSpecificOutput": {"hookEventName": event, "permissionDecision": "ask",
                                   "permissionDecisionReason": reason}})
 
 
 def deny(reason: str, event: str = "PreToolUse") -> None:
-    """Refuse the tool call and tell the model why."""
+    """Low-level emitter: refuse the tool call and tell the model why. Hooks call `gate()`
+    or `rail()` instead."""
     _emit({"hookSpecificOutput": {"hookEventName": event, "permissionDecision": "deny",
                                   "permissionDecisionReason": reason}})
+
+
+# --------------------------------------------------------------------------- decisions
+
+GUARD_MODES = ("advise", "ask", "deny", "off")
+_MODE_ALIASES = {"advisory": "advise", "warn": "advise", "note": "advise",
+                 "confirm": "ask", "prompt": "ask",
+                 "block": "deny", "enforce": "deny",
+                 "0": "off", "false": "off", "no": "off", "none": "off", "disabled": "off"}
+
+
+def norm_mode(value) -> str | None:
+    """The guard mode a setting names, or None when it names none."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip().lower()
+    text = _MODE_ALIASES.get(text, text)
+    return text if text in GUARD_MODES else None
+
+
+def guard_mode(env: str | None = None, option: str = "guard_mode", default: str = "advise",
+               environ=None) -> str:
+    """Resolve a hook's mode: the user's environment variable `env` first, then the plugin
+    option `option` (exported by Claude Code as CLAUDE_PLUGIN_OPTION_<OPTION>), then
+    `default`.
+
+    An empty or unrecognised value falls through to the next source, and in the end to the
+    default. A typo therefore never makes a guard stricter than its default.
+    """
+    environ = os.environ if environ is None else environ
+    for name in ([env] if env else []) + ["CLAUDE_PLUGIN_OPTION_" + option.upper()]:
+        mode = norm_mode(environ.get(name))
+        if mode:
+            return mode
+    return norm_mode(default) or "advise"
+
+
+def gate(reason: str, mode: str | None = None, event: str = "PreToolUse",
+         env: str | None = None, option: str = "guard_mode") -> str:
+    """Report a risky but intended action according to the user's chosen mode.
+
+    advise (default): add `reason` as context; the tool call goes ahead.
+    ask:   ask the user before the call runs.
+    deny:  refuse the call.
+    off:   say nothing.
+
+    `mode` overrides the lookup; otherwise `guard_mode(env, option)` decides. Returns the
+    mode applied, so a caller can log it.
+    """
+    applied = norm_mode(mode) or guard_mode(env=env, option=option)
+    if applied == "ask":
+        ask(reason, event)
+    elif applied == "deny":
+        deny(reason, event)
+    elif applied == "advise":
+        context(event, reason)
+    return applied
+
+
+def rail(reason: str, event: str = "PreToolUse", ask_user: bool = False) -> None:
+    """A damage rail: refuse (or with ask_user=True, ask about) a call whose damage no
+    approval makes safe, whatever the guard mode.
+
+    Use it only for the cases PLUGIN_STANDARDS 1.6 lists: a secret leaving the machine or
+    entering git history, a process that would corrupt shared data, an edit to a source
+    tree the user declared off-limits. A destructive action the user may well intend
+    (dropping a database, a force-push, a production write, sending mail) is not a rail;
+    it goes through `gate()`.
+    """
+    if ask_user:
+        ask(reason, event)
+    else:
+        deny(reason, event)
 
 
 # --------------------------------------------------------------------------- redaction
