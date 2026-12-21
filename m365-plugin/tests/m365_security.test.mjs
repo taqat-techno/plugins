@@ -17,14 +17,10 @@ function draftCtx(draft) {
   return c;
 }
 
-test("email_move cannot delete: Deleted Items and Junk are refused, deleting goes through email_delete", async () => {
+test("email_delete moves a message to Deleted Items (moving there with email_move is covered in m365_v06.test.mjs)", async () => {
   const c = draftCtx();
-  for (const f of ["deleteditems", "junkemail", "recoverableitemsdeletions"]) {
-    await assert.rejects(call(c, "email_move", { message_id: "m1", folder: f }), (e) => e.code === "FOLDER_NOT_ALLOWED", f);
-  }
-  assert.equal(posts(c, /move/).length, 0, "no move request reached Microsoft");
-  // moving into ordinary folders (paths, ids, sub-folders of Deleted Items) is covered in m365_v06.test.mjs
   assert.equal((await call(c, "email_delete", { message_id: "m1" })).deleted, true);
+  assert.equal(posts(c, /move/)[0].json.destinationId, "deleteditems");
 });
 
 test("the plugin only writes plain-text drafts: HTML from the model is refused", async () => {

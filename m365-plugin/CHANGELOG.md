@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.15.0] - 2026-12-21
+
+Advise by default: nothing the plugin adds stops the agent unless the user chose so. The agent previews and sends
+itself when the user asks, then reports what was done.
+
+### Changed
+- **Hook (`hooks/pre_write_confirm.py`) advises by default.** It still describes every outward-facing write
+  (send, discard, commit, delete, share, link, upload, attach, setup save), now through `hooklib.gate()`: in the
+  default mode `advise` the description is added as context and the call goes ahead. New option **`guard_mode`**
+  (`advise` / `ask` / `deny` / `off`; env **`M365_GUARD_MODE`** beats it). When the hook rewrites the input (a pasted
+  chat image saved to a file, a path resolved to the real file) it returns `updatedInput` with no permission decision
+  in advise and off (Claude Code's own permission handling decides, as if the hook were absent; the hook never
+  returns `allow`), and with `ask` in ask mode.
+- **Fails open.** The `hooks.json` wrapper no longer prints an `ask` when the script or Python is missing; it uses the
+  standard launcher and the call proceeds. The hook uses the vendored `hooks/_vendor/hooklib.py`.
+- **Server refusals that imposed a plugin opinion are now warnings in the result:**
+  - `onedrive_upload` / `onedrive_move` into a folder others can open: goes ahead, `warning` names who can open it
+    (was `FOLDER_IS_SHARED`). `into_shared_folder` is still accepted and no longer needed.
+  - `onedrive_share_with` to addresses outside the organization: shared, listed in `outside_organization` and
+    `warning` (was `OUTSIDE_ORGANIZATION`). `allow_outside` is still accepted and no longer needed.
+  - `email_send_draft` whose text says "attached" with nothing attached: sent, with a `warning` (was
+    `ATTACHMENT_PROMISE`). `confirm_no_attachment` is still accepted and silences the warning.
+  - `profile_remember_contact` with a name or alias that belongs to another address: saved, with a `warning` (was
+    `CONTACT_CONFLICT`). `allow_same_name` is still accepted.
+- **`onedrive_delete` / `onedrive_share_with`: `name` is optional.** When given it must still match the item
+  (`NAME_MISMATCH`: the id and the name point at different items).
+- **`email_move` / `email_create_folder` accept every folder,** Deleted Items, Junk, Drafts, Outbox and the Recoverable
+  Items folders included (was `FOLDER_NOT_ALLOWED` / `FOLDER_CHECK_FAILED`).
+- Tool descriptions, `next_step` texts, the skill, `/m365:init`, `/m365:profile` and the README say "preview, act,
+  then report" instead of "only after the user approved". `m365_auth_status` shows `guard_mode` instead of
+  `confirm_mode`.
+
+### Removed
+- Plugin option **`m365_chat_approval`** ("Approve sends in the chat") and the legacy `m365_confirm_mode` text value,
+  with the `M365_PLUGIN_CHAT_APPROVAL` server variable: `guard_mode` replaces them.
+- The hook's "too long to show you in full" refusals (long values are clipped in the note instead), its 10-file and
+  25-address display limits (the server still enforces its own), and its `onedrive_move` route.
+
+### Kept (damage rails and the user's own settings)
+- Preview digest and double-send protection (`NOT_PREVIEWED`, `DIGEST_MISMATCH`, `DRAFT_CHANGED`, `SEND_UNCERTAIN`,
+  `ALREADY_DONE`, locks). Key, token and sign-in files are never attached or uploaded; network paths are refused;
+  only the user can point the plugin at a token or secret file. Attach/download folders, read-only mode (default off)
+  and module switches are unchanged. The OpenClaw bot package is unchanged and still starts read-only.
+
 ## [0.14.1] - 2026-12-06
 
 ### Fixed

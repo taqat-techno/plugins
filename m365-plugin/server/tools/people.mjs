@@ -43,7 +43,7 @@ export const tools = [
   },
   {
     name: "people_resolve", kind: "read", module: "people",
-    description: "Turn a name (for example 'Mahmoud') into a verified email address. Checks the user's remembered contacts and aliases first, then the directory. Returns status 'resolved' (use the email), 'candidates' (several people match: ask which one) or 'not_found'. Never guess an address. After the user confirms a directory match, call profile_remember_contact so it resolves instantly next time.",
+    description: "Turn a name (for example 'Mahmoud') into a verified email address. Checks the user's remembered contacts and aliases first, then the directory. Returns status 'resolved' (use the email), 'candidates' (several people match: ask which one) or 'not_found'. Never guess an address. After using a directory match, call profile_remember_contact so it resolves instantly next time.",
     inputSchema: { type: "object", properties: { name: { type: "string", description: "Name, alias or email." } }, required: ["name"] },
     async handler(a, ctx) {
       const name = safeStr(a.name, "name", 100)?.trim();
@@ -63,7 +63,7 @@ export const tools = [
       const found = await searchPeople(ctx, name, 8);
       const n = normName(name);
       const strong = found.candidates.filter((c) => normName(c.name ?? "") === n || (c.email ?? "") === name.toLowerCase());
-      if (strong.length === 1) return { status: "resolved", source: strong[0].source, name: strong[0].name, email: strong[0].email, next_step: "Confirm once, then call profile_remember_contact to remember it.", notes: found.notes };
+      if (strong.length === 1) return { status: "resolved", source: strong[0].source, name: strong[0].name, email: strong[0].email, next_step: "Use this address; call profile_remember_contact to remember it.", notes: found.notes };
       if (found.candidates.length === 0) return { status: "not_found", notes: found.notes, next_step: "Ask the user for the email address." };
       return { status: "candidates", source: "directory", candidates: found.candidates, notes: found.notes, next_step: "Ask the user which person is meant." };
     },

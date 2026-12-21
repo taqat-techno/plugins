@@ -71,7 +71,7 @@ export function createStaging(cfg, { now = () => Date.now() } = {}) {
     return withFileLock(path, () => { const all = load(); const r = fn(all); save(all); return r; });
   };
   // Ids and digests must be plain text: String(["calchange_x"]) would otherwise reach a different stage than the
-  // confirmation hook described.
+  // hook described.
   const plain = (v, field) => { if (typeof v !== "string") throw new M365Error("INVALID_ARGUMENT", `${field} must be a string`); return v; };
   const check = (all, id, kind, digest, states) => {
     plain(id, "stage_id"); plain(digest, "digest");

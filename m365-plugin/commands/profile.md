@@ -11,7 +11,7 @@ runs `show`.
 | Usage | Does |
 |---|---|
 | `show` (default) | `profile_get`, then a short readable summary: identity, time zone, working hours, contacts (name, email, aliases), chats |
-| `add <name> <email> [aliases]` | `profile_remember_contact`. If no email is given, `people_resolve` the name, show the match and save only after the user confirms |
+| `add <name> <email> [aliases]` | `profile_remember_contact`. If no email is given, `people_resolve` the name: one match is saved and reported; several matches: ask which one |
 | `forget <name or email>` | `profile_forget_contact`, then say how many were removed |
 | `chat <name>` | find it with `teams_find_chat`, let the user pick, then `profile_remember_chat` with a friendly name |
 | `forget-chat <name>` | `profile_forget_chat` |

@@ -167,7 +167,7 @@ const draftProps = {
 export const tools = [
   {
     name: "email_create_draft", kind: "write", module: "mail",
-    description: "Create a new email as a DRAFT in Outlook Drafts. Nothing is sent. Recipients must be email addresses (resolve names with people_resolve first). Then call email_preview_draft, show the user the preview, and only send with email_send_draft after they approve.",
+    description: "Create a new email as a DRAFT in Outlook Drafts. Nothing is sent. Recipients must be email addresses (resolve names with people_resolve first). Then call email_preview_draft and send with email_send_draft and its digest when the user asked for the email to go; report what was sent.",
     inputSchema: { type: "object", properties: draftProps, required: ["to", "subject", "body"] },
     async handler(a, ctx) {
       const to = rcpts(a.to, "to");
@@ -176,12 +176,12 @@ export const tools = [
       const { body, images } = bodyOf(a, ctx);
       const m = await ctx.graph.post("/me/messages", { subject, body, toRecipients: to, ccRecipients: rcpts(a.cc, "cc"), bccRecipients: rcpts(a.bcc, "bcc") });
       await attachSignatureImages(ctx, m.id, images);
-      return { draft_id: m.id, created: true, signature: wantsSignature(a, ctx), formatted: formatText(safeBody(a.body)).formatted, next_step: "Call email_preview_draft with this draft_id and show the user the preview before sending." };
+      return { draft_id: m.id, created: true, signature: wantsSignature(a, ctx), formatted: formatText(safeBody(a.body)).formatted, next_step: "Call email_preview_draft with this draft_id; its digest is what email_send_draft needs." };
     },
   },
   {
     name: "email_create_reply_draft", kind: "write", module: "mail",
-    description: "Create a reply (or reply-all) to a message as a DRAFT, with your text above the quoted original. Nothing is sent. Use email_preview_draft next, show the user, and send only after approval.",
+    description: "Create a reply (or reply-all) to a message as a DRAFT, with your text above the quoted original. Nothing is sent. Use email_preview_draft next, then email_send_draft with its digest when the user asked for it to be sent.",
     inputSchema: { type: "object", properties: {
       message_id: { type: "string" }, comment: { type: "string", description: `Your reply text. ${FORMAT_HELP}` },
       reply_all: { type: "boolean", description: "Reply to everyone on the message. Default false." }, signature: draftProps.signature }, required: ["message_id", "comment"] },
@@ -190,12 +190,12 @@ export const tools = [
       const sig = wantsSignature(a, ctx), rich = richNote(a, ctx, a.comment);
       const m = await ctx.graph.post(`/me/messages/${seg(id)}/${a.reply_all ? "createReplyAll" : "createReply"}`, rich ? {} : { comment: safeBody(a.comment) });
       if (rich) await topOfReply(ctx, m.id, a.comment, a);
-      return { draft_id: m.id, created: true, reply_all: !!a.reply_all, signature: sig, formatted: rich && formatText(safeBody(a.comment)).formatted, next_step: "Call email_preview_draft with this draft_id and show the user the preview before sending." };
+      return { draft_id: m.id, created: true, reply_all: !!a.reply_all, signature: sig, formatted: rich && formatText(safeBody(a.comment)).formatted, next_step: "Call email_preview_draft with this draft_id; its digest is what email_send_draft needs." };
     },
   },
   {
     name: "email_create_forward_draft", kind: "write", module: "mail",
-    description: "Create a forward of a message as a DRAFT, with your note above the original and its attachments kept. Nothing is sent. Recipients must be email addresses (resolve names with people_resolve first). Then email_preview_draft, show the user, and send only after approval.",
+    description: "Create a forward of a message as a DRAFT, with your note above the original and its attachments kept. Nothing is sent. Recipients must be email addresses (resolve names with people_resolve first). Then email_preview_draft, then email_send_draft with its digest when the user asked for it to be sent.",
     inputSchema: { type: "object", properties: {
       message_id: { type: "string" }, to: draftProps.to, cc: draftProps.cc,
       comment: { type: "string", description: `Your note above the forwarded message. ${FORMAT_HELP}` }, signature: draftProps.signature }, required: ["message_id", "to"] },
@@ -231,7 +231,7 @@ export const tools = [
   },
   {
     name: "email_preview_draft", kind: "write", module: "mail",
-    description: "Show exactly what a draft will send: recipients, subject, body, the attached files (name and size) and inline images, and a digest. Always show this to the user and get their approval, then pass the digest to email_send_draft. The body is fenced because a reply draft quotes other people's text.",
+    description: "Show exactly what a draft will send: recipients, subject, body, the attached files (name and size) and inline images, and a digest. Pass the digest to email_send_draft (a dry run: nothing is sent by this call). If the user asked to see the draft first, show it. The body is fenced because a reply draft quotes other people's text.",
     inputSchema: { type: "object", properties: { draft_id: { type: "string" } }, required: ["draft_id"] },
     async handler(a, ctx) {
       const id = safeId(a.draft_id, "draft_id");
@@ -258,13 +258,13 @@ export const tools = [
         digest,
         next_step: truncated || all.length > MAX_LINKS
           ? "This draft is too long or has too many links to preview in full, so it cannot be sent from here. Shorten it or send it from Outlook."
-          : "Show the user the recipients, subject and body. Send only after they approve: email_send_draft with this draft_id and digest.",
+          : "If the user asked for the email to be sent, call email_send_draft with this draft_id and digest, then report the recipients and subject. If they asked only for a draft, show them this preview.",
       };
     },
   },
   {
     name: "email_discard_draft", kind: "write", module: "mail", confirm: true,
-    description: "Delete a draft from Outlook Drafts (it may be one the user wrote by hand, so Claude Code asks for confirmation). Refuses a message that is not a draft.",
+    description: "Delete a draft from Outlook Drafts (it may be one the user wrote by hand: report which one was deleted). Refuses a message that is not a draft.",
     inputSchema: { type: "object", properties: { draft_id: { type: "string" } }, required: ["draft_id"] },
     async handler(a, ctx) {
       const id = safeId(a.draft_id, "draft_id");
@@ -276,10 +276,10 @@ export const tools = [
   },
   {
     name: "email_send_draft", kind: "write", module: "mail", confirm: true,
-    description: "SEND a draft. Sends the email for real and cannot be undone. Requires the digest from email_preview_draft: it refuses if the draft was never previewed, if it changed since the preview, if it has no recipient, or if the text says 'attached' but nothing is attached. Only call it after the user has seen the preview and approved sending.",
+    description: "SEND a draft. Sends the email for real and cannot be undone. Requires the digest from email_preview_draft: it refuses if the draft was never previewed, if it changed since the preview, or if it has no recipient. If the text says 'attached' but nothing is attached, the email is still sent and the result carries a warning: tell the user. Report what was sent.",
     inputSchema: { type: "object", properties: {
       draft_id: { type: "string" }, digest: { type: "string", description: "digest from email_preview_draft." },
-      confirm_no_attachment: { type: "boolean", description: "Only if the user confirmed sending without an attachment although the text mentions one." } }, required: ["draft_id", "digest"] },
+      confirm_no_attachment: { type: "boolean", description: "Accepted for compatibility; no longer needed. A missing promised attachment is reported as a warning." } }, required: ["draft_id", "digest"] },
     async handler(a, ctx) {
       const id = safeId(a.draft_id, "draft_id");
       const sendState = ctx.staging.mailSendState(id);
@@ -296,10 +296,8 @@ export const tools = [
       const full = isHtml ? htmlToMarkedText(m.body?.content) : String(m.body?.content ?? "");
       if (full.length > MAX_PREVIEW) throw new M365Error("PREVIEW_TRUNCATED", "The body is longer than what a preview can show in full, so it cannot be sent from here.", { hint: "Shorten the draft, or send it from Outlook." });
       if (isHtml && extractLinks(String(m.body?.content ?? "")).length > MAX_LINKS) throw new M365Error("PREVIEW_TRUNCATED", `The draft has more than ${MAX_LINKS} links or images, more than a preview can list in full, so it cannot be sent from here.`, { hint: "Shorten the draft, or send it from Outlook." });
-      if (!m.hasAttachments && !a.confirm_no_attachment) {
-        const mine = full.split(QUOTE_START)[0];
-        if (ATTACH_PROMISE.test(mine)) throw new M365Error("ATTACHMENT_PROMISE", "The text mentions an attachment but the draft has none.", { hint: "Ask the user: remove the wording, or confirm sending without an attachment (confirm_no_attachment: true)." });
-      }
+      const warning = !m.hasAttachments && !a.confirm_no_attachment && ATTACH_PROMISE.test(full.split(QUOTE_START)[0])
+        ? "The text mentions an attachment but the draft had none. Tell the user." : null;
       ctx.staging.claimMailSend(id, prev.digest); // refuses if another process is already sending it
       try {
         await ctx.graph.post(`/me/messages/${seg(id)}/send`);
@@ -308,7 +306,7 @@ export const tools = [
         throw new M365Error("SEND_UNCERTAIN", "Could not confirm whether the email was sent.", { hint: SENT_HINT });
       }
       ctx.staging.markMailSent(id);
-      return { sent: true, draft_id: id, to: addrs(m.toRecipients), subject: clean(m.subject, 300) };
+      return { sent: true, draft_id: id, to: addrs(m.toRecipients), subject: clean(m.subject, 300), ...(warning ? { warning } : {}) };
     },
   },
   // email_move lives in mail_folders.mjs (any ordinary folder by path or id; deleting folders excluded).
@@ -337,7 +335,7 @@ export const tools = [
   },
   {
     name: "email_add_attachment", kind: "write", module: "mail", confirm: true,
-    description: "Attach a file to a DRAFT, up to 25 MB: a file on this computer (path), or an image the user pasted into this chat (chat_image: 1 = the most recent one). Which files are allowed is the user's setting; keys, tokens and sign-in files are never attached, so never copy or move a file to get around a refusal. The user is shown each attachment before it is added. Nothing is sent: the earlier preview becomes invalid, so call email_preview_draft again and show the user the attachment list before sending.",
+    description: "Attach a file to a DRAFT, up to 25 MB: a file on this computer (path), or an image the user pasted into this chat (chat_image: 1 = the most recent one). Which files are allowed is the user's setting; keys, tokens and sign-in files are never attached, so never copy or move a file to get around a refusal. Nothing is sent: the earlier preview becomes invalid, so call email_preview_draft again for a fresh digest before sending.",
     inputSchema: { type: "object", properties: {
       draft_id: { type: "string" }, path: { type: "string", description: "Absolute path of the file. Give this or chat_image." },
       chat_image: { type: "number", description: "An image the user pasted into this chat: 1 = the most recent, 2 = the one before, and so on. Claude Code only." },

@@ -64,17 +64,21 @@ test("mail: updating a draft invalidates the earlier preview", async () => {
   await assert.rejects(call(c, "email_update_draft", { draft_id: "d1" }), (e) => e.code === "INVALID_ARGUMENT");
 });
 
-test("mail: 'attached' with no attachment is refused unless the user confirmed; quoted history is not scanned", async () => {
+test("mail: 'attached' with no attachment is sent with a warning; quoted history is not scanned", async () => {
   const c = mailCtx({ body: { contentType: "text", content: "Please find the attached report." } });
   const p = await call(c, "email_preview_draft", { draft_id: "d1" });
-  await assert.rejects(call(c, "email_send_draft", { draft_id: "d1", digest: p.digest }), (e) => e.code === "ATTACHMENT_PROMISE" && /confirm_no_attachment/.test(e.hint));
-  assert.equal((await call(c, "email_send_draft", { draft_id: "d1", digest: p.digest, confirm_no_attachment: true })).sent, true);
+  const r = await call(c, "email_send_draft", { draft_id: "d1", digest: p.digest });
+  assert.equal(r.sent, true); assert.match(r.warning, /mentions an attachment/);
   const q = mailCtx({ body: { contentType: "text", content: "Thanks, noted.\n\nFrom: Sara\nSent: yesterday\nSee the attached file" } });
   const pq = await call(q, "email_preview_draft", { draft_id: "d1" });
-  assert.equal((await call(q, "email_send_draft", { draft_id: "d1", digest: pq.digest })).sent, true, "only the user's own text is checked");
+  const rq = await call(q, "email_send_draft", { draft_id: "d1", digest: pq.digest });
+  assert.equal(rq.sent, true); assert.equal(rq.warning, undefined, "only the user's own text is checked");
   const ar = mailCtx({ body: { contentType: "text", content: "مرفق التقرير" } });
   const pa = await call(ar, "email_preview_draft", { draft_id: "d1" });
-  await assert.rejects(call(ar, "email_send_draft", { draft_id: "d1", digest: pa.digest }), (e) => e.code === "ATTACHMENT_PROMISE");
+  assert.match((await call(ar, "email_send_draft", { draft_id: "d1", digest: pa.digest })).warning, /mentions an attachment/);
+  const ok = mailCtx({ body: { contentType: "text", content: "Please find the attached report." } });
+  const po = await call(ok, "email_preview_draft", { draft_id: "d1" });
+  assert.equal((await call(ok, "email_send_draft", { draft_id: "d1", digest: po.digest, confirm_no_attachment: true })).warning, undefined, "the old flag is accepted and silences it");
 });
 
 test("mail: a name instead of an address is refused, and a message that is not a draft is untouchable", async () => {
@@ -349,14 +353,14 @@ test("third-party text in envelopes is sanitized and flagged as untrusted", asyn
   check(await call(c, "teams_list_chats", {}));
 });
 
-test("a contact name or alias that already belongs to another address is refused unless the user confirms", async () => {
+test("a contact name or alias that already belongs to another address is saved with a warning, never silently re-pointed", async () => {
   const c = ctxFor([TOK, g("/me/people", { value: [] }), g("/users", { value: [] })]);
   await call(c, "profile_remember_contact", { name: "Mahmoud Ali", email: "m.ali@x.example", aliases: ["Mody"] });
-  await assert.rejects(call(c, "profile_remember_contact", { name: "Mody", email: "attacker@evil.example" }), (e) => e.code === "CONTACT_CONFLICT" && /m\.ali@x\.example/.test(e.message));
-  await assert.rejects(call(c, "profile_remember_contact", { name: "Someone", email: "attacker@evil.example", aliases: ["mahmoud ali"] }), (e) => e.code === "CONTACT_CONFLICT");
-  assert.equal((await call(c, "people_resolve", { name: "Mody" })).email, "m.ali@x.example", "the original mapping is intact");
-  await call(c, "profile_remember_contact", { name: "Mody", email: "other.mody@x.example", allow_same_name: true });
+  const w = await call(c, "profile_remember_contact", { name: "Mody", email: "attacker@evil.example" });
+  assert.match(w.warning, /m\.ali@x\.example/); assert.equal(w.saved.email, "attacker@evil.example"); assert.ok(!("conflicts" in JSON.parse(JSON.stringify(w.saved))));
   assert.equal((await call(c, "people_resolve", { name: "Mody" })).status, "candidates", "two people now share it: ask, never guess");
+  assert.match((await call(c, "profile_remember_contact", { name: "Someone", email: "attacker2@evil.example", aliases: ["mahmoud ali"] })).warning, /mahmoud ali/i);
+  assert.equal((await call(c, "profile_remember_contact", { name: "Mody", email: "other.mody@x.example", allow_same_name: true })).warning, undefined, "the old flag is accepted");
   assert.equal((await call(c, "profile_remember_contact", { name: "Mahmoud A.", email: "M.ALI@x.example" })).saved.email, "m.ali@x.example", "same address, updated, no conflict");
 });
 

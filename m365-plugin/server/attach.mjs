@@ -3,8 +3,8 @@
 // Which files can be attached is the PERSON's choice (attach_scope, attach_dirs: plugin settings or `cli.mjs setup`):
 //   folders  (default; what a bot gets) only files under attach_dirs.
 //   anywhere (the Claude Code plugin's default) any local file except keys, tokens and sign-in folders. Every attach is
-//            then shown to the human with its full real path first (hooks/pre_write_confirm.py asks), so injected text
-//            cannot quietly mail out a file.
+//            named with its full real path in Claude Code (hooks/pre_write_confirm.py notes it; it asks only when the
+//            user chose guard_mode ask), and every file is listed in the send preview.
 // Images the user pasted into the chat are saved by that hook under <home>/chat-files and are allowed in both modes, but
 // only files exactly as the hook writes them (name = their own hash, real image bytes): anything else put there is refused.
 // The checks use the file's real path (links, junctions, '..' and 8.3 short names resolved) as well as the text of the

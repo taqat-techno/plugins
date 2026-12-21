@@ -148,27 +148,23 @@ test("0.13.0: the stage binds the event's identity (shown in the confirmation) i
   assert.ok(s.digest);
 });
 
-test("0.13.1: confirm mode is read only from the Claude Code plugin setting, never settings.json, the CLI or a tool", async () => {
+test("0.15.0: guard mode is shown in status: M365_GUARD_MODE, then the plugin option, then advise; it is not a settings.json key", async () => {
   const { mkdtempSync } = await import("node:fs"); const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
   const { saveSettings } = await import("../server/setup.mjs"); const { resolveConfig, SETTINGS_KEYS } = await import("../server/config.mjs");
-  assert.ok(!SETTINGS_KEYS.includes("confirm_mode"), "not a settings.json key");
+  assert.ok(!SETTINGS_KEYS.includes("guard_mode") && !SETTINGS_KEYS.includes("confirm_mode"), "not a settings.json key");
   const h = mkdtempSync(join(tmpdir(), "m365-v131-"));
-  assert.throws(() => saveSettings(resolveConfig({ M365_HOME: h }), { confirm_mode: "chat" }, { viaTool: false }));
-  assert.equal(resolveConfig({ M365_HOME: h, M365_CONFIRM_MODE: "chat" }).confirmMode, "always", "a plain env var does not count");
-  assert.equal(resolveConfig({ M365_HOME: h, M365_PLUGIN_CONFIRM_MODE: "chat" }).confirmMode, "chat", "the plugin setting, passed by .mcp.json, is shown in status");
+  assert.throws(() => saveSettings(resolveConfig({ M365_HOME: h }), { guard_mode: "ask" }, { viaTool: false }));
+  const mode = (env) => resolveConfig({ M365_HOME: h, ...env }).guardMode;
+  assert.equal(mode({}), "advise");
+  assert.equal(mode({ M365_PLUGIN_GUARD_MODE: "ask" }), "ask");
+  assert.equal(mode({ M365_PLUGIN_GUARD_MODE: "ask", M365_GUARD_MODE: "off" }), "off", "the env var beats the option");
+  assert.equal(mode({ M365_PLUGIN_GUARD_MODE: "${user_config.guard_mode}" }), "advise", "an unexpanded or unknown value is never stricter");
+  assert.equal(mode({ M365_PLUGIN_GUARD_MODE: "block" }), "deny");
+  assert.equal(mode({ M365_PLUGIN_CHAT_APPROVAL: "true", M365_PLUGIN_CONFIRM_MODE: "chat" }), "advise", "the removed options mean nothing");
   const c = calCtx(EV());
-  await assert.rejects(call(c, "m365_setup_save", { confirm_mode: "chat" }));
-  assert.equal((await call(c, "m365_auth_status", {})).confirm_mode, "always");
-});
-
-test("0.13.2: the yes/no switch 'Approve sends in the chat' sets chat mode; the old text value still counts", async () => {
-  const { resolveConfig } = await import("../server/config.mjs");
-  const mode = (env) => resolveConfig({ M365_HOME: "x", ...env }).confirmMode;
-  assert.equal(mode({ M365_PLUGIN_CHAT_APPROVAL: "true" }), "chat");
-  assert.equal(mode({ M365_PLUGIN_CHAT_APPROVAL: "false" }), "always");
-  assert.equal(mode({ M365_PLUGIN_CHAT_APPROVAL: "${user_config.m365_chat_approval}" }), "always");
-  assert.equal(mode({ M365_PLUGIN_CONFIRM_MODE: "chat" }), "chat", "0.13.1 text value");
-  assert.equal(mode({}), "always");
+  await assert.rejects(call(c, "m365_setup_save", { guard_mode: "ask" }));
+  const st = await call(c, "m365_auth_status", {});
+  assert.equal(st.guard_mode, "advise"); assert.ok(!("confirm_mode" in st));
 });
 
 test("0.13.2: chat search matches every word in any order, and lists the 1:1 chat first", async () => {

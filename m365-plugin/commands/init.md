@@ -33,7 +33,7 @@ admin registers once. A user needs exactly two things: the app's **client ID** (
 and their own sign-in. Ask ONE question: "Do you have the client ID from your admin?"
 
 1. **Yes** -> ask for the Application (client) ID, and the tenant ID or domain if they have it. Call `m365_setup_save`
-   with `client_id` (and `tenant`). Claude Code asks the user to confirm it. Then go to step 3 (sign in).
+   with `client_id` (and `tenant`) and say what was saved. Then go to step 3 (sign in).
 2. **No** -> call `m365_access_request`. Show the user the `message` it returns exactly as it is, tell them to send it to
    their IT or Microsoft 365 admin, and stop here. When the admin sends back the client ID, the user runs `/m365:init`
    again. The request lists exactly the permissions needed for the features they enabled, and nothing more.

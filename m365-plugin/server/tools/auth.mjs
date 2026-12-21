@@ -7,9 +7,9 @@ import { saveSettings } from "../setup.mjs";
 
 const WHY = {
   "User.Read": "read your own name and email", "MailboxSettings.Read": "read your time zone and language",
-  "Mail.Read": "read and search your mail", "Mail.ReadWrite": "create drafts and manage your mail", "Mail.Send": "send mail you approved",
-  "Calendars.Read": "read your calendar", "Calendars.ReadWrite": "create events you approved",
-  "Chat.Read": "read your Teams chats", "Chat.ReadWrite": "send, start, edit and delete Teams chat messages you approved", "ChannelMessage.Send": "post in team channels you approved",
+  "Mail.Read": "read and search your mail", "Mail.ReadWrite": "create drafts and manage your mail", "Mail.Send": "send mail you ask for",
+  "Calendars.Read": "read your calendar", "Calendars.ReadWrite": "create events you ask for",
+  "Chat.Read": "read your Teams chats", "Chat.ReadWrite": "send, start, edit and delete Teams chat messages you ask for", "ChannelMessage.Send": "post in team channels you ask for",
   "People.Read": "find people you work with", "User.ReadBasic.All": "look colleagues up in the directory",
   "Files.Read.All": "find and read your OneDrive files", "Files.ReadWrite": "create view links for your files",
   "Sites.Read.All": "find SharePoint sites and their libraries", "OnlineMeetings.Read": "look up your Teams meetings by their join link", "OnlineMeetingArtifact.Read.All": "read who joined your Teams meetings and for how long (attendance reports)", "Team.ReadBasic.All": "list your teams", "Channel.ReadBasic.All": "list team channels", "ChannelMessage.Read.All": "read team channel messages", "OnlineMeetingTranscript.Read.All": "read the transcripts of Teams meetings you attended",
@@ -36,7 +36,7 @@ export const tools = [
   },
   {
     name: "m365_setup_save", kind: "local", module: "auth", confirm: true,
-    description: "Save the user's Microsoft 365 setup (used by /m365:init) and apply it at once: client_id (the Application ID their admin gave them), tenant, scope_mode ('app' = use the permissions already approved for the app) and auth_mode. Only for FIRST setup: once an app is configured its client_id and tenant cannot be changed from here. It can never point the plugin at a token or secret file: only the user can, in the plugin settings or by running 'node server/cli.mjs setup' themselves. Claude Code asks the user to confirm before this runs.",
+    description: "Save the user's Microsoft 365 setup (used by /m365:init) and apply it at once: client_id (the Application ID their admin gave them), tenant, scope_mode ('app' = use the permissions already approved for the app) and auth_mode. Only for FIRST setup: once an app is configured its client_id and tenant cannot be changed from here. It can never point the plugin at a token or secret file: only the user can, in the plugin settings or by running 'node server/cli.mjs setup' themselves.",
     inputSchema: { type: "object", properties: {
       client_id: { type: "string", description: "Application (client) ID, a GUID." },
       tenant: { type: "string", description: "Tenant id or domain; default organizations." },
@@ -75,7 +75,7 @@ export const tools = [
         "  3. Authentication > Allow public client flows = Yes.",
         "  4. API permissions > Microsoft Graph > Delegated permissions, add:",
         ...read.map(line),
-        ...(write.length ? ["  Permissions for actions I approve myself (preview and confirm each time):", ...write.map(line)] : ["  (Read-only: no permission that can change anything is requested.)"]),
+        ...(write.length ? ["  Permissions for actions I ask the assistant to take (each one previewed, then done):", ...write.map(line)] : ["  (Read-only: no permission that can change anything is requested.)"]),
         `  5. Grant admin consent for the organization${admin.length ? ` (needed for: ${admin.join(", ")})` : ""}.`,
         "  6. Send me the Application (client) ID, and the Directory (tenant) ID if my sign-in needs it.",
         "",

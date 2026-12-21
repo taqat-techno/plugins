@@ -3,7 +3,7 @@
 // The create call carries the stage id as its transactionId, so a retry can never create the event twice.
 //
 // Changes to an EXISTING event (reschedule / rename / move, cancel, accept / tentative / decline, propose a new time)
-// are staged by calendar_change_stage and applied by the same confirm-gated calendar_commit. The preview says who is
+// are staged by calendar_change_stage and applied by the same digest-checked calendar_commit. The preview says who is
 // notified and whether a recurring series or one occurrence changes; the stage remembers the event's changeKey, and the
 // commit refuses if the event changed in the meantime.
 import { EMAIL_RE, M365Error, UNTRUSTED_FIELDS, clean, graphUtcMs, isValidZone, parseBound, safeId, safeStr, seg, systemZone, wallClock } from "../util.mjs";
@@ -28,7 +28,7 @@ const seriesNote = (ev) => ev.type === "seriesMaster" ? "This is a RECURRING SER
 export const tools = [
   {
     name: "calendar_change_stage", kind: "write", module: "calendar",
-    description: "Prepare a change to an EXISTING event without making it; returns a preview, stage_id and digest, then calendar_commit after the user approves. action: change (new start/end, subject or location; only for events the user organizes; attendees are notified), cancel (organizer: cancels it for everyone with an optional comment; an event without attendees is just removed), accept / tentative / decline (an invitation from someone else; comment optional; send_response false answers silently; propose_start + propose_end suggest a new time with tentative or decline). event_id from calendar_list_events: an occurrence id changes only that occurrence, a series id the whole series. Times are in the user's time zone unless they carry one.",
+    description: "Prepare a change to an EXISTING event without making it; returns a preview, stage_id and digest, then calendar_commit with them to apply it. action: change (new start/end, subject or location; only for events the user organizes; attendees are notified), cancel (organizer: cancels it for everyone with an optional comment; an event without attendees is just removed), accept / tentative / decline (an invitation from someone else; comment optional; send_response false answers silently; propose_start + propose_end suggest a new time with tentative or decline). event_id from calendar_list_events: an occurrence id changes only that occurrence, a series id the whole series. Times are in the user's time zone unless they carry one.",
     inputSchema: { type: "object", properties: {
       event_id: { type: "string" }, action: { type: "string", enum: ACTIONS },
       start: { type: "string" }, end: { type: "string" }, subject: { type: "string" }, location: { type: "string" },
@@ -50,7 +50,7 @@ export const tools = [
       const nowMs = { start: graphUtcMs(ev.start?.dateTime), end: graphUtcMs(ev.end?.dateTime) };
       const now = { start: wallClock(nowMs.start, iana), end: wallClock(nowMs.end, iana) };
       const payload = { event_id: id, action, change_key: ev.changeKey ?? null,
-        // What the confirmation prompt names: covered by the digest, so the prompt and the commit describe the same event.
+        // What the hook's note names: covered by the digest, so the note and the commit describe the same event.
         shown: { subject: clean(ev.subject, 255) || "(no subject)", start: iso(nowMs.start), end: iso(nowMs.end), organizer, attendees: attendees.length,
           series: ev.type === "seriesMaster" ? "series" : ev.type === "occurrence" || ev.type === "exception" ? "occurrence" : null } };
       const preview = { event: clean(ev.subject, 255) || "(no subject)", timezone: iana, currently: now, organizer, you_organize: !!ev.isOrganizer, attendees_count: attendees.length };
@@ -108,13 +108,13 @@ export const tools = [
       const st = ctx.staging.create("calchange", payload);
       return {
         stage_id: st.id, digest: st.digest, preview, conflicts, note: UNTRUSTED_FIELDS,
-        next_step: "Show the user the event, the change, who is notified and any recurrence note or conflicts. After they approve, call calendar_commit with stage_id and digest.",
+        next_step: "When the user asked for this change, call calendar_commit with stage_id and digest, then report the event, the change, who was notified and any recurrence note or conflicts.",
       };
     },
   },
   {
     name: "calendar_stage", kind: "write", module: "calendar",
-    description: "Prepare a calendar event without creating it: validates the details, shows the local times, lists conflicts with the user's own events, and returns a stage_id and digest. Attendees (verified email addresses; use people_resolve) will receive invitations when the event is committed. Show the preview to the user, then call calendar_commit after they approve. Times are in the user's time zone unless they carry one.",
+    description: "Prepare a calendar event without creating it: validates the details, shows the local times, lists conflicts with the user's own events, and returns a stage_id and digest. Attendees (verified email addresses; use people_resolve) will receive invitations when the event is committed. Then call calendar_commit with stage_id and digest to create it, and report what was created. Times are in the user's time zone unless they carry one.",
     inputSchema: { type: "object", properties: {
       subject: { type: "string" }, start: { type: "string", description: "e.g. 2026-11-10T14:00:00" }, end: { type: "string" },
       attendees: { type: "array", items: { type: "string" }, description: "Attendee email addresses." },
@@ -150,13 +150,13 @@ export const tools = [
         preview: { subject: clean(subject, 255), start: wallClock(s, iana), end: wallClock(e, iana), timezone: iana, attendees, location: clean(payload.location, 200), teams_meeting: payload.teams_meeting },
         conflicts, note: UNTRUSTED_FIELDS,
         warning: attendees.length ? `Committing sends invitations to ${attendees.length} people.` : "No attendees: only the user's own calendar changes.",
-        next_step: "Show the user this preview (mention conflicts). After they approve, call calendar_commit with stage_id and digest.",
+        next_step: "When the user asked for this event, call calendar_commit with stage_id and digest, then report it (mention conflicts).",
       };
     },
   },
   {
     name: "calendar_commit", kind: "write", module: "calendar", confirm: true,
-    description: "Apply what calendar_stage or calendar_change_stage prepared: create the event (invitations go out), or change, cancel or answer an existing one (attendees / the organizer are notified as the preview said). Needs the stage_id and digest the user saw; refuses if the stage is unknown, already done, the digest differs, or the event changed since the preview. Only call it after the user approved the preview.",
+    description: "Apply what calendar_stage or calendar_change_stage prepared: create the event (invitations go out), or change, cancel or answer an existing one (attendees / the organizer are notified as the preview said). Needs the stage_id and digest from the stage call; refuses if the stage is unknown, already done, the digest differs, or the event changed since the preview. Report what was done.",
     inputSchema: { type: "object", properties: { stage_id: { type: "string" }, digest: { type: "string" } }, required: ["stage_id", "digest"] },
     async handler(a, ctx) {
       if (typeof a.stage_id !== "string" || typeof a.digest !== "string") throw new M365Error("INVALID_ARGUMENT", "stage_id and digest must be strings");

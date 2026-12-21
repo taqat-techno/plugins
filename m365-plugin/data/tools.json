@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Single classification of every tool. read = reads Microsoft 365 only. local = changes only this user's local profile, staging or sign-in cache. write = changes Microsoft 365 (removed in read-only mode). confirm = the outward-facing writes, and the setup save that points the plugin at credential files, that a host should ask the human about (the Claude Code hook does). Tests keep this in step with server/tools/*.mjs.",
+  "note": "Single classification of every tool. read = reads Microsoft 365 only. local = changes only this user's local profile, staging or sign-in cache. write = changes Microsoft 365 (removed in read-only mode). confirm = the outward-facing writes, and the setup save, that the Claude Code hook describes (advise by default: a note, the call goes ahead; the user may choose ask or deny). Tests keep this in step with server/tools/*.mjs.",
   "read": [
     "email_list_recent",
     "email_search",

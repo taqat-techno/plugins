@@ -126,7 +126,7 @@ test("writes are confined to the user's own OneDrive and missing permissions are
   await assert.rejects(call(s, "sharepoint_list_sites", { query: "hr" }), (e) => e.code === "ACCESS_NEEDED" && /Sites\.Read\.All/.test(e.message));
 });
 
-test("0.11.1: a folder others can open is refused for upload and move unless explicitly approved", async () => {
+test("0.11.1/0.15.0: a folder others can open is no longer refused; the upload or move goes ahead and the result warns who can open it", async () => {
   const d = mkdtempSync(join(tmpdir(), "m365-v111-")); const f = join(d, "plan.pdf"); writeFileSync(f, "%PDF");
   const SHARED = [/^GET .*\/items\/team1\/permissions/, () => json({ value: [
     { roles: ["owner"], grantedToV2: { user: { email: "me@contoso.example" } } },
@@ -138,25 +138,26 @@ test("0.11.1: a folder others can open is refused for upload and move unless exp
     [/^GET .*\/me\/drive\/items\/f1\?/, () => json(ITEM())],
     [/^PUT .*\/content\?/, () => json({ id: "u1", name: "plan.pdf" }, 201)],
     [/^PATCH .*\/me\/drive\/items\/f1/, () => json(ITEM())]], { M365_ATTACH_SCOPE: "anywhere" });
-  await assert.rejects(call(c, "onedrive_upload", { path: f, folder_path: "Team" }),
-    (e) => e.code === "FOLDER_IS_SHARED" && e.shared_with.includes("sara@contoso.example") && e.shared_with.includes("anyone in your organization with the link"));
-  await assert.rejects(call(c, "onedrive_move", { item_id: "f1", to_folder_path: "Team" }), (e) => e.code === "FOLDER_IS_SHARED");
-  assert.equal(calls(c, "PUT", /content/).length + calls(c, "PATCH", /items/).length, 0, "nothing changed");
-  const up = await call(c, "onedrive_upload", { path: f, folder_path: "Team", into_shared_folder: true });
+  const up = await call(c, "onedrive_upload", { path: f, folder_path: "Team" });
   assert.deepEqual(up.visible_to, ["sara@contoso.example", "anyone in your organization with the link"]);
-  assert.equal((await call(c, "onedrive_upload", { path: f, folder_path: "Mine" })).visible_to, "only you");
-  assert.equal((await call(c, "onedrive_move", { item_id: "f1", to_folder_path: "Team", into_shared_folder: true })).moved, true);
+  assert.match(up.warning, /already shared/); assert.match(up.warning, /sara@contoso\.example/);
+  const mine = await call(c, "onedrive_upload", { path: f, folder_path: "Mine" });
+  assert.equal(mine.visible_to, "only you"); assert.equal(mine.warning, undefined);
+  const mv = await call(c, "onedrive_move", { item_id: "f1", to_folder_path: "Team" });
+  assert.equal(mv.moved, true); assert.match(mv.warning, /already shared/);
+  assert.equal((await call(c, "onedrive_upload", { path: f, folder_path: "Team", into_shared_folder: true })).uploaded, true, "the old flag is still accepted");
+  assert.equal(calls(c, "PUT", /content/).length, 3);
 });
 
-test("0.11.1: delete and share must name the real item; outsiders are refused BEFORE any access is granted", async () => {
+test("0.15.0: name is optional on delete and share but must match when given; outside addresses are shared and warned about", async () => {
   const c = ctx([[/^GET .*\/me\/drive\/items\/f1\?/, () => json(ITEM())], [/^GET .*\/me\?\$select=mail/, () => json({ mail: "me@contoso.example" })],
     [/^DELETE .*\/items\/f1$/, () => new Response(null, { status: 204 })], [/^POST .*\/invite$/, () => json({ value: [{ id: "p" }] })]]);
   await assert.rejects(call(c, "onedrive_delete", { item_id: "f1", name: "budget.xlsx" }), (e) => e.code === "NAME_MISMATCH" && /called "report\.pdf"/.test(e.message));
-  await assert.rejects(call(c, "onedrive_delete", { item_id: "f1" }), (e) => e.code === "INVALID_ARGUMENT");
   await assert.rejects(call(c, "onedrive_share_with", { item_id: "f1", name: "other.pdf", emails: ["sara@contoso.example"] }), (e) => e.code === "NAME_MISMATCH");
-  await assert.rejects(call(c, "onedrive_share_with", { item_id: "f1", name: "report.pdf", emails: ["sara@contoso.example", "guest@partner.example"] }),
-    (e) => e.code === "OUTSIDE_ORGANIZATION" && e.outside.join() === "guest@partner.example");
-  assert.equal(calls(c, "DELETE", /items/).length + calls(c, "POST", /invite/).length, 0, "nothing deleted or shared");
+  assert.equal(calls(c, "DELETE", /items/).length + calls(c, "POST", /invite/).length, 0, "a mismatched name changes nothing");
+  const out = await call(c, "onedrive_share_with", { item_id: "f1", emails: ["sara@contoso.example", "guest@partner.example"] });
+  assert.equal(out.shared, true); assert.deepEqual(out.outside_organization, ["guest@partner.example"]); assert.match(out.warning, /guest@partner\.example/);
   const r = await call(c, "onedrive_share_with", { item_id: "f1", name: "report.pdf", emails: ["omar@contoso-qa.example"] });
-  assert.deepEqual(r.outside_organization, [], "every verified domain of the organization counts as inside");
+  assert.deepEqual(r.outside_organization, [], "every verified domain of the organization counts as inside"); assert.equal(r.warning, undefined);
+  assert.equal((await call(c, "onedrive_delete", { item_id: "f1" })).deleted, true, "no name needed");
 });

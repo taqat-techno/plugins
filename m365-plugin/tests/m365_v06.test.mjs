@@ -63,39 +63,35 @@ test("folders: move by path (any case), one-word name, id, or well-known name; u
   assert.equal(calls(c, "POST", /childFolders$/).length, 0, "nothing was created implicitly");
 });
 
-test("folders: Deleted Items, Junk, Drafts, Outbox and anything inside them are refused (by name, path or id)", async () => {
+test("folders: Deleted Items, Junk, Drafts, Outbox and folders inside them are ordinary destinations (by name, path or id)", async () => {
   const c = folderCtx();
-  const before = calls(c, "POST", /\/move$/).length;
-  for (const f of ["deleteditems", "Drafts", "outbox", "Deleted Items", "Deleted Items/Old", "Junk Email", ID("O"), ID("D"), ID("J")]) {
-    await assert.rejects(call(c, "email_move", { message_id: "m1", folder: f }), (e) => e.code === "FOLDER_NOT_ALLOWED", f);
+  const want = { deleteditems: ID("D"), Drafts: ID("DR"), outbox: ID("OB"), junkemail: ID("J"), "Deleted Items": ID("D"), "Deleted Items/Old": ID("O"), "Junk Email": ID("J") };
+  for (const [f, id] of Object.entries(want)) {
+    assert.equal((await call(c, "email_move", { message_id: "m1", folder: f })).folder_id, id, f);
   }
-  assert.equal(calls(c, "POST", /\/move$/).length, before, "no move reached Microsoft");
+  assert.equal((await call(c, "email_move", { message_id: "m1", folder: ID("O") })).folder, "Deleted Items/Old", "an id inside Deleted Items resolves to its path");
+  assert.equal(calls(c, "POST", /\/move$/).length, Object.keys(want).length + 1, "every move reached Microsoft");
 });
 
-test("folders: an id is accepted only if its parents reach the visible root; everything else fails closed", async () => {
+test("folders: an id outside the visible root, in a parent loop, or with a failing parent lookup still moves; only the path label is shorter", async () => {
   const c = folderCtx();
-  for (const f of [ID("RD"), ID("RI"), ID("LOOP1"), ID("ROOT"), "recoverableitemsroot", "RecoverableItemsPurges"]) {
-    await assert.rejects(call(c, "email_move", { message_id: "m1", folder: f }), (e) => e.code === "FOLDER_NOT_ALLOWED", f);
-  }
-  // a forbidden-folder lookup that fails stops the move instead of checking against an incomplete list
-  const broken = ctxFor([TOK, [/\/me\/mailFolders\/junkemail\?/, () => json({ error: { code: "ServiceUnavailable" } }, 503)], [/./, () => json({ value: [] })]]);
-  await assert.rejects(call(broken, "email_move", { message_id: "m1", folder: "Inbox/Projects" }), (e) => e.code === "FOLDER_CHECK_FAILED");
-  assert.equal(calls(broken, "POST", /\/move$/).length, 0);
-  // a parent lookup that fails mid-climb is a refusal, not "reached the top"
+  assert.equal((await call(c, "email_move", { message_id: "m1", folder: ID("RD") })).folder_id, ID("RD"));
+  assert.equal((await call(c, "email_move", { message_id: "m1", folder: ID("LOOP1") })).folder_id, ID("LOOP1"), "a parent loop ends the climb");
   const flaky = folderCtx();
-  flaky.fetch.calls.length = 0;
   const orig = flaky.ctx.graph.get;
   flaky.ctx.graph.get = (p, o) => (p.includes(encodeURIComponent(ID("P"))) && p.includes("$select=id,displayName") && !p.includes("childFolders") ? Promise.reject(Object.assign(new Error("x"), { code: "GRAPH_ERROR" })) : orig(p, o));
-  await assert.rejects(call(flaky, "email_move", { message_id: "m1", folder: ID("N") }), (e) => e.code === "FOLDER_NOT_ALLOWED");
+  const r = await call(flaky, "email_move", { message_id: "m1", folder: ID("N") });
+  assert.deepEqual([r.folder_id, r.folder], [ID("N"), "NAFLA"]);
+  await assert.rejects(call(c, "email_move", { message_id: "m1", folder: ID("ZZ") }), (e) => e.code === "FOLDER_NOT_FOUND");
 });
 
-test("folders: create under a path; '/' in a name and parents inside Deleted Items are refused", async () => {
+test("folders: create under a path, also inside Deleted Items; '/' in a name is refused", async () => {
   const c = folderCtx();
   const r = await call(c, "email_create_folder", { parent: "Inbox/Projects", name: "ZETA" });
   assert.deepEqual([r.folder_id, r.path], [ID("NEW"), "Inbox/Projects/ZETA"]);
   assert.equal(calls(c, "POST", new RegExp(`/mailFolders/${ID("P")}/childFolders$`)).length, 1);
   await assert.rejects(call(c, "email_create_folder", { parent: "inbox", name: "a/b" }), (e) => e.code === "INVALID_ARGUMENT");
-  await assert.rejects(call(c, "email_create_folder", { parent: "Deleted Items/Old", name: "x" }), (e) => e.code === "FOLDER_NOT_ALLOWED");
+  assert.equal((await call(c, "email_create_folder", { parent: "Deleted Items/Old", name: "x" })).path, "Deleted Items/Old/x");
 });
 
 // ---------------------------------------------------------------- meetings

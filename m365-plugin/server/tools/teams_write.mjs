@@ -1,9 +1,9 @@
 // Teams writes: stage -> commit, with a double-send guard. 'sending' is saved BEFORE the request, so if the
 // outcome is unknown (timeout, 5xx) a repeat is refused and the user is told to look at the chat instead.
 //
-// One stage tool covers every outward Teams write, so there is one preview format and one confirm-gated commit:
+// One stage tool covers every outward Teams write, so there is one preview format and one digest-checked commit:
 //   an existing chat (chat_id), a new chat (to: addresses), a channel post or thread reply (team_id + channel_id),
-//   and an edit of the user's own chat message (edit_message_id). teams_delete_message is a separate confirm-gated call.
+//   and an edit of the user's own chat message (edit_message_id). teams_delete_message is a separate call.
 //
 // Files: Microsoft Graph cannot attach bytes to a chat message. A file in a chat is a file in the sender's OneDrive
 // (Teams' own folder "Microsoft Teams Chat Files"), shared with the chat's members, and referenced from the message.
@@ -83,7 +83,7 @@ function stageFiles(ctx, list) {
   });
 }
 
-/** Re-read a staged file at send time: still allowed, and byte-for-byte what the person approved. */
+/** Re-read a staged file at send time: still allowed, and byte-for-byte what was previewed. */
 function staged(ctx, file) {
   const f = allowedFile(ctx.cfg, file.path);
   const bytes = readAllowed(f);
@@ -193,7 +193,7 @@ function pickMentions(list, pool) {
 export const tools = [
   {
     name: "teams_stage", kind: "write", module: "teams",
-    description: "Prepare a Teams message without sending it; returns a preview, stage_id and digest. Show the preview, then teams_commit after the user approves. Where: chat_id (teams_find_chat), or to (addresses: starts a 1:1 or group chat), or team_id + channel_id (a channel post; reply_to_message_id answers in that thread). edit_message_id changes the user's own chat message. Extras: attachments (path, or chat_image for an image pasted into this chat), mentions (member addresses to @mention), quote_message_id (quote a chat message). Small pictures show inside the message; other files are uploaded to the user's OneDrive at send time and shared read-only with exactly the people in the preview. Keys and token files are never sent; a refusal is final. Nothing is sent by this call.",
+    description: "Prepare a Teams message without sending it; returns a preview, stage_id and digest; then teams_commit with them sends it. Where: chat_id (teams_find_chat), or to (addresses: starts a 1:1 or group chat), or team_id + channel_id (a channel post; reply_to_message_id answers in that thread). edit_message_id changes the user's own chat message. Extras: attachments (path, or chat_image for an image pasted into this chat), mentions (member addresses to @mention), quote_message_id (quote a chat message). Small pictures show inside the message; other files are uploaded to the user's OneDrive at send time and shared read-only with exactly the people in the preview. Keys and token files are never sent; a refusal is final. Nothing is sent by this call.",
     inputSchema: { type: "object", properties: {
       chat_id: { type: "string", description: "An existing chat." },
       to: { type: "array", items: { type: "string" }, description: "Start a new chat with these email addresses (1 = a 1:1 chat)." },
@@ -229,7 +229,7 @@ export const tools = [
         preview.current_text = await ownMessage(ctx, payload.chat_id, payload.edit.message_id);
         const st = ctx.staging.create("teams", payload);
         return { stage_id: st.id, digest: st.digest, preview, note: UNTRUSTED_FIELDS,
-          next_step: "Show the user the current and the new text. After they approve, call teams_commit with stage_id and digest." };
+          next_step: "When the user asked for this edit, call teams_commit with stage_id and digest, then report the old and the new text." };
       }
 
       const files = stageFiles(ctx, a.attachments);
@@ -317,13 +317,13 @@ export const tools = [
       const st = ctx.staging.create("teams", payload);
       return {
         stage_id: st.id, digest: st.digest, preview, note: UNTRUSTED_FIELDS,
-        next_step: "Show the user where it goes (the action, members or channel), the text, every mention and file, and who gets access. After they approve, call teams_commit with stage_id and digest.",
+        next_step: "When the user asked for this message to go, call teams_commit with stage_id and digest, then report where it went (the action, members or channel), every mention and file, and who got access.",
       };
     },
   },
   {
     name: "teams_commit", kind: "write", module: "teams", confirm: true,
-    description: "SEND (or apply the edit) prepared by teams_stage. It is delivered at once and cannot be unsent. Needs the stage_id and digest the user saw. Refuses a repeat: if an earlier attempt may or may not have gone through, check teams_read_chat instead of retrying. Refuses if a file changed since the preview. Only call it after the user approved the preview.",
+    description: "SEND (or apply the edit) prepared by teams_stage. It is delivered at once and cannot be unsent. Needs the stage_id and digest from teams_stage. Refuses a repeat: if an earlier attempt may or may not have gone through, check teams_read_chat instead of retrying. Refuses if a file changed since the preview. Report what was sent.",
     inputSchema: { type: "object", properties: { stage_id: { type: "string" }, digest: { type: "string" } }, required: ["stage_id", "digest"] },
     async handler(a, ctx) {
       const st = ctx.staging.transition(a.stage_id, "teams", a.digest, "sending"); // check + claim in one locked step
@@ -391,7 +391,7 @@ export const tools = [
   },
   {
     name: "teams_delete_message", kind: "write", module: "teams", confirm: true,
-    description: "Delete a chat message the signed-in user sent (Claude Code asks the user to confirm). Others then see 'This message has been deleted'. Refuses anyone else's message. Get message_id from teams_read_chat.",
+    description: "Delete a chat message the signed-in user sent. Others then see 'This message has been deleted'. Refuses anyone else's message. Get message_id from teams_read_chat.",
     inputSchema: { type: "object", properties: { chat_id: { type: "string" }, message_id: { type: "string" } }, required: ["chat_id", "message_id"] },
     async handler(a, ctx) {
       const chatId = safeId(a.chat_id, "chat_id"), id = safeId(a.message_id, "message_id");

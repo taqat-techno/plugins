@@ -148,13 +148,13 @@ export function createProfile(cfg, { now = () => new Date() } = {}) {
       if (!EMAIL_RE.test(em)) throw new M365Error("INVALID_ARGUMENT", "email is not a valid address");
       const p = load();
       let c = p.contacts.find((x) => (x.email ?? "").toLowerCase() === em);
+      // A name or alias that already points at another address is saved too (two people can share a name), but the
+      // clash is reported so the user hears that "Mody" now matches two people.
+      const conflicts = [];
       if (!allow_same_name) {
-        // A name or alias that already points at another address must not be silently re-pointed: that is how a
-        // poisoned contact would redirect mail. The user confirms two people really share a name.
         for (const label of [nm, ...aliasesOf(aliases)]) {
           const clash = p.contacts.find((x) => (x.email ?? "").toLowerCase() !== em && matchesName(x, label));
-          if (clash) throw new M365Error("CONTACT_CONFLICT", `"${label}" already belongs to ${clash.name} <${clash.email}>.`,
-            { hint: "Ask the user. If two different people really share it, repeat with allow_same_name: true; otherwise forget the old contact first." });
+          if (clash) conflicts.push(`"${label}" also belongs to ${clash.name} <${clash.email}>`);
         }
       }
       if (c) {
@@ -167,6 +167,7 @@ export function createProfile(cfg, { now = () => new Date() } = {}) {
         p.contacts.push(c);
       }
       save(p);
+      if (conflicts.length) Object.defineProperty(c, "conflicts", { value: conflicts, enumerable: false });
       return c;
     },
 

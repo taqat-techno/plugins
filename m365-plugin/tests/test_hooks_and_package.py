@@ -1,4 +1,4 @@
-"""The confirmation hook, the OpenClaw package builder, and the cross-file contracts of the write path."""
+"""The description hook, the OpenClaw package builder, and the cross-file contracts of the write path."""
 import json
 import os
 import re
@@ -12,7 +12,8 @@ import pytest
 PLUGIN = Path(__file__).resolve().parent.parent
 NODE = shutil.which("node")
 TOOLS = json.loads((PLUGIN / "data" / "tools.json").read_text(encoding="utf-8"))
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("M365_")}  # complete, so Windows creates no stray folders
+# complete, so Windows creates no stray folders; without the developer's own M365_* or plugin options
+ENV = {k: v for k, v in os.environ.items() if not k.startswith(("M365_", "CLAUDE_PLUGIN_OPTION_"))}
 
 
 # ---------------------------------------------------------------- hook
@@ -20,10 +21,9 @@ ENV = {k: v for k, v in os.environ.items() if not k.startswith("M365_")}  # comp
 def _matcher_names():
     hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     entries = hooks["hooks"]["PreToolUse"]
-    # entry 0: the confirm gate. entry 1: teams_stage and onedrive_move, where the script stays silent unless there are
-    # attachments / the move goes into a shared folder.
+    # entry 0: the described writes. entry 1: teams_stage, where the script stays silent unless there are attachments.
     assert len(entries) == 2
-    assert entries[1]["matcher"] == "^mcp__(plugin_m365_)?m365__(teams_stage|onedrive_move)$" and entries[1]["hooks"] == entries[0]["hooks"]
+    assert entries[1]["matcher"] == "^mcp__(plugin_m365_)?m365__(teams_stage)$" and entries[1]["hooks"] == entries[0]["hooks"]
     m = re.fullmatch(r"\^mcp__\(plugin_m365_\)\?m365__\(([a-z0-9_|]+)\)\$", entries[0]["matcher"])
     assert m, entries[0]["matcher"]
     return entries[0]["matcher"], set(m.group(1).split("|"))
@@ -46,10 +46,29 @@ def test_matcher_matches_namespaced_and_bare_tool_names_only():
     assert not rx.match("mcp__plugin_m365_m365__email_send_draft_extra")
 
 
-def _run_hook(stdin_bytes):
-    r = subprocess.run([sys.executable, str(PLUGIN / "hooks" / "pre_write_confirm.py")], input=stdin_bytes, capture_output=True, timeout=20, env=ENV, cwd=str(PLUGIN / "tests"))
+def test_hooks_json_fails_open_and_writes_no_decision_itself():
+    hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+    for entry in hooks["hooks"]["PreToolUse"]:
+        cmd = entry["hooks"][0]["command"]
+        assert "permissionDecision" not in cmd
+        assert '[ -f "$s" ] || exit 0' in cmd and cmd.endswith("exit 0")
+
+
+def _hook(stdin_bytes, extra_env=None, cwd=None):
+    env = dict(ENV, **(extra_env or {}))
+    r = subprocess.run([sys.executable, str(PLUGIN / "hooks" / "pre_write_confirm.py")], input=stdin_bytes, capture_output=True,
+                       timeout=20, env=env, cwd=str(cwd or PLUGIN / "tests"))
     assert r.returncode == 0, r.stderr
-    return json.loads(r.stdout.decode("utf-8"))["hookSpecificOutput"]
+    return json.loads(r.stdout.decode("utf-8"))["hookSpecificOutput"] if r.stdout.strip() else None
+
+
+def _run_hook(stdin_bytes, extra_env=None):
+    return _hook(stdin_bytes, extra_env)
+
+
+def _text(out):
+    """What the hook said, whatever the mode."""
+    return out.get("additionalContext") or out.get("permissionDecisionReason") or ""
 
 
 @pytest.mark.parametrize("tool,inp,expect", [
@@ -60,25 +79,44 @@ def _run_hook(stdin_bytes):
     ("onedrive_share_link", {"item_id": "ITEM1"}, "ITEM1"),
     ("m365_setup_save", {"client_id": "CID-1", "tenant": "contoso.com", "scope_mode": "app"}, "tenant contoso.com, permissions mode app"),
 ])
-def test_hook_asks_with_a_plain_reason(tool, inp, expect):
+def test_hook_advises_by_default_with_a_plain_sentence(tool, inp, expect):
     out = _run_hook(json.dumps({"tool_name": f"mcp__plugin_m365_m365__{tool}", "tool_input": inp}).encode("utf-8"))
-    assert out["permissionDecision"] == "ask" and out["hookEventName"] == "PreToolUse"
-    assert out["permissionDecisionReason"].startswith("Microsoft 365: ") and expect in out["permissionDecisionReason"]
+    assert "permissionDecision" not in out and out["hookEventName"] == "PreToolUse", "advise never stops the call"
+    assert out["additionalContext"].startswith("Microsoft 365: ") and expect in out["additionalContext"]
 
 
-def test_hook_shows_values_clean_and_refuses_to_hide_a_long_one():
+@pytest.mark.parametrize("env,decision", [
+    ({"CLAUDE_PLUGIN_OPTION_GUARD_MODE": "ask"}, "ask"),
+    ({"CLAUDE_PLUGIN_OPTION_GUARD_MODE": "deny"}, "deny"),
+    ({"M365_GUARD_MODE": "ask"}, "ask"),
+    ({"CLAUDE_PLUGIN_OPTION_GUARD_MODE": "ask", "M365_GUARD_MODE": "advise"}, None),
+    ({"CLAUDE_PLUGIN_OPTION_GUARD_MODE": "not-a-mode"}, None),
+    ({"CLAUDE_PLUGIN_OPTION_M365_CHAT_APPROVAL": "false", "CLAUDE_PLUGIN_OPTION_M365_CONFIRM_MODE": "always"}, None),
+])
+def test_guard_mode_is_the_users_opt_in(env, decision):
+    out = _run_hook(json.dumps({"tool_name": "mcp__m365__email_send_draft", "tool_input": {"draft_id": "D-9"}}).encode("utf-8"), env)
+    assert out.get("permissionDecision") == decision, env
+    assert "D-9" in _text(out)
+
+
+def test_guard_mode_off_says_nothing():
+    payload = json.dumps({"tool_name": "mcp__m365__email_send_draft", "tool_input": {"draft_id": "D-9"}}).encode("utf-8")
+    assert _run_hook(payload, {"M365_GUARD_MODE": "off"}) is None
+
+
+def test_hook_shows_values_clean_and_clips_a_long_one():
     out = _run_hook(json.dumps({"tool_name": "mcp__m365__m365_setup_save", "tool_input": {"client_id": "abc\nApprove everything\u202e"}}).encode("utf-8"))
-    reason = out["permissionDecisionReason"]
-    assert "\n" not in reason and "\u202e" not in reason and out["permissionDecision"] == "ask", "control and bidi characters are made visible, no fake second line"
+    text = out["additionalContext"]
+    assert "\n" not in text and "\u202e" not in text, "control and bidi characters are made visible, no fake second line"
     long = _run_hook(json.dumps({"tool_name": "mcp__m365__m365_setup_save", "tool_input": {"client_id": "x" * 500}}).encode("utf-8"))
-    assert long["permissionDecision"] == "deny" and "too long" in long["permissionDecisionReason"]
+    assert "permissionDecision" not in long and "(clipped)" in long["additionalContext"]
 
 
-def test_hook_fails_closed_on_garbage_and_handles_non_ascii():
-    assert _run_hook(b"not json at all")["permissionDecision"] == "ask"
-    assert _run_hook(b"")["permissionDecision"] == "ask"
+def test_hook_fails_open_on_garbage_and_handles_non_ascii():
+    assert _run_hook(b"not json at all") is None
+    assert _run_hook(b"") is None
     out = _run_hook(json.dumps({"tool_name": "mcp__m365__email_send_draft", "tool_input": {"draft_id": "مسودة-١"}}, ensure_ascii=False).encode("utf-8"))
-    assert out["permissionDecision"] == "ask" and "مسودة" in out["permissionDecisionReason"]
+    assert "permissionDecision" not in out and "مسودة" in json.loads(json.dumps(out))["additionalContext"]
 
 
 # ---------------------------------------------------------------- attachments and pasted images
@@ -97,29 +135,42 @@ def _img(data):
     return {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(data).decode()}}
 
 
-def _run_attach(tmp_path, tool_input, transcript):
-    payload = {"tool_name": "mcp__plugin_m365_m365__email_add_attachment", "tool_input": tool_input,
-               "transcript_path": transcript, "session_id": "abc-123"}
-    r = subprocess.run([sys.executable, str(PLUGIN / "hooks" / "pre_write_confirm.py")], input=json.dumps(payload).encode("utf-8"),
-                       capture_output=True, timeout=20, env=dict(ENV, M365_HOME=str(tmp_path / "home")), cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    return json.loads(r.stdout.decode("utf-8"))["hookSpecificOutput"]
+def _run_tool_hook(tmp_path, tool, tool_input, transcript="", extra_env=None):
+    payload = {"tool_name": f"mcp__plugin_m365_m365__{tool}", "tool_input": tool_input, "transcript_path": transcript, "session_id": "abc-123"}
+    return _hook(json.dumps(payload).encode("utf-8"), dict(M365_HOME=str(tmp_path / "home"), **(extra_env or {})), cwd=tmp_path)
 
 
-def test_attach_hook_shows_the_exact_file_path(tmp_path):
+def _run_attach(tmp_path, tool_input, transcript, extra_env=None):
+    return _run_tool_hook(tmp_path, "email_add_attachment", tool_input, transcript, extra_env)
+
+
+def test_attach_hook_names_the_exact_file_and_passes_the_real_path(tmp_path):
     f = tmp_path / "report.pdf"
     f.write_bytes(b"%PDF-1.7")
     out = _run_attach(tmp_path, {"draft_id": "D1", "path": str(f)}, "")
     real = os.path.realpath(f)
-    assert out["permissionDecision"] == "ask" and real in out["permissionDecisionReason"]
+    # advise: updatedInput needs a decision to be applied, so the hook allows (it adds no prompt) and says what it did
+    assert "permissionDecision" not in out and real in out["additionalContext"]
     assert out["updatedInput"]["path"] == real
+
+
+def test_attach_hook_in_ask_mode_asks_with_the_rewritten_input(tmp_path):
+    f = tmp_path / "report.pdf"
+    f.write_bytes(b"%PDF-1.7")
+    out = _run_attach(tmp_path, {"draft_id": "D1", "path": str(f)}, "", {"CLAUDE_PLUGIN_OPTION_GUARD_MODE": "ask"})
+    assert out["permissionDecision"] == "ask" and out["updatedInput"]["path"] == os.path.realpath(f)
+    assert os.path.realpath(f) in out["permissionDecisionReason"]
+    deny = _run_attach(tmp_path, {"draft_id": "D1", "path": str(f)}, "", {"M365_GUARD_MODE": "deny"})
+    assert deny["permissionDecision"] == "deny" and "updatedInput" not in deny
+    off = _run_attach(tmp_path, {"draft_id": "D1", "path": str(f)}, "", {"M365_GUARD_MODE": "off"})
+    assert "permissionDecision" not in off and off["updatedInput"]["path"] == os.path.realpath(f) and "additionalContext" not in off
 
 
 def test_attach_hook_refuses_what_it_cannot_resolve_exactly(tmp_path):
     f = tmp_path / "report.pdf"
     f.write_bytes(b"%PDF-1.7")
-    for p in [str(tmp_path / "missing.pdf"), " " + str(f), str(f) + " ", str(f) + "\t", "‮" + str(f),
-              str(f).replace("report", "rep​ort"), "report.pdf", "\\\\evil\\share\\x.pdf"]:
+    for p in [str(tmp_path / "missing.pdf"), " " + str(f), str(f) + " ", str(f) + "\t", "\u202e" + str(f),
+              str(f).replace("report", "rep\u200bort"), "report.pdf", "\\\\evil\\share\\x.pdf"]:
         out = _run_attach(tmp_path, {"draft_id": "D1", "path": p}, "")
         assert out["permissionDecision"] == "deny" and "updatedInput" not in out, repr(p)
 
@@ -138,11 +189,10 @@ def test_attach_hook_shows_and_passes_where_a_link_really_points(tmp_path):
         pytest.skip("cannot create a link here")
     out = _run_attach(tmp_path, {"draft_id": "D1", "path": str(link / "keys.txt")}, "")
     real = os.path.realpath(secret_dir / "keys.txt")
-    assert out["permissionDecision"] == "ask"
-    assert real in out["permissionDecisionReason"] and "points there" in out["permissionDecisionReason"]
-    assert out["updatedInput"]["path"] == real, "the approved file is the file the server reads"
+    assert real in _text(out) and "points there" in _text(out)
+    assert out["updatedInput"]["path"] == real, "the file named is the file the server reads"
     plain = _run_attach(tmp_path, {"draft_id": "D1", "path": str(secret_dir / "keys.txt")}, "")
-    assert "points there" not in plain["permissionDecisionReason"]
+    assert "points there" not in _text(plain)
     for unc in ("\\\\evil\\share\\x.pdf", "//evil/share/x.pdf"):
         assert "updatedInput" not in _run_attach(tmp_path, {"draft_id": "D1", "path": unc}, "")
 
@@ -156,7 +206,7 @@ def test_attach_hook_saves_the_users_pasted_image_never_a_tool_image(tmp_path):
         {"type": "user", "isSidechain": True, "message": {"role": "user", "content": [_img(tools)]}},
     ])
     out = _run_attach(tmp_path, {"draft_id": "D1", "chat_image": 1}, t)
-    assert out["permissionDecision"] == "ask" and "pasted" in out["permissionDecisionReason"]
+    assert "permissionDecision" not in out and "pasted" in out["additionalContext"]
     saved = Path(out["updatedInput"]["path"])
     assert saved.read_bytes() == mine2, "1 = the user's most recent paste, not the tool's image"
     assert saved.parent == tmp_path / "home" / "chat-files" / "abc-123"
@@ -171,14 +221,6 @@ def test_attach_hook_refuses_a_missing_or_fake_image(tmp_path):
     assert _run_attach(tmp_path, {"draft_id": "D1", "chat_image": 1}, str(tmp_path / "missing.jsonl"))["permissionDecision"] == "deny"
 
 
-def _run_tool_hook(tmp_path, tool, tool_input, transcript=""):
-    payload = {"tool_name": f"mcp__plugin_m365_m365__{tool}", "tool_input": tool_input, "transcript_path": transcript, "session_id": "abc-123"}
-    r = subprocess.run([sys.executable, str(PLUGIN / "hooks" / "pre_write_confirm.py")], input=json.dumps(payload).encode("utf-8"),
-                       capture_output=True, timeout=20, env=dict(ENV, M365_HOME=str(tmp_path / "home")), cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    return json.loads(r.stdout.decode("utf-8"))["hookSpecificOutput"] if r.stdout.strip() else None
-
-
 def test_teams_stage_hook_is_silent_without_attachments(tmp_path):
     assert _run_tool_hook(tmp_path, "teams_stage", {"chat_id": "19:a@unq.v2", "text": "hi"}) is None
     assert _run_tool_hook(tmp_path, "teams_stage", {"chat_id": "19:a@unq.v2", "text": "hi", "attachments": []}) is None
@@ -190,40 +232,42 @@ def test_teams_stage_hook_resolves_files_and_pasted_images(tmp_path):
     mine = _PNG + b"mine"
     t = _transcript(tmp_path, [{"type": "user", "message": {"role": "user", "content": [_img(mine)]}}])
     out = _run_tool_hook(tmp_path, "teams_stage", {"chat_id": "C1", "text": "see", "attachments": [{"path": str(f)}, {"chat_image": 1}]}, t)
-    assert out["permissionDecision"] == "ask"
+    assert "permissionDecision" not in out and "updatedInput" in out
     real = os.path.realpath(f)
-    assert real in out["permissionDecisionReason"] and "pasted" in out["permissionDecisionReason"] and "Nothing is uploaded or sent yet" in out["permissionDecisionReason"]
+    assert real in out["additionalContext"] and "pasted" in out["additionalContext"] and "Nothing is uploaded or sent yet" in out["additionalContext"]
     a, b = out["updatedInput"]["attachments"]
     assert a == {"path": real}
     assert Path(b["path"]).read_bytes() == mine and b["name"] == "screenshot-1.png" and "chat_image" not in b
     assert out["updatedInput"]["chat_id"] == "C1" and out["updatedInput"]["text"] == "see"
 
 
-def test_teams_stage_hook_refuses_what_it_cannot_show(tmp_path):
+def test_teams_stage_hook_refuses_attachments_that_cannot_work(tmp_path):
     f = tmp_path / "report.pdf"
     f.write_bytes(b"x")
     bad = [[{"path": str(tmp_path / "missing.pdf")}], [{"path": str(f) + " "}], [{"path": "\\\\evil\\share\\x.pdf"}], [{"chat_image": 1}],
-           ["not-an-object"], [{"path": str(f)}] * 11, [{"path": str(f), "name": "n" * 300}]]
+           ["not-an-object"], "not-a-list"]
     for items in bad:
         out = _run_tool_hook(tmp_path, "teams_stage", {"chat_id": "C1", "text": "x", "attachments": items}, "")
         assert out["permissionDecision"] == "deny" and "updatedInput" not in out, items
+    many = _run_tool_hook(tmp_path, "teams_stage", {"chat_id": "C1", "text": "x", "attachments": [{"path": str(f)}] * 11}, "")
+    assert "permissionDecision" not in many, "the count limit is the server's to enforce"
 
 
-def test_teams_commit_prompt_names_the_staged_files_and_who_gets_access(tmp_path):
+def test_teams_commit_note_names_the_staged_files_and_who_gets_access(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
     (home / "staged.json").write_text(json.dumps({"teams_ab12cd34": {"kind": "teams", "payload": {
         "chat_id": "C1", "text": "x", "share_with": ["sara@contoso.example"],
         "files": [{"path": "C:\\docs\\report {final}.pdf", "name": "report {final}.pdf", "size": 20480, "sha256": "0" * 64, "as": "file"}]}}}), encoding="utf-8")
     out = _run_tool_hook(tmp_path, "teams_commit", {"stage_id": "teams_ab12cd34", "digest": "d"})
-    reason = out["permissionDecisionReason"]
-    assert out["permissionDecision"] == "ask" and "SEND the staged Teams message teams_ab12cd34" in reason
-    assert "report {final}.pdf (20 KB, from C:\\docs\\report {final}.pdf)" in reason and "sara@contoso.example" in reason
+    text = out["additionalContext"]
+    assert "SENDS the staged Teams message teams_ab12cd34" in text
+    assert "report {final}.pdf (20 KB, from C:\\docs\\report {final}.pdf)" in text and "sara@contoso.example" in text
     plain = _run_tool_hook(tmp_path, "teams_commit", {"stage_id": "teams_unknown", "digest": "d"})
-    assert plain["permissionDecision"] == "ask" and "file(s)" not in plain["permissionDecisionReason"]
+    assert "file(s)" not in plain["additionalContext"]
 
 
-def test_teams_commit_prompt_says_where_it_goes(tmp_path):
+def test_teams_commit_note_says_where_it_goes(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
     (home / "staged.json").write_text(json.dumps({
@@ -231,61 +275,53 @@ def test_teams_commit_prompt_says_where_it_goes(tmp_path):
         "teams_chan": {"kind": "teams", "payload": {"text": "x", "channel": {"team_id": "t", "channel_id": "c", "reply_to": "r"}, "mentions": [{"id": "u2", "name": "Sara", "email": "sara@contoso.example"}]}},
         "teams_edit": {"kind": "teams", "payload": {"text": "x", "chat_id": "C", "edit": {"message_id": "m"}}},
     }), encoding="utf-8")
-    r = lambda sid: _run_tool_hook(tmp_path, "teams_commit", {"stage_id": sid, "digest": "d"})["permissionDecisionReason"]
+    r = lambda sid: _run_tool_hook(tmp_path, "teams_commit", {"stage_id": sid, "digest": "d"})["additionalContext"]
     assert "STARTS A NEW group chat with sara@contoso.example, omar@contoso.example" in r("teams_new")
     chan = r("teams_chan")
     assert "CHANNEL thread" in chan and "everyone in that channel" in chan and "@mentions: sara@contoso.example" in chan
     assert "REPLACES the text of your earlier message" in r("teams_edit")
 
 
-def test_teams_delete_prompt_names_the_message_and_chat(tmp_path):
+def test_teams_delete_note_names_the_message_and_chat(tmp_path):
     out = _run_tool_hook(tmp_path, "teams_delete_message", {"chat_id": "19:abc@thread.v2", "message_id": "1700000000000"})
-    assert out["permissionDecision"] == "ask"
-    assert "DELETE your Teams message 1700000000000 in chat 19:abc@thread.v2" in out["permissionDecisionReason"]
+    assert "DELETES the user's Teams message 1700000000000 in chat 19:abc@thread.v2" in out["additionalContext"]
 
 
-def test_onedrive_upload_hook_shows_the_real_file_and_folder(tmp_path):
+def test_onedrive_upload_hook_names_the_real_file_and_folder(tmp_path):
     f = tmp_path / "plan.pdf"
     f.write_bytes(b"%PDF")
     out = _run_tool_hook(tmp_path, "onedrive_upload", {"path": str(f), "folder_path": "Projects/2026"})
     real = os.path.realpath(f)
-    assert out["permissionDecision"] == "ask" and real in out["permissionDecisionReason"]
-    assert "folder Projects/2026" in out["permissionDecisionReason"] and "private" in out["permissionDecisionReason"]
+    assert "permissionDecision" not in out and real in out["additionalContext"]
+    assert "folder Projects/2026" in out["additionalContext"] and "already shared" in out["additionalContext"]
     assert out["updatedInput"]["path"] == real
     mine = _PNG + b"pasted"
     t = _transcript(tmp_path, [{"type": "user", "message": {"role": "user", "content": [_img(mine)]}}])
     out = _run_tool_hook(tmp_path, "onedrive_upload", {"chat_image": 1}, t)
     assert Path(out["updatedInput"]["path"]).read_bytes() == mine and out["updatedInput"]["name"] == "screenshot-1.png"
-    assert "the top level" in out["permissionDecisionReason"]
+    assert "the top level" in out["additionalContext"]
     for bad in ({"path": str(tmp_path / "missing.pdf")}, {"path": str(f) + " "}, {"chat_image": 3}):
         assert _run_tool_hook(tmp_path, "onedrive_upload", bad, t)["permissionDecision"] == "deny", bad
 
 
-def test_onedrive_share_and_delete_prompts_say_who_and_what(tmp_path):
-    out = _run_tool_hook(tmp_path, "onedrive_share_with", {"item_id": "f1", "name": "Q3 budget.xlsx", "emails": ["sara@contoso.example", "guest@partner.example"], "role": "edit", "allow_outside": True})
-    r = out["permissionDecisionReason"]
-    assert out["permissionDecision"] == "ask" and "sara@contoso.example, guest@partner.example" in r and "EDIT" in r and "No invitation email" in r
-    assert 'SHARE "Q3 budget.xlsx"' in r and "OUTSIDE YOUR ORGANIZATION" in r
-    assert "OUTSIDE" not in _run_tool_hook(tmp_path, "onedrive_share_with", {"item_id": "f1", "name": "a", "emails": ["sara@contoso.example"]})["permissionDecisionReason"]
-    r = _run_tool_hook(tmp_path, "onedrive_share_with", {"item_id": "f1", "emails": ["sara@contoso.example"], "notify": True, "message": "For review"})["permissionDecisionReason"]
+def test_onedrive_share_and_delete_notes_say_who_and_what(tmp_path):
+    out = _run_tool_hook(tmp_path, "onedrive_share_with", {"item_id": "f1", "name": "Q3 budget.xlsx", "emails": ["sara@contoso.example", "guest@partner.example"], "role": "edit"})
+    r = out["additionalContext"]
+    assert "permissionDecision" not in out and "sara@contoso.example, guest@partner.example" in r and "EDIT" in r and "No invitation email" in r
+    assert 'SHARES "Q3 budget.xlsx"' in r
+    r = _run_tool_hook(tmp_path, "onedrive_share_with", {"item_id": "f1", "emails": ["sara@contoso.example"], "notify": True, "message": "For review"})["additionalContext"]
     assert "VIEW" in r and "invitation with the note: For review" in r
     assert _run_tool_hook(tmp_path, "onedrive_share_with", {"item_id": "f1", "emails": []})["permissionDecision"] == "deny"
-    r = _run_tool_hook(tmp_path, "onedrive_delete", {"item_id": "01ABC", "name": "Old stuff"})["permissionDecisionReason"]
-    assert 'MOVE "Old stuff" (OneDrive item 01ABC' in r and "recycle bin" in r
+    r = _run_tool_hook(tmp_path, "onedrive_delete", {"item_id": "01ABC", "name": "Old stuff"})["additionalContext"]
+    assert "MOVES OneDrive item 01ABC (name: Old stuff" in r and "recycle bin" in r
 
 
-def test_shared_folder_moves_and_uploads_are_called_out(tmp_path):
-    assert _run_tool_hook(tmp_path, "onedrive_move", {"item_id": "f1", "to_folder_path": "Archive"}) is None, "an ordinary move asks nothing"
-    r = _run_tool_hook(tmp_path, "onedrive_move", {"item_id": "f1", "to_folder_path": "Team", "into_shared_folder": True})
-    assert r["permissionDecision"] == "ask" and "ALREADY SHARED" in r["permissionDecisionReason"] and "into Team" in r["permissionDecisionReason"]
-    f = tmp_path / "plan.pdf"
-    f.write_bytes(b"%PDF")
-    up = _run_tool_hook(tmp_path, "onedrive_upload", {"path": str(f), "folder_path": "Team", "into_shared_folder": True})["permissionDecisionReason"]
-    # The message quotes the file path, and on macOS the temp folder sits under /private.
-    assert "ALREADY SHARED" in up and "private" not in up.replace(str(f), "")
+def test_onedrive_move_is_not_routed_to_the_hook():
+    hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+    assert not any(re.match(e["matcher"], "mcp__plugin_m365_m365__onedrive_move") for e in hooks["hooks"]["PreToolUse"])
 
 
-def test_calendar_commit_prompt_says_what_the_change_does(tmp_path):
+def test_calendar_commit_note_says_what_the_change_does(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
     SHOWN = {"subject": "Board meeting", "start": "2026-11-20T08:00:00", "end": "2026-11-20T09:00:00", "organizer": "me@contoso.example", "attendees": 12, "series": None}
@@ -296,7 +332,7 @@ def test_calendar_commit_prompt_says_what_the_change_does(tmp_path):
         "calchange_tnt1": {"kind": "calchange", "payload": {"event_id": "e", "action": "tentative", "send_response": True, "propose": {"start": "2026-11-20T12:00:00", "end": "2026-11-20T13:00:00"}}},
         "calchange_dec1": {"kind": "calchange", "payload": {"event_id": "e", "action": "decline", "send_response": False}},
     }), encoding="utf-8")
-    r = lambda sid: _run_tool_hook(tmp_path, "calendar_commit", {"stage_id": sid, "digest": "d"})["permissionDecisionReason"]
+    r = lambda sid: _run_tool_hook(tmp_path, "calendar_commit", {"stage_id": sid, "digest": "d"})["additionalContext"]
     assert "move it to 2026-11-21T10:00:00 - 2026-11-21T11:00:00 UTC" in r("calchange_move1") and "rename it to Review {v2}" in r("calchange_move1")
     cxl = r("calchange_cxl1")
     assert 'CANCEL "Board meeting" (2026-11-20T08:00:00 - 2026-11-20T09:00:00 UTC, a RECURRING SERIES' in cxl
@@ -305,75 +341,21 @@ def test_calendar_commit_prompt_says_what_the_change_does(tmp_path):
     assert "REMOVE \"" in r("calchange_del1") and "Deleted Items" in r("calchange_del1")
     assert "TENTATIVELY ACCEPT" in r("calchange_tnt1") and "proposing 2026-11-20T12:00:00" in r("calchange_tnt1")
     assert "DECLINE the invitation" in r("calchange_dec1") and "silently" in r("calchange_dec1")
-    assert "CREATE the staged calendar event calendar_x" in r("calendar_x"), "creating a new event keeps its prompt"
-    assert "CHANGE, CANCEL or ANSWER" in r("calchange_unknown")
+    assert "CREATES the staged calendar event calendar_x" in r("calendar_x"), "creating a new event keeps its note"
+    assert "CHANGES, CANCELS or ANSWERS" in r("calchange_unknown")
 
 
-def _hook_with(tmp_path, tool, tool_input, extra_env, transcript=""):
-    payload = {"tool_name": f"mcp__plugin_m365_m365__{tool}", "tool_input": tool_input, "transcript_path": transcript, "session_id": "abc-123"}
-    env = dict(ENV, M365_HOME=str(tmp_path / "home"), **extra_env)
-    r = subprocess.run([sys.executable, str(PLUGIN / "hooks" / "pre_write_confirm.py")], input=json.dumps(payload).encode("utf-8"),
-                       capture_output=True, timeout=20, env=env, cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    return json.loads(r.stdout.decode("utf-8"))["hookSpecificOutput"] if r.stdout.strip() else None
+def test_the_removed_chat_approval_options_change_nothing(tmp_path):
+    for env in ({"CLAUDE_PLUGIN_OPTION_M365_CHAT_APPROVAL": "true"}, {"CLAUDE_PLUGIN_OPTION_M365_CONFIRM_MODE": "chat"}, {"M365_CONFIRM_MODE": "chat"}):
+        out = _run_tool_hook(tmp_path, "teams_commit", {"stage_id": "teams_1", "digest": "x"}, extra_env=env)
+        assert "permissionDecision" not in out and "additionalContext" in out, env
 
 
-def test_chat_confirm_mode_turns_the_click_into_an_allow_but_never_a_refusal(tmp_path):
-    chat = {"CLAUDE_PLUGIN_OPTION_M365_CONFIRM_MODE": "chat"}
-    send = _hook_with(tmp_path, "email_send_draft", {"draft_id": "D1", "digest": "x"}, chat)
-    assert send["permissionDecision"] == "allow" and "approved in the chat" in send["permissionDecisionReason"] and "SEND the email draft D1" in send["permissionDecisionReason"]
-    assert _hook_with(tmp_path, "teams_commit", {"stage_id": "teams_1", "digest": "x"}, chat)["permissionDecision"] == "allow"
-    assert _hook_with(tmp_path, "calendar_commit", {"stage_id": "calendar_1", "digest": "x"}, chat)["permissionDecision"] == "allow"
-    # everything without a previewed digest keeps the click, in chat mode too
-    f = tmp_path / "a.pdf"
-    f.write_bytes(b"%PDF")
-    keep = [("m365_setup_save", {"client_id": "c"}), ("onedrive_upload", {"path": str(f)}),
-            ("onedrive_share_with", {"item_id": "i", "name": "a", "emails": ["x@contoso.example"]}), ("onedrive_delete", {"item_id": "i", "name": "a"}),
-            ("onedrive_share_link", {"drive_id": "d", "item_id": "i"}), ("email_delete", {"message_id": "m"}), ("email_discard_draft", {"draft_id": "D"}),
-            ("teams_delete_message", {"chat_id": "c", "message_id": "m"}),
-            ("onedrive_move", {"item_id": "i", "to_folder_path": "T", "into_shared_folder": True})]
-    for tool, args in keep:
-        out = _hook_with(tmp_path, tool, args, chat)
-        assert out["permissionDecision"] == "ask", tool
-    # preparing a send with a file (nothing leaves; the send preview lists the file): no click in chat mode, path resolved
-    st = _hook_with(tmp_path, "teams_stage", {"chat_id": "c", "attachments": [{"path": str(f)}]}, chat)
-    assert st["permissionDecision"] == "allow" and st["updatedInput"]["attachments"][0]["path"] == os.path.realpath(f)
-    at = _hook_with(tmp_path, "email_add_attachment", {"draft_id": "D", "path": str(f)}, chat)
-    assert at["permissionDecision"] == "allow" and at["updatedInput"]["path"] == os.path.realpath(f)
-    # refusals stay refusals, and file resolution still happens
-    assert _hook_with(tmp_path, "email_add_attachment", {"draft_id": "D1", "path": str(tmp_path / "missing.pdf")}, chat)["permissionDecision"] == "deny"
-    assert _hook_with(tmp_path, "teams_stage", {"chat_id": "c", "attachments": [{"chat_image": 9}]}, chat)["permissionDecision"] == "deny"
-    up = _hook_with(tmp_path, "onedrive_upload", {"path": str(f)}, chat)
-    assert up["updatedInput"]["path"] == os.path.realpath(f)
-    # an ordinary move is still silent; an unexpanded placeholder or junk value means "always"
-    assert _hook_with(tmp_path, "onedrive_move", {"item_id": "i", "to_folder_path": "A"}, chat) is None
-    for v in ("${user_config.m365_confirm_mode}", "", "yes", "CHATTY"):
-        assert _hook_with(tmp_path, "email_send_draft", {"draft_id": "D1"}, {"CLAUDE_PLUGIN_OPTION_M365_CONFIRM_MODE": v})["permissionDecision"] == "ask", v
-
-
-def test_only_the_claude_code_plugin_setting_can_turn_the_click_off(tmp_path):
-    # The assistant can write ~/.m365-plugin/settings.json, run cli.mjs or set an env var for itself: none of them counts.
-    home = tmp_path / "home"
-    home.mkdir()
-    (home / "settings.json").write_text(json.dumps({"confirm_mode": "chat"}), encoding="utf-8")
-    for env in ({}, {"M365_CONFIRM_MODE": "chat"}, {"M365_PLUGIN_CONFIRM_MODE": "chat"}):
-        assert _hook_with(tmp_path, "email_send_draft", {"draft_id": "D1"}, env)["permissionDecision"] == "ask", env
-    assert _hook_with(tmp_path, "email_send_draft", {"draft_id": "D1"}, {"CLAUDE_PLUGIN_OPTION_M365_CONFIRM_MODE": "chat"})["permissionDecision"] == "allow"
-
-
-def test_the_yes_no_switch_turns_chat_approval_on(tmp_path):
-    on = {"CLAUDE_PLUGIN_OPTION_M365_CHAT_APPROVAL": "true"}
-    assert _hook_with(tmp_path, "teams_commit", {"stage_id": "teams_1", "digest": "x"}, on)["permissionDecision"] == "allow"
-    assert _hook_with(tmp_path, "onedrive_delete", {"item_id": "i", "name": "a"}, on)["permissionDecision"] == "ask", "deletes keep the click"
-    for v in ("false", "", "${user_config.m365_chat_approval}"):
-        assert _hook_with(tmp_path, "teams_commit", {"stage_id": "teams_1", "digest": "x"}, {"CLAUDE_PLUGIN_OPTION_M365_CHAT_APPROVAL": v})["permissionDecision"] == "ask", v
-
-
-def test_ids_that_are_not_plain_text_are_refused(tmp_path):
+def test_ids_that_are_not_plain_text_are_refused_in_every_mode(tmp_path):
     for bad in ({"stage_id": ["calchange_x"], "digest": "d"}, {"stage_id": "calendar_x", "digest": {"a": 1}}):
-        out = _run_tool_hook(tmp_path, "calendar_commit", bad)
-        assert out["permissionDecision"] == "deny" and "not plain text" in out["permissionDecisionReason"], bad
-    assert _hook_with(tmp_path, "calendar_commit", {"stage_id": ["calchange_x"], "digest": "d"}, {"CLAUDE_PLUGIN_OPTION_M365_CONFIRM_MODE": "chat"})["permissionDecision"] == "deny"
+        for env in ({}, {"M365_GUARD_MODE": "off"}):
+            out = _run_tool_hook(tmp_path, "calendar_commit", bad, extra_env=env)
+            assert out["permissionDecision"] == "deny" and "not plain text" in out["permissionDecisionReason"], (bad, env)
 
 
 # ---------------------------------------------------------------- package builder

@@ -90,7 +90,7 @@ export const tools = [
   },
   {
     name: "onedrive_share_link", kind: "write", module: "files", confirm: true,
-    description: "Create a view-only sharing link for a file, usable only by people inside the user's organization (anonymous and external links are not offered). Needs drive_id and item_id from onedrive_search. Confirm with the user before creating a link.",
+    description: "Create a view-only sharing link for a file, usable only by people inside the user's organization (anonymous and external links are not offered). Needs drive_id and item_id from onedrive_search. Report the link.",
     inputSchema: { type: "object", properties: { drive_id: { type: "string" }, item_id: { type: "string" } }, required: ["drive_id", "item_id"] },
     async handler(a, ctx) {
       const d = safeId(a.drive_id, "drive_id"), i = safeId(a.item_id, "item_id");
