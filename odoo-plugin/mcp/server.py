@@ -12,9 +12,14 @@ specification's own backward-compatibility rule tells a modern client to treat
 as a legacy server and fall back to `initialize` - so both client generations
 work.
 
-Two rules this file must never break:
+Tool calls run in parallel, one worker thread each, so a slow or dead instance
+never holds up a call to another one. Every call also has a hard deadline: when
+it passes, the server answers with an error and the late result is dropped.
+
+Three rules this file must never break:
   1. stdout carries protocol messages only. Every diagnostic goes to stderr.
   2. one message per line, no embedded newlines.
+  3. every request gets exactly one answer.
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -31,7 +37,14 @@ import tools  # noqa: E402
 from session import Session  # noqa: E402
 
 SERVER_NAME = "odoo"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.1.0"
+
+# Tool calls running at once. More than this wait their turn.
+MAX_PARALLEL_CALLS = 8
+_slots = threading.BoundedSemaphore(MAX_PARALLEL_CALLS)
+_out_lock = threading.Lock()
+_workers: set = set()
+_workers_lock = threading.Lock()
 
 # Revisions this server is happy to speak. We echo the client's choice when we
 # know it, otherwise we answer with PREFERRED and let the client decide.
@@ -74,8 +87,9 @@ def send(msg: dict) -> None:
     # Defensive: a stray newline would split one message into two frames.
     line = line.replace("\r", "").replace("\n", " ")
     try:
-        sys.stdout.write(line + "\n")
-        sys.stdout.flush()
+        with _out_lock:  # one whole frame at a time, whichever thread writes it
+            sys.stdout.write(line + "\n")
+            sys.stdout.flush()
     except BrokenPipeError:
         raise SystemExit(0)
 
@@ -141,11 +155,9 @@ def handle(session: Session, msg: dict) -> None:
         if not isinstance(args, dict):
             fail(req_id, INVALID_PARAMS, "'arguments' must be an object")
             return
-        text, is_error = tools.dispatch(session, name, args)
-        reply(
-            req_id,
-            {"content": [{"type": "text", "text": text}], "isError": bool(is_error)},
-        )
+        if is_notification:
+            return  # nobody is waiting for an answer
+        _start_call(session, req_id, name, args)
         return
 
     # Empty lists rather than errors: some clients probe these regardless of
@@ -164,6 +176,92 @@ def handle(session: Session, msg: dict) -> None:
         # Includes server/discover: answering "method not found" is exactly what
         # tells a 2026-07-28 client to fall back to the initialize handshake.
         fail(req_id, METHOD_NOT_FOUND, "method not found: %s" % method)
+
+
+def _tool_result(text: str, is_error: bool) -> dict:
+    return {"content": [{"type": "text", "text": text}], "isError": bool(is_error)}
+
+
+class _Once:
+    """Lets exactly one of the worker and its deadline answer a request."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._taken = False
+
+    def take(self) -> bool:
+        with self._lock:
+            if self._taken:
+                return False
+            self._taken = True
+            return True
+
+
+def _call_deadline(session: Session, args: dict) -> float:
+    override = os.environ.get("ODOO_MCP_CALL_DEADLINE", "").strip()
+    if override:
+        try:
+            return max(1.0, float(override))
+        except ValueError:
+            pass
+    return session.call_deadline(args.get("instance"))
+
+
+def _start_call(session: Session, req_id, name: str, args: dict) -> None:
+    """Run one tools/call on its own thread and return at once, so the stdin loop
+    keeps reading. Whichever comes first - the result or the deadline - is the
+    one answer the client gets."""
+    once = _Once()
+    deadline = _call_deadline(session, args)
+
+    def on_deadline():
+        if once.take():
+            log("%s (id %s) passed its %ds deadline" % (name, req_id, deadline))
+            reply(req_id, _tool_result(
+                "Odoo error: %s did not finish in %ds, so it was abandoned. Other calls "
+                "are not affected. If it changes data it may or may not have been applied: "
+                "read the records back before you repeat it." % (name, deadline), True))
+
+    timer = threading.Timer(deadline, on_deadline)
+    timer.daemon = True
+
+    def work():
+        try:
+            with _slots:
+                try:
+                    text, is_error = tools.dispatch(session, name, args)
+                except Exception as exc:  # dispatch never raises; belt and braces
+                    log("unhandled error in %s: %s" % (name, exc))
+                    log(traceback.format_exc())
+                    text, is_error = "Unexpected %s: %s" % (type(exc).__name__, exc), True
+            timer.cancel()
+            if once.take():
+                reply(req_id, _tool_result(text, is_error))
+            else:
+                log("%s (id %s) finished after its deadline; result dropped" % (name, req_id))
+        except SystemExit:
+            pass  # stdout is gone: the client left
+        finally:
+            with _workers_lock:
+                _workers.discard(threading.current_thread())
+
+    worker = threading.Thread(target=work, name="odoo-call-%s" % req_id, daemon=True)
+    with _workers_lock:
+        _workers.add(worker)
+    timer.start()
+    worker.start()
+
+
+def _drain() -> None:
+    """stdin closed: let the calls already running answer before the process ends.
+    Each one is bounded by its deadline, so this cannot wait forever."""
+    while True:
+        with _workers_lock:
+            pending = list(_workers)
+        if not pending:
+            return
+        for worker in pending:
+            worker.join()
 
 
 def main() -> int:
@@ -201,6 +299,7 @@ def main() -> int:
             continue
         _guarded(session, msg)
 
+    _drain()
     log("stdin closed, exiting")
     return 0
 

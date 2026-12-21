@@ -6,6 +6,10 @@ project) or gets the project's default. The session keeps only:
   - one cached client per instance definition (rebuilt when the definition changes);
   - the database picked for "db": "auto", in memory only - nothing is written.
 
+Tool calls run in parallel (one thread each), so the state of the call in
+progress - its target and its notices - is kept per thread, and the client cache
+and the configuration loader are read under a lock.
+
 The developer's file decides what an instance may do ("access", default full on
 every tier). Every tier works at that level directly; nothing here can exceed it,
 and nothing here changes another session.
@@ -16,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -25,6 +30,9 @@ import config as C
 from odoo_client import OdooClient
 
 AUDIT_MAX_BYTES = 1_000_000
+# A tool call makes a handful of requests (version, login, the call, a count).
+DEADLINE_FACTOR = 4
+DEADLINE_MARGIN = 30
 
 SETUP_HELP = """No Odoo connections are configured: ~/.odoo-mcp/profiles.json does not exist.
 
@@ -82,14 +90,30 @@ class Session:
         self._clock = clock
         self._clients: dict = {}       # qualified -> (fingerprint, client)
         self._warnings: list = []
-        self.notices: list = []
-        self.current = None            # (instance, client or None) of the call in progress
+        self._lock = threading.RLock()
+        self._call = threading.local()  # state of the tool call running on this thread
+
+    @property
+    def current(self):
+        """(instance, client or None) of the call in progress on this thread."""
+        return getattr(self._call, "current", None)
+
+    @current.setter
+    def current(self, value) -> None:
+        self._call.current = value
+
+    @property
+    def notices(self) -> list:
+        if not hasattr(self._call, "notices"):
+            self._call.notices = []
+        return self._call.notices
 
     # ---- configuration -------------------------------------------------------
 
     def config(self) -> "C.Config":
-        cfg, warnings = self.loader.get()
-        self._warnings = warnings
+        with self._lock:
+            cfg, warnings = self.loader.get()
+            self._warnings = warnings
         if cfg is None:
             raise C.ConfigError(SETUP_HELP)
         return cfg
@@ -118,9 +142,12 @@ class Session:
 
     def client(self, inst: "C.Instance"):
         fp = inst.fingerprint()
-        hit = self._clients.get(inst.qualified)
+        with self._lock:
+            hit = self._clients.get(inst.qualified)
         if hit and hit[0] == fp:
             return hit[1]
+        # Built outside the lock: "db": "auto" asks the server, and one slow server
+        # must not hold up calls to the others.
         if inst.db_auto:
             probe = self._factory(replace(inst, db=""))
             found = probe.list_databases()
@@ -136,8 +163,23 @@ class Session:
                 client = self._factory(replace(inst, db=db))
         else:
             client = self._factory(inst)
-        self._clients[inst.qualified] = (fp, client)
+        with self._lock:
+            hit = self._clients.get(inst.qualified)
+            if hit and hit[0] == fp:
+                return hit[1]          # a parallel call built it first; share that one
+            self._clients[inst.qualified] = (fp, client)
         return client
 
     def drop_client(self, inst: "C.Instance") -> None:
-        self._clients.pop(inst.qualified, None)
+        with self._lock:
+            self._clients.pop(inst.qualified, None)
+
+    def call_deadline(self, ref: Optional[str]) -> float:
+        """Seconds a whole tool call on `ref` may take before the server answers
+        for it. Each request to Odoo is already bounded by the instance timeout;
+        this covers what that cannot (name resolution, a server that trickles)."""
+        try:
+            timeout = self.resolve(ref).timeout
+        except Exception:
+            timeout = 30
+        return timeout * DEADLINE_FACTOR + DEADLINE_MARGIN

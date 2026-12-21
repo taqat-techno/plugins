@@ -28,19 +28,31 @@ import json
 import re
 import socket
 import ssl
+import threading
+import time
 import urllib.error
 import urllib.request
 import xmlrpc.client
 from typing import Any, Optional
 
-from guards import redact
+from guards import READ_ONLY_METHODS, redact
 
 JSON2_MIN_MAJOR = 19
 USER_AGENT = "odoo-plugin-mcp/1.0 (+claude-code)"
 
+# An idle XML-RPC connection is reused for reads only, and only while it is this
+# young: a proxy may close an idle connection at any moment, and a call that changes
+# data always opens a fresh one so it is never sent on a half-closed socket.
+KEEPALIVE_IDLE_SECONDS = 20
+KEEPALIVE_MAX_IDLE = 4
+
 
 class OdooError(Exception):
     """Actionable failure. The message is shown to the model, so it explains the fix."""
+
+
+class OdooTimeout(OdooError):
+    """The server did not answer within the profile's "timeout"."""
 
 
 class DatabaseMissing(OdooError):
@@ -71,6 +83,35 @@ def _ssl_context(verify: bool):
     return ctx
 
 
+def _is_timeout(exc) -> bool:
+    """True for a socket timeout, also when urllib wrapped it in a URLError."""
+    if isinstance(exc, (socket.timeout, TimeoutError)):
+        return True
+    return isinstance(getattr(exc, "reason", None), (socket.timeout, TimeoutError))
+
+
+class _TimeoutMixin:
+    """xmlrpc.client transports take no timeout, so a stalled connection would
+    block forever. This puts the profile's timeout on every socket they open."""
+
+    def __init__(self, timeout, **kw):
+        super().__init__(**kw)
+        self._timeout = timeout
+
+    def make_connection(self, host):
+        conn = super().make_connection(host)
+        conn.timeout = self._timeout
+        return conn
+
+
+class _Transport(_TimeoutMixin, xmlrpc.client.Transport):
+    user_agent = USER_AGENT
+
+
+class _SafeTransport(_TimeoutMixin, xmlrpc.client.SafeTransport):
+    user_agent = USER_AGENT
+
+
 def _clean_fault(text: str) -> str:
     """Turn an Odoo traceback/fault string into its final, useful line."""
     if not text:
@@ -96,6 +137,8 @@ class OdooClient:
         self._version: Optional[dict] = None
         self._uid: Optional[int] = None
         self._flavor: Optional[str] = None
+        self._idle: dict = {}          # endpoint -> [(transport, last used)]
+        self._idle_lock = threading.Lock()
 
     # -- low level ---------------------------------------------------------
 
@@ -123,13 +166,11 @@ class OdooClient:
                 pass
             raise OdooError(self._http_hint(exc.code, detail, path))
         except urllib.error.URLError as exc:
+            if _is_timeout(exc):
+                raise OdooTimeout(self._timeout_hint(url))
             raise OdooError(self._net_hint(exc))
-        except socket.timeout:
-            raise OdooError(
-                "timed out after %ss calling %s. The server may be busy, or a long "
-                "operation was triggered. Raise \"timeout\" in the profile if this is expected."
-                % (self.p.timeout, url)
-            )
+        except (socket.timeout, TimeoutError):
+            raise OdooTimeout(self._timeout_hint(url))
         if not raw.strip():
             return None
         try:
@@ -170,6 +211,19 @@ class OdooClient:
             )
         return "HTTP %d from %s.\n%s" % (code, path, snippet)
 
+    def _timeout_hint(self, url: str, changes_data: bool = False) -> str:
+        msg = (
+            "no answer in %ss from %s. The server may be busy or reloading, the network "
+            "may have dropped, or a long operation was triggered. Raise \"timeout\" in "
+            "the profile if this is expected." % (self.p.timeout, url)
+        )
+        if changes_data:
+            msg += (
+                "\nThis call may or may not have been applied: Odoo can still be running "
+                "it. Read the records back before you repeat it."
+            )
+        return msg
+
     def _net_hint(self, exc) -> str:
         reason = getattr(exc, "reason", exc)
         base = "cannot reach Odoo at %s (%s)." % (self.p.url, reason)
@@ -186,12 +240,53 @@ class OdooClient:
             )
         return base + extra
 
-    def _xmlrpc(self, endpoint: str):
+    def _transport(self, endpoint: str, reuse: bool):
+        """An XML-RPC transport carrying the profile timeout. With `reuse`, a
+        recently used keep-alive connection is taken from the idle list."""
+        if reuse:
+            now = time.monotonic()
+            with self._idle_lock:
+                idle = self._idle.get(endpoint) or []
+                while idle:
+                    transport, used = idle.pop()
+                    if now - used < KEEPALIVE_IDLE_SECONDS:
+                        return transport
+                    transport.close()
+        if self.p.url.lower().startswith("https"):
+            ctx = None if self.p.verify_ssl else _ssl_context(False)
+            return _SafeTransport(self.p.timeout, context=ctx)
+        return _Transport(self.p.timeout)
+
+    def _keep(self, endpoint: str, transport) -> None:
+        with self._idle_lock:
+            idle = self._idle.setdefault(endpoint, [])
+            if len(idle) < KEEPALIVE_MAX_IDLE:
+                idle.append((transport, time.monotonic()))
+                return
+        transport.close()
+
+    def _rpc(self, endpoint: str, method: str, *params, reuse: bool = False,
+             changes_data: bool = False):
+        """One XML-RPC call, bounded by the profile timeout.
+
+        Faults and protocol errors pass through for the caller to explain; a
+        connection that does not answer in time raises OdooTimeout."""
         url = "%s/xmlrpc/2/%s" % (self.p.url, endpoint)
-        ctx = None
-        if not self.p.verify_ssl and url.lower().startswith("https"):
-            ctx = _ssl_context(False)
-        return xmlrpc.client.ServerProxy(url, allow_none=True, context=ctx)
+        transport = self._transport(endpoint, reuse)
+        proxy = xmlrpc.client.ServerProxy(url, allow_none=True, transport=transport)
+        try:
+            result = getattr(proxy, method)(*params)
+        except xmlrpc.client.Fault:
+            # The server answered, so the connection is still good.
+            self._keep(endpoint, transport)
+            raise
+        except BaseException as exc:
+            transport.close()
+            if _is_timeout(exc):
+                raise OdooTimeout(self._timeout_hint(url, changes_data))
+            raise
+        self._keep(endpoint, transport)
+        return result
 
     # -- capability detection ---------------------------------------------
 
@@ -213,13 +308,19 @@ class OdooClient:
             if isinstance(data, dict) and data.get("server_version_info"):
                 self._version = data
                 return data
-        except Exception:
-            pass  # older server, or probe unavailable - fall through
+        except Exception as exc:
+            if _is_timeout(exc):
+                # The server is not answering at all; asking again over XML-RPC
+                # would only double the wait.
+                raise OdooTimeout(self._timeout_hint("%s/json/version" % self.p.url))
+            # otherwise: older server, or probe unavailable - fall through
 
         try:
-            data = self._xmlrpc("common").version()
+            data = self._rpc("common", "version", reuse=True)
         except xmlrpc.client.Fault as exc:
             raise OdooError("Odoo rejected the version probe: %s" % _clean_fault(exc.faultString))
+        except OdooError:
+            raise
         except (urllib.error.URLError, OSError, socket.timeout) as exc:
             raise OdooError(self._net_hint(exc))
         except xmlrpc.client.ProtocolError as exc:
@@ -271,8 +372,9 @@ class OdooClient:
                 "request host.\nAdd \"db\" to the profile."
             )
         try:
-            res = self._xmlrpc("common").authenticate(
-                self.p.db, self.p.username, self.p.api_key, {}
+            res = self._rpc(
+                "common", "authenticate", self.p.db, self.p.username, self.p.api_key, {},
+                reuse=True,
             )
         except xmlrpc.client.Fault as exc:
             msg = _clean_fault(exc.faultString)
@@ -286,6 +388,8 @@ class OdooClient:
                     "Use odoo_status to see what the server reports." % (msg, self.p.db)
                 )
             raise OdooError("authentication failed: %s" % msg)
+        except OdooError:
+            raise
         except (urllib.error.URLError, OSError, socket.timeout) as exc:
             raise OdooError(self._net_hint(exc))
 
@@ -373,9 +477,12 @@ class OdooClient:
     def _call_xmlrpc(self, model, method, ids, args, kwargs):
         uid = self.uid()
         positional = ([ids] if ids else []) + args
+        read_only = method in READ_ONLY_METHODS
         try:
-            return self._xmlrpc("object").execute_kw(
-                self.p.db, uid, self.p.api_key, model, method, positional, kwargs
+            return self._rpc(
+                "object", "execute_kw",
+                self.p.db, uid, self.p.api_key, model, method, positional, kwargs,
+                reuse=read_only, changes_data=not read_only,
             )
         except xmlrpc.client.Fault as exc:
             if _DB_GONE_ON_CALL.search(exc.faultString or ""):
@@ -386,6 +493,8 @@ class OdooClient:
             raise OdooError(
                 "%s.%s failed: %s" % (model, method, _clean_fault(exc.faultString))
             )
+        except OdooError:
+            raise
         except (urllib.error.URLError, OSError, socket.timeout) as exc:
             raise OdooError(self._net_hint(exc))
         except xmlrpc.client.ProtocolError as exc:
@@ -450,12 +559,16 @@ class OdooClient:
             )
             if isinstance(data, dict) and isinstance(data.get("result"), list):
                 return [str(d) for d in data["result"]]
+        except OdooTimeout:
+            raise  # the server is not answering; a second probe only doubles the wait
         except OdooError:
             pass
         try:
-            res = self._xmlrpc("db").list()
+            res = self._rpc("db", "list", reuse=True)
             if isinstance(res, list):
                 return [str(d) for d in res]
+        except OdooTimeout:
+            raise
         except Exception:
             pass
         return None

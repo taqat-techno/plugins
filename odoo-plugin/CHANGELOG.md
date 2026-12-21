@@ -2,6 +2,21 @@
 
 All notable changes to `odoo-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [5.1.0] - 2026-12-21
+
+The `odoo` MCP server no longer hangs: every call ends, and calls run in parallel (#30).
+
+### Fixed
+- **A call on Odoo 14-18 that got no answer never returned.** The XML-RPC path ignored the profile `timeout`, so a stalled connection blocked forever, and because the server handled one request at a time every later call hung too, also calls to other instances. Every XML-RPC request (`version`, `authenticate`, `execute_kw`, the database list) now carries the profile `timeout` (default 30 s, range 5-600) and fails with `no answer in N s from <url> ... Raise "timeout" in the profile if this is expected`.
+- A timed-out call that changes data adds: it may or may not have been applied, read the records back before repeating it. A timeout is never retried.
+- A server that does not answer is asked once, not once per protocol: a timed-out version or database probe no longer falls through to a second full wait.
+- `scripts/mcp/odoo_local.py`: its two XML-RPC probes had no timeout either; they now stop after 15 s.
+
+### Added
+- **Parallel tool calls.** Each `tools/call` runs on its own thread (up to 8 at once), so a slow or dead instance never holds up a call to another one, and several reads sent together run together.
+- **A hard deadline per tool call:** 4 x the instance `timeout` + 30 s (150 s by default). When it passes the server answers `<tool> did not finish in N s, so it was abandoned. Other calls are not affected` and drops the late result. `ODOO_MCP_CALL_DEADLINE` (seconds) overrides it.
+- **Connection reuse on Odoo 14-18.** Reads reuse an idle keep-alive connection (idle for less than 20 s) instead of opening a new TCP and TLS connection for every call. A call that changes data always opens a fresh connection.
+
 ## [5.0.0] - 2026-12-21
 
 Advise by default: nothing in the Odoo plugin stops Claude unless you choose that, except the core-source rail. Breaking: production instances and Odoo.sh write actions no longer need an unlock or an approval text.

@@ -28,7 +28,7 @@ import config
 import guards
 from config import BrokenInstance, ConfigError
 from guards import GuardError
-from odoo_client import DatabaseMissing, OdooError
+from odoo_client import DatabaseMissing, OdooError, OdooTimeout
 from session import SETUP_HELP, audit
 
 DEFAULT_LIMIT = 50
@@ -408,7 +408,7 @@ def _retrying(sess, fn):
         raise OdooError(_not_followed(inst, client, exc))
     except OdooError as exc:
         cur = getattr(sess, "current", None)
-        if cur is None or not _AUTH_RE.search(str(exc)):
+        if isinstance(exc, OdooTimeout) or cur is None or not _AUTH_RE.search(str(exc)):
             raise
         inst = cur[0]
         sess.drop_client(inst)
@@ -584,6 +584,8 @@ def _inspect_model(sess, args: dict) -> str:
                 model, "check_access_rights",
                 kwargs={"operation": op, "raise_exception": False},
             )
+        except OdooTimeout:
+            raise
         except OdooError:
             access[op] = "unknown"
 

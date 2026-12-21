@@ -8,7 +8,7 @@ Listed in marketplace order. Component counts are the real contents of each plug
 
 | # | Plugin | Version | Category | Commands | Agents | Skills | Hooks | MCP | Evals | Docs |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | **odoo** | `5.0.0` | development | 21 | 5 | 25 | 6 | yes | 31 + 26 | [[Odoo Plugin\|Odoo-Plugin]] · [README](../../odoo-plugin/README.md) |
+| 1 | **odoo** | `5.1.0` | development | 21 | 5 | 25 | 6 | yes | 31 + 26 | [[Odoo Plugin\|Odoo-Plugin]] · [README](../../odoo-plugin/README.md) |
 | 2 | **devops** | `9.0.0` | productivity | 9 | 3 | 1 | 4 | yes | 1 + 1 | [[DevOps Plugin\|DevOps-Plugin]] · [README](../../devops-plugin/README.md) |
 | 3 | **m365** | `0.15.0` | productivity | 2 | 0 | 1 | 2 | yes | n/a | [README](../../m365-plugin/README.md) |
 | 4 | **google** | `0.13.0` | productivity | 0 | 0 | 1 | 1 | yes | n/a | [README](../../google-plugin/README.md) |

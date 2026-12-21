@@ -156,6 +156,15 @@ Tool output lands in the context window. Be deliberate:
    honour `orderby` on an aggregate — build duplicate checks from raw values.
 5. Long strings are truncated automatically and results are capped — if you see a
    truncation note, narrow the query rather than raising the limit.
+6. **Send independent reads together.** Calls run in parallel, also across instances, so
+   three searches sent in one turn take the time of one.
+7. **Every call ends.** A request that gets no answer fails after the instance `timeout`
+   (default 30 s) with `no answer in N s`. A timeout is never retried for you:
+   - on a read, send it again;
+   - on a call that changes data, it may or may not have been applied. Read the records
+     back first, and repeat only what is missing;
+   - for a module install or another long operation, raise `"timeout"` on that instance
+     in `profiles.json` (up to 600) and call again.
 
 ## Context that changes results
 

@@ -83,6 +83,35 @@ def _jsonrpc(url: str, path: str, params=None, timeout: int = 10):
     return data.get("result") if isinstance(data, dict) else None
 
 
+class _TimeoutTransport(xmlrpc.client.Transport):
+    """xmlrpc.client takes no timeout; without one a stalled server blocks forever."""
+
+    def __init__(self, timeout):
+        super().__init__()
+        self._timeout = timeout
+
+    def make_connection(self, host):
+        conn = super().make_connection(host)
+        conn.timeout = self._timeout
+        return conn
+
+
+class _TimeoutSafeTransport(xmlrpc.client.SafeTransport):
+    def __init__(self, timeout):
+        super().__init__()
+        self._timeout = timeout
+
+    def make_connection(self, host):
+        conn = super().make_connection(host)
+        conn.timeout = self._timeout
+        return conn
+
+
+def _xmlrpc_common(url: str, timeout: int = 15):
+    kind = _TimeoutSafeTransport if url.lower().startswith("https") else _TimeoutTransport
+    return xmlrpc.client.ServerProxy(url + "/xmlrpc/2/common", transport=kind(timeout))
+
+
 def server_version(url: str):
     try:
         info = _jsonrpc(url, "/web/webclient/version_info")
@@ -91,7 +120,7 @@ def server_version(url: str):
     except Exception:
         pass
     try:
-        info = xmlrpc.client.ServerProxy(url + "/xmlrpc/2/common").version()
+        info = _xmlrpc_common(url).version()
         return info if isinstance(info, dict) else None
     except Exception:
         return None
@@ -114,7 +143,7 @@ def verify_key(url: str, db: str, login: str, key: str, major: int) -> bool:
                          "X-Odoo-Database": db})
             with urllib.request.urlopen(req, timeout=15) as resp:
                 return resp.status == 200
-        uid = xmlrpc.client.ServerProxy(url + "/xmlrpc/2/common").authenticate(db, login, key, {})
+        uid = _xmlrpc_common(url).authenticate(db, login, key, {})
         if isinstance(uid, dict):
             uid = uid.get("uid")
         return isinstance(uid, int) and not isinstance(uid, bool) and uid > 0

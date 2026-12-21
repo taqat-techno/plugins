@@ -1,6 +1,6 @@
 # odoo
 
-![Version](https://img.shields.io/badge/version-4.4.1-blue.svg)
+![Version](https://img.shields.io/badge/version-5.1.0-blue.svg)
 
 ## What it does
 
@@ -138,6 +138,11 @@ takes an optional `instance` (`"prod"`, or `"project/instance"`). Every result s
 | `odoo_create` | Create records | access `write` |
 | `odoo_write` | Update records | access `write` |
 | `odoo_unlink` | Delete records | access `full` |
+
+Calls run in parallel and every one ends (5.1.0): each request to Odoo is bounded by the
+instance `timeout` (default 30 s), a slow or dead instance does not hold up calls to
+another one, and a tool call that passes its hard deadline (4 x `timeout` + 30 s) is
+answered with an error. Details: [mcp/README.md](mcp/README.md#timeouts-and-parallel-calls).
 
 How access works (5.0.0):
 

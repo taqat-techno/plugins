@@ -58,7 +58,7 @@
     "companies": "allowed_company_ids for every call. Important on multi-company databases.",
     "lang": "Context language, e.g. 'fr_FR'.",
     "tz": "Context timezone, e.g. 'Europe/Paris'.",
-    "timeout": "Per-request timeout in seconds. Default 30, range 5-600.",
+    "timeout": "Per-request timeout in seconds, on both APIs. Default 30, range 5-600. Raise it on an instance where you install modules or run long operations.",
     "verify_ssl": "Default true. false is refused on prod."
   }
 }

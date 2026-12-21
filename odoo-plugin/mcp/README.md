@@ -106,6 +106,23 @@ instead), `fields_view_get` was removed in **17.0** (`get_views` replaces it), a
 `read_group` is deprecated in 19.0 but still callable, which makes it the portable choice
 across 14–19.
 
+## Timeouts and parallel calls
+
+- **Every request to Odoo is bounded by the instance `timeout`** (default 30 s, range
+  5-600), on both APIs. A call that gets no answer fails with `no answer in N s from <url>`.
+  When that call changes data, the message adds that it may or may not have been applied:
+  read the records back before repeating it. A timeout is never retried.
+- **Tool calls run in parallel**, one thread each, up to 8 at once. A slow or dead instance
+  does not hold up a call to another one.
+- **Every tool call has a hard deadline** of 4 x `timeout` + 30 s (150 s by default). It
+  covers what a socket timeout cannot, such as a server that sends a few bytes at a time.
+  When it passes, the server answers with an error and drops the late result.
+  `ODOO_MCP_CALL_DEADLINE` (seconds) overrides it.
+- **A long operation** (installing a module, a heavy report) needs a higher `timeout` on
+  that instance: `"timeout": 300`.
+- **On Odoo 14-18, reads reuse an idle connection** (idle for less than 20 s) instead of
+  opening a new one per call. A call that changes data always opens a fresh connection.
+
 ## Protocol
 
 Newline-delimited JSON-RPC 2.0 over stdin/stdout. The `initialize` handshake used by
