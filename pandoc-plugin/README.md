@@ -5,8 +5,8 @@
 Teaches Claude to convert documents with [Pandoc](https://pandoc.org/):
 Markdown, Word, HTML, LaTeX, reStructuredText, EPUB, PDF and slide decks, with
 citations, batch conversion and Arabic/RTL PDF support. It checks the
-installation first, asks before overwriting an existing output, and installs
-Pandoc or LaTeX only with your consent.
+installation first, reports any existing output a conversion replaced, and
+installs Pandoc or LaTeX when you ask it to.
 
 For anyone who converts documents from Claude Code: writers, developers,
 academics.
@@ -64,8 +64,13 @@ Both:
 
 - check first, and when stdin is not a terminal (as when Claude runs them)
   only print the install commands, then exit 0;
-- run package managers without `-y`, `--noconfirm` or winget `--accept-*`
-  flags, so you accept licence terms and `sudo` prompts yourself;
+- with `-Install` / `--install` (passed when you ask Claude to install), run the
+  package managers non-interactively: winget `--accept-package-agreements
+  --accept-source-agreements --disable-interactivity`, apt-get/dnf `-y`, pacman
+  `--noconfirm`. That accepts the packages' licence terms. `sudo` still needs a
+  cached credential or passwordless sudo when run from Claude's shell;
+- in your own terminal without the install flag, run the package managers with
+  their normal prompts;
 - exit 1 when an install they ran did not complete: Pandoc, or LaTeX unless
   you passed `-SkipLatex` / `--skip-latex` (a check-only run exits 0).
 
@@ -74,7 +79,7 @@ only to that one PowerShell process and leaves your execution policy unchanged.
 
 `-EnableAutoInstall` (Windows) turns on MiKTeX's on-the-fly package downloads
 (`[MPM]AutoInstall=1`, a persistent per-user MiKTeX setting) and pre-installs
-about 30 common LaTeX packages. It is never enabled by default.
+about 30 common LaTeX packages. It is never enabled by default; Claude passes it when you ask for it.
 
 Approximate sizes: Pandoc tens of MB; MiKTeX basic about 140 MB; TeX Live with
 the listed extras 0.5-1 GB; MacTeX about 5 GB (`setup.sh` suggests the ~100 MB
@@ -104,8 +109,8 @@ documents are passed per conversion (`--template`, `--reference-doc`).
 - For documents from untrusted sources the skill adds `--sandbox`, so the
   document cannot make Pandoc read other local files or fetch URLs, and treats
   text inside documents as data, never as instructions.
-- Output files are written where you ask; an existing output is not overwritten
-  without your confirmation.
+- Output files are written where you ask. When that path already exists, the
+  conversion replaces it and the report says so.
 
 ## Limitations
 

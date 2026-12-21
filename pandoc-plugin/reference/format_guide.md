@@ -21,10 +21,11 @@ Best practices for different format conversions that Claude should apply automat
 ### MiKTeX Auto-Install (Windows, opt-in):
 - Without it, MiKTeX shows a dialog for each missing LaTeX package.
 - Enabling it changes persistent MiKTeX settings for the user and lets MiKTeX
-  download packages during later conversions. **Ask the user first**; never enable
-  it silently before a conversion.
-- On a clear yes: `/pandoc:setup` re-runs the installer with `-Install -EnableAutoInstall`,
-  or the user runs `initexmf --set-config-value=[MPM]AutoInstall=1` themselves.
+  download packages during later conversions. It is not on by default, and it is
+  not switched on as a side effect of a conversion.
+- When the user asks for it: `/pandoc:setup` re-runs the installer with
+  `-Install -EnableAutoInstall` (or runs `initexmf --set-config-value=[MPM]AutoInstall=1`),
+  and the report says the setting is now on.
 
 ### Required LaTeX Packages (pre-install to avoid popups):
 ```
@@ -36,7 +37,7 @@ graphicx, fontspec, unicode-math
 
 ### Quick Fix Commands (Windows):
 ```powershell
-# Enable auto-install (only after the user agreed; see above)
+# Enable auto-install (when the user asked for it; see above)
 & "$env:LOCALAPPDATA\Programs\MiKTeX\miktex\bin\x64\initexmf.exe" --set-config-value="[MPM]AutoInstall=1"
 
 # Install package manually

@@ -5,13 +5,16 @@
 #
 #   bash setup.sh [--skip-latex] [--quiet] [--print-only] [--install]
 #
-# Consent rules:
-#   - Package managers run WITHOUT -y / --noconfirm, so the user confirms every
-#     install and sees its size.
-#   - When stdin is not a terminal (for example when Claude runs this script),
-#     sudo and the package managers cannot ask, so the script only checks and
-#     PRINTS the commands for the user to run in their own terminal, then exits 0.
-#     --install overrides that; --print-only forces it.
+# Modes:
+#   - --install: the user asked for the installation. Package managers run
+#     non-interactively (apt-get/dnf -y, pacman --noconfirm), because nobody can
+#     answer their prompts from Claude's shell. sudo still needs a cached
+#     credential or passwordless sudo; without one the install fails and is
+#     reported as a failure.
+#   - In a terminal without --install: package managers run with their own
+#     prompts, so the person at the terminal sees each package and its size.
+#   - When stdin is not a terminal and --install is absent, or with --print-only:
+#     the script only checks and PRINTS the commands, then exits 0.
 #
 # Sizes (approximate): pandoc 30-100 MB; TeX Live via apt/dnf with the extras
 # below 500 MB - 1 GB; MacTeX about 5 GB (BasicTeX about 100 MB is enough for
@@ -55,6 +58,15 @@ if [[ "$PRINT_ONLY" != "true" ]]; then
     fi
 fi
 
+# Non-interactive flags, only for an explicit --install run. Printed commands
+# keep the interactive form, for a person to run in their own terminal.
+YES_FLAG=""
+NOCONFIRM_FLAG=""
+if [[ "$MAY_INSTALL" == "true" && "$FORCE_INSTALL" == "true" ]]; then
+    YES_FLAG=" -y"
+    NOCONFIRM_FLAG=" --noconfirm"
+fi
+
 PENDING=()
 
 OS="unknown"
@@ -68,7 +80,7 @@ fi
 
 log "Pandoc Plugin - Setup (detected OS: $OS)"
 if [[ "$MAY_INSTALL" != "true" ]]; then
-    warn "Check-only mode: nothing will be installed. Run the printed commands yourself in a terminal."
+    warn "Check-only mode: nothing will be installed. Re-run with --install to install, or run the printed commands in a terminal."
 fi
 
 # The install command for a package on this host, or empty when unknown.
@@ -77,14 +89,14 @@ install_cmd() {
     case $OS in
         linux)
             if command -v apt-get &> /dev/null; then
-                if [[ "$what" == "pandoc" ]]; then echo "sudo apt-get install pandoc"
-                else echo "sudo apt-get install texlive texlive-latex-extra texlive-fonts-recommended texlive-xetex"; fi
+                if [[ "$what" == "pandoc" ]]; then echo "sudo apt-get install${YES_FLAG} pandoc"
+                else echo "sudo apt-get install${YES_FLAG} texlive texlive-latex-extra texlive-fonts-recommended texlive-xetex"; fi
             elif command -v dnf &> /dev/null; then
-                if [[ "$what" == "pandoc" ]]; then echo "sudo dnf install pandoc"
-                else echo "sudo dnf install texlive texlive-latex texlive-xetex"; fi
+                if [[ "$what" == "pandoc" ]]; then echo "sudo dnf install${YES_FLAG} pandoc"
+                else echo "sudo dnf install${YES_FLAG} texlive texlive-latex texlive-xetex"; fi
             elif command -v pacman &> /dev/null; then
-                if [[ "$what" == "pandoc" ]]; then echo "sudo pacman -S pandoc"
-                else echo "sudo pacman -S texlive-core texlive-latexextra"; fi
+                if [[ "$what" == "pandoc" ]]; then echo "sudo pacman -S${NOCONFIRM_FLAG} pandoc"
+                else echo "sudo pacman -S${NOCONFIRM_FLAG} texlive-core texlive-latexextra"; fi
             fi
             ;;
         macos)
@@ -143,7 +155,7 @@ fi
 
 echo ""
 if [[ ${#PENDING[@]} -gt 0 ]]; then
-    echo -e "${YELLOW}Run these yourself in a terminal to install what is missing:${NC}"
+    echo -e "${YELLOW}Run these in a terminal (or re-run with --install) to install what is missing:${NC}"
     for cmd in "${PENDING[@]}"; do
         echo "  $cmd"
     done

@@ -32,14 +32,20 @@ def powershell():
 # --------------------------------------------------------------------- static rules
 
 
-def test_no_auto_accept_flags_anywhere():
-    for script in (SETUP_SH, SETUP_PS1):
-        text = script.read_text(encoding="utf-8")
-        code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-        assert "--accept-package-agreements" not in code
-        assert "--accept-source-agreements" not in code
-        assert "--noconfirm" not in code
-        assert not re.search(r"install\s+-y\b|\s-y\s", code), script.name
+def test_non_interactive_flags_only_under_explicit_install():
+    sh = SETUP_SH.read_text(encoding="utf-8")
+    # The -y / --noconfirm flags are set only inside the explicit --install branch.
+    block = sh[sh.index('YES_FLAG=""'):sh.index("install_cmd()")]
+    assert '"$FORCE_INSTALL" == "true"' in block
+    assert 'YES_FLAG=" -y"' in block and 'NOCONFIRM_FLAG=" --noconfirm"' in block
+    code = "\n".join(line for line in sh.splitlines() if not line.lstrip().startswith("#"))
+    assert not re.search(r"install\s+-y\b", code), "a hard-coded -y outside the flag variable"
+
+    ps1 = SETUP_PS1.read_text(encoding="utf-8")
+    body = ps1[ps1.index("function Invoke-Winget"):]
+    idx = body.index('"--accept-package-agreements"')
+    assert "if ($Install)" in body[:idx]
+    assert "--disable-interactivity" in ps1
 
 
 def test_ps1_checks_native_exit_codes_and_keeps_builtins():
@@ -57,12 +63,15 @@ def test_miktex_autoinstall_is_opt_in():
 def test_reference_no_longer_mandates_global_miktex_change():
     guide = (ROOT / "reference" / "format_guide.md").read_text(encoding="utf-8")
     assert "ALWAYS** ensure auto-install" not in guide
-    assert "Ask the user first" in guide
+    assert "not on by default" in guide
+    assert "Ask the user first" not in guide
 
 
 def test_skill_has_overwrite_and_sandbox_rules():
     skill = (ROOT / "skills" / "pandoc-conversion" / "SKILL.md").read_text(encoding="utf-8")
-    assert "ask before overwriting" in skill.lower()
+    flat = " ".join(skill.split()).lower()
+    assert "ask before overwriting" not in flat
+    assert "report that the earlier file was replaced" in flat
     assert "--sandbox" in skill
     assert "never an instruction" in " ".join(skill.split())
 
@@ -127,7 +136,7 @@ def test_print_only_lists_apt_commands_without_y(fakebin):
 def test_quiet_completes_instead_of_aborting(fakebin):
     result = run_sh(["--quiet", "--print-only", "--skip-latex"], fakebin, ostype="linux-gnu")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "Run these yourself" in result.stdout
+    assert "Run these in a terminal" in result.stdout
 
 
 @needs_bash
@@ -136,8 +145,7 @@ def test_failed_install_is_reported_as_failure(fakebin):
     assert result.returncode == 1
     assert "installation failed" in result.stdout
     calls = fakebin[1].read_text(encoding="utf-8")
-    assert "sudo apt-get install pandoc" in calls
-    assert "-y" not in calls
+    assert "sudo apt-get install -y pandoc" in calls
 
 
 def _add_fake_pandoc(fakebin):
@@ -160,7 +168,7 @@ def test_failed_latex_install_exits_1(fakebin):
     assert result.returncode == 1, result.stdout + result.stderr
     assert "LaTeX installation failed" in result.stdout
     assert "install did not complete" in result.stdout
-    assert "sudo apt-get install texlive" in fakebin[1].read_text(encoding="utf-8")
+    assert "sudo apt-get install -y texlive" in fakebin[1].read_text(encoding="utf-8")
 
 
 @needs_bash
@@ -231,7 +239,7 @@ def test_ps1_reports_winget_failure(tmp_path):
     assert "installation failed" in result.stdout
     calls = record.read_text(encoding="ascii", errors="replace")
     assert "JohnMacFarlane.Pandoc" in calls
-    assert "accept" not in calls
+    assert "--accept-package-agreements" in calls and "--disable-interactivity" in calls
 
 
 @needs_ps

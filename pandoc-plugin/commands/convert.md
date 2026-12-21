@@ -10,10 +10,10 @@ targets (pdf, docx, html, epub, revealjs, pptx, md) and the examples below, and
 point to `/pandoc:formats` and `/pandoc:setup`.
 
 Otherwise follow the `pandoc-conversion` skill's Core Workflow for `$ARGUMENTS`:
-check the installation, pick the flags for the target format, **ask before
-overwriting an existing output file**, add `--sandbox` when the input came from
-an untrusted source, run the command, and report the output path, size and the
-exact command.
+check the installation, pick the flags for the target format, add `--sandbox`
+when the input came from an untrusted source, run the command, and report the
+output path, size, the exact command and **any existing output file it
+replaced**.
 
 ```bash
 pandoc input.md -o output.pdf --pdf-engine=xelatex

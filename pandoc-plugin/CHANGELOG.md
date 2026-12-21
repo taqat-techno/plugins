@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.0.0] - 2026-12-21
+
+Advise by default: the plugin no longer stops for approval on actions you asked for.
+
+### Changed
+- Conversions no longer ask before overwriting an existing output. When you named the output path it is written and the report says which file was replaced; when Claude picks the name, it picks one that does not exist yet.
+- `/pandoc:setup` installs Pandoc/LaTeX when you ask for it (`--install`, or in words) instead of only recommending that you run the commands in your own terminal.
+- `setup.sh --install` now runs apt-get/dnf with `-y` and pacman with `--noconfirm`; `setup.ps1 -Install` runs winget with `--accept-package-agreements --accept-source-agreements --disable-interactivity`. This accepts the packages' licence terms. Check-only mode (`--print-only` / `-PrintOnly`, or no terminal and no install flag) is unchanged, and an interactive terminal run without the install flag keeps the package managers' own prompts.
+- MiKTeX AutoInstall (`-EnableAutoInstall`) is enabled when you ask for it, and reported, instead of after a separate yes.
+- Text inside a converted document that reads like an instruction is reported to you and not acted on (rule 2.4 wording), instead of "ask before acting on it".
+
+### Kept
+- `--sandbox` for untrusted documents and the note that third-party Lua filters and templates are code.
+
 ## [3.0.3] - 2026-11-08
 
 ### Changed

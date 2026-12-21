@@ -5,14 +5,14 @@
 #   powershell -ExecutionPolicy Bypass -File setup.ps1 [-SkipLatex] [-Quiet]
 #       [-PrintOnly] [-Install] [-EnableAutoInstall]
 #
-# Consent rules:
-#   - Nothing is installed without the user's go-ahead. winget runs WITHOUT
-#     --accept-package-agreements / --accept-source-agreements, so the user
-#     reads and accepts the licence terms themselves.
-#   - When stdin is not a terminal (for example when Claude runs this script),
-#     the script only checks and PRINTS the install commands for the user to run
-#     in their own terminal, then exits 0. -Install overrides that; -PrintOnly
-#     forces it.
+# Modes:
+#   - -Install: the user asked for the installation. winget runs with
+#     --accept-package-agreements --accept-source-agreements
+#     --disable-interactivity, because nobody can answer its prompts from
+#     Claude's shell. Running with -Install accepts the packages' licence terms.
+#   - In a terminal without -Install: winget shows its own licence prompt.
+#   - When stdin is not a terminal and -Install is absent, or with -PrintOnly:
+#     the script only checks and PRINTS the install commands, then exits 0.
 #   - Enabling MiKTeX on-the-fly package installation changes persistent MiKTeX
 #     configuration for this user, so it happens only with -EnableAutoInstall.
 #
@@ -62,8 +62,13 @@ function Invoke-Winget([string]$id) {
         Write-Fail "winget is not available. Install manually (see the URL below)."
         return $false
     }
+    $wingetArgs = @("install", "--id", $id, "-e")
+    if ($Install) {
+        # -Install means the user asked for the install: no prompts to answer.
+        $wingetArgs += @("--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity")
+    }
     # Out-Host keeps winget's text out of this function's return value.
-    & $winget.Source install --id $id -e | Out-Host
+    & $winget.Source @wingetArgs | Out-Host
     return ($LASTEXITCODE -eq 0)
 }
 
@@ -80,8 +85,8 @@ Write-Status "============================================" "White"
 Write-Status "   Pandoc Plugin - Setup" "White"
 Write-Status "============================================" "White"
 if (-not $mayInstall) {
-    Write-Status "Check-only mode: nothing will be installed. Run the printed commands" "Yellow"
-    Write-Status "yourself in a terminal (or re-run this script there) to install." "Yellow"
+    Write-Status "Check-only mode: nothing will be installed. Re-run with -Install to" "Yellow"
+    Write-Status "install, or run the printed commands in a terminal." "Yellow"
 }
 Write-Status ""
 
@@ -95,7 +100,7 @@ if ($pandocPath) {
     $version = & $pandocPath --version | Select-Object -First 1
     Write-Ok "Pandoc found: $version ($pandocPath)"
 } elseif ($mayInstall) {
-    Write-Warn "Pandoc not found. Installing with winget (you will be asked to accept its terms)..."
+    Write-Warn "Pandoc not found. Installing with winget..."
     if (Invoke-Winget "JohnMacFarlane.Pandoc") {
         $pandocPath = Find-Exe $pandocCandidates "pandoc"
     }
@@ -152,7 +157,7 @@ if ($latexPath) {
 
     Write-Status ""
     if ($EnableAutoInstall -and $mayInstall) {
-        Write-Status "Step 3: Enabling MiKTeX on-the-fly package installation (user consented)..."
+        Write-Status "Step 3: Enabling MiKTeX on-the-fly package installation (-EnableAutoInstall)..."
         if (Test-Path -LiteralPath $initexmf) {
             & $initexmf --set-config-value="[MPM]AutoInstall=1"
             if ($LASTEXITCODE -eq 0) { Write-Ok "MiKTeX AutoInstall enabled" }
@@ -199,7 +204,7 @@ Write-Status ""
 Write-Status "Step 4: Summary"
 
 if ($pending.Count -gt 0) {
-    Write-Status "Run these yourself in a terminal to install what is missing:" "Yellow"
+    Write-Status "Run these in a terminal (or re-run with -Install) to install what is missing:" "Yellow"
     foreach ($cmd in $pending) { Write-Status "  $cmd" "White" }
     Write-Status "Then open a new terminal and run: pandoc --version" "Yellow"
     exit 0
