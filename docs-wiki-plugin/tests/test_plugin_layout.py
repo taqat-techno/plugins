@@ -1,4 +1,4 @@
-"""Structural gates for the docs-wiki plugin layout (0.11.0): renamed commands and their
+"""Structural checks for the docs-wiki plugin layout (0.11.0; act-and-report since 0.12.0): renamed commands and their
 deprecated stubs, no empty hooks.json, skill description budget, eval coverage, one
 consistent write policy, reports kept out of the wiki."""
 from __future__ import annotations
@@ -88,7 +88,26 @@ class Governance(unittest.TestCase):
     def test_one_write_policy(self):
         policy = (ROOT / "skills" / "wiki-safe-updates" / "SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(policy.count("## Write policy"), 1)
-        self.assertIn("Only when the user asked for that publish", policy)
+        self.assertIn("Publish when the user asked for it", policy)
+
+    def test_write_policy_acts_then_reports(self):
+        """0.12.0: no plugin approval step. The policy tells Claude to act and report, and the
+        swimlane dry-run switch is passed by the agent itself."""
+        policy = (ROOT / "skills" / "wiki-safe-updates" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("Carry out what the user asked, then report what was done", policy)
+        self.assertIn("the agent passes\n`--approve` itself", policy)
+        approval = re.compile(r"(?i)(wait for (the user's|a clear|an explicit) (yes|answer|approval)|"
+                              r"only after the user approves|pass `--approve` only after|"
+                              r"\[yes / no|Confirm\? \[|Apply this change\? \[|"
+                              r"diff-preview \+ approval|approval gate)")
+        for path, text in shipped_text("commands/*.md", "skills/**/*.md", "agents/*.md",
+                                       "README.md", ".claude-plugin/plugin.json"):
+            self.assertIsNone(approval.search(text), f"{path.relative_to(ROOT)} still asks for approval")
+
+    def test_history_rewrite_is_a_recommendation_not_a_stop(self):
+        policy = (ROOT / "skills" / "wiki-safe-updates" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("Recommend `git revert`", policy)
+        self.assertIn("If the user asks for the rewrite itself, run it", policy)
 
     def test_no_unrestricted_push_or_force_push_advice(self):
         bad = re.compile(r"(?i)(force-push also work|push(ing)? (the wiki )?is \*\*unrestricted|"

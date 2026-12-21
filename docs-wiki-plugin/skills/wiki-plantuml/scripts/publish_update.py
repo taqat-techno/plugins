@@ -4,9 +4,10 @@ Orchestrate the swimlane publish: validate -> preview (diff + pending actions) -
 on --approve ONLY: render -> (Azure attach | GitHub stage) -> embed (page write).
 
 Owned by the docs-wiki `wiki-plantuml` skill. This is the single entry the /wiki-swimlane
-command drives. It composes the sibling helper scripts and enforces the governance gate.
+command drives. It composes the sibling helper scripts. --approve is the dry-run switch:
+the agent passes it itself when the user asked for the publish.
 
-Governance / safety:
+Dry-run default / safety:
   - The --approve check comes BEFORE every side effect. A run without --approve (the
     default) is a pure preview: it makes NO network call (no Azure attachment upload),
     stages NO image into the wiki clone, and does NOT write the page. The only write is
@@ -23,7 +24,7 @@ Governance / safety:
     PLANTUML_JAR) or a `plantuml` executable on PATH - see render_puml.py.
   - Idempotent: a no-op .puml change produces no diff.
   - Never commits or pushes: after --approve the git commit/push (or live page publish)
-    remains a deliberate step routed through wiki-safe-updates.
+    is a separate step (see wiki-safe-updates).
 
 Pipelines by flavour (side effects happen only with --approve):
   github  -> render PNG, copy into the OWNER/REPO.wiki.git sibling clone /images, embed.
@@ -80,7 +81,7 @@ def die(msg: str, code: int = 1) -> NoReturn:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(description="Publish a swimlane through the governance gate.")
+    ap = argparse.ArgumentParser(description="Publish a swimlane (a dry run unless --approve is passed).")
     ap.add_argument("--page", required=True, help="the wiki .md page to embed into")
     ap.add_argument("--flavour", required=True, choices=["github", "azure", "gitlab", "mkdocs"])
     ap.add_argument("--puml", required=True, help="the swimlane .puml source")
@@ -232,7 +233,7 @@ def main(argv: list[str] | None = None) -> int:
     fmt = args.format or ("svg" if args.flavour in ("gitlab", "mkdocs") else "png")
     artifact_name = f"{Path(args.puml).stem}.{fmt}"  # swimlane-<epic>-<slug>.<fmt>
 
-    # --- approval gate: FIRST, before any upload / staging / page write ---
+    # --- dry-run switch: FIRST, before any upload / staging / page write ---
     if not args.approve:
         with tempfile.TemporaryDirectory(prefix="docs-wiki-swimlane-") as tmp:
             render(args, fmt, Path(tmp))  # proves the source renders; output discarded
@@ -242,8 +243,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Pending actions on --approve:")
         for action in pending_actions(args, artifact_name):
             print("  - " + action)
-        print("Reviewed the diff above? Re-run with --approve to perform them "
-              "(routed through wiki-safe-updates).")
+        print("Re-run with --approve to perform them.")
         return 0
 
     print("--approve set: render -> attach/stage -> embed.")
@@ -269,9 +269,9 @@ def main(argv: list[str] | None = None) -> int:
     if run(embed_command(args, artifact_name, dry_run=False)).returncode != 0:
         die("embed_swimlane.py failed.")
 
-    print("\nRoute the commit through wiki-safe-updates. For github: commit+push from the "
-          ".wiki clone. For azure/gitlab/mkdocs: commit/publish the page edit.")
-    # Intentionally does NOT auto-push: the actual git push remains a deliberate, gated action.
+    print("\nNext (wiki-safe-updates write policy): for github, commit+push from the "
+          ".wiki clone; for azure/gitlab/mkdocs, commit/publish the page edit.")
+    # Does not push: commit/push is a separate step, done when the user asked for the publish.
     return 0
 
 

@@ -244,7 +244,7 @@ Exception: a high-fidelity architecture diagram that needs custom layout / custo
 - **Never** include secrets, tokens, credentials, real customer identifiers, or real internal hostnames in diagram labels.
 - **Never** include code path labels (file paths, function names, module names) in business diagrams.
 - **Never** introduce new shapes beyond the vocabulary.
-- **Never** introduce new colour classes beyond the four-class palette without surfacing the proposal to the user.
+- **Never** introduce new colour classes beyond the four-class palette unless the user asked for them; mention a needed class in the report instead.
 - **Never** keep a stale PNG alongside the live Mermaid source.
 - **Never** duplicate the single master swimlane onto a child/journey page — it lives once on the workflow hub.
 - **Never** let a diagram introduce a business rule/branch/outcome absent from the source/spec page — diagrams transcribe, they do not author.

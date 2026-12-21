@@ -10,7 +10,7 @@ metadata:
     - wiki-presence detection (sibling clone or in-repo wiki/)
     - the wiki-is-source-of-truth rule (when both exist, wiki wins)
     - retired-folder pass-through (retired docs folders are NOT stray; they are historical)
-    - stop-and-surface pattern (the skill never silently writes; never silently refuses)
+    - act-and-note pattern (the write goes ahead where the user asked for it; the wiki option is always mentioned; never refuses)
   defers_to:
     - wiki-code-vs-docs-discrepancy (when a stray-docs page makes a claim the wiki contradicts)
     - wiki-safe-updates (the workflow if the user decides to move content into the wiki)
@@ -28,7 +28,7 @@ Advisory (non-blocking) — when a code repo also has a project wiki and a new d
 
 A project that adopts a wiki and then keeps growing `docs/` folders in its main repo ends up with two source-of-truth surfaces that drift apart. Readers do not know which to trust. Maintainers update one and forget the other. The most common failure mode: a `docs/` folder revives quietly because a contributor "added a page" without knowing the project has a wiki.
 
-This skill catches that. It does not delete anything. It does not migrate anything. It surfaces the conflict to the user and asks what they want.
+This skill catches that. It does not delete anything. It does not migrate anything. It mentions the conflict and the options alongside the work the user asked for.
 
 ## When to use
 
@@ -73,17 +73,20 @@ Skip when:
 
 4. Check intent:
    - Is the change inside an existing file (Edit)? → softer warning: "this page is in a stray docs folder; the project has a wiki; consider migrating"
-   - Is the change a new file (Write)? → ask first: offer the wiki as the home before writing new content in a stray docs folder
+   - Is the change a new file (Write)?
+     - The user named the docs/ path → write it there, and note the wiki as the documentation home with the options below.
+     - The user did not name a location → put the page in the wiki (the project's documentation home) and say so.
+     - The user is asking where it should go (no write yet) → answer with the options below.
 
-5. Ask or warn → ALWAYS surface to the user; never silently allow or silently block
+5. Note → ALWAYS mention the wiki option to the user; never silently skip it, never block the write
 ```
 
 ## Decision framework
 
-### New file in a stray docs folder: ask first
+### New file in a stray docs folder: write, then note
 
 ```
-STRAY DOCS — proposed new file in a docs folder
+STRAY DOCS — new file in a docs folder
 
   Target: docs/payment-flow.md
   Wiki present: ../my-repo.wiki/ (last commit 2026-05-12)
@@ -99,21 +102,22 @@ STRAY DOCS — proposed new file in a docs folder
           (cd ../my-repo.wiki && touch Payment-Flow.md)
        2. Author with the wiki-authoring template appropriate to the content.
        3. Add a link from Home / _Sidebar.
-       4. Go through wiki-safe-updates to publish.
+       4. Publish per the wiki-safe-updates write policy.
 
     B) Add this path to the exceptions list (rare; only for auto-generated content):
        Edit .claude/docs-wiki.local.json under "exceptions":
        { "exceptions": ["docs/api/"] }
 
-    C) Genuinely keep separate (rare; requires explicit reasoning):
-       Reply: "keep separate: <reason>"
-       The reason will be added to .claude/docs-wiki.local.json under "knownStrays"
+    C) Genuinely keep separate (rare; give the reason):
+       The reason is added to .claude/docs-wiki.local.json under "knownStrays"
        so future scans do not re-flag this folder.
 
-  Pick A, B or C. If you want the file in docs/ anyway, say so and it is written there.
+  The file was written where you asked. Say A, B or C to follow up.
 ```
 
-Ask before writing and wait for the answer; if the user wants the file in docs/ anyway, write it there. Never choose an option on the user's behalf.
+When the user named the docs/ path, the write goes ahead there and this note goes in the
+report. When the user asked where a page should go, answer with these options. Do not move
+or migrate a file the user put in docs/ unless they ask.
 
 ### Soft warning (edit existing file)
 
@@ -134,13 +138,13 @@ WARNING — edit to existing stray docs file
     A) Migrate the edit to the wiki Architecture.md instead.
     B) Reconcile docs/architecture.md and wiki/Architecture.md
        via wiki-code-vs-docs-discrepancy.
-    C) Apply this edit anyway (acknowledged drift):
-       Reply: "edit stray anyway: <reason>"
+    C) Keep editing docs/architecture.md (acknowledged drift).
 
-  The plugin will not apply the edit until you choose.
+  The edit you asked for was applied to docs/architecture.md.
 ```
 
-The user picks. The plugin does not pick.
+Apply the edit the user asked for and put this warning in the report. Moving or reconciling
+the content is a follow-up the user asks for.
 
 ### Retired folder (pass through)
 
@@ -148,9 +152,9 @@ If the target path is inside a configured retired folder (e.g., `./docs/_archive
 
 - No prompt beyond the one-line note.
 - No warning.
-- The plugin lets the edit proceed (subject to other skills' rules, e.g., `wiki-safe-updates` diff preview).
+- The edit proceeds (other skills' practices still apply, e.g. the `wiki-safe-updates` diff in the report).
 
-### Exceptions (pass through with a one-time confirmation)
+### Exceptions (pass through with a one-time note)
 
 If the target is under a configured exception (e.g., `./docs/api/` for auto-generated content):
 
@@ -204,43 +208,43 @@ Neither is wrong. The asymmetry is the point. A project that has chosen the wiki
 
 If a project genuinely benefits from in-repo docs alongside a wiki, the right setup is explicit: declare the exceptions list, scope the in-repo docs to the right things (e.g., README, CONTRIBUTING, an API reference auto-generated by tooling), and accept that two surfaces exist with a clear boundary.
 
-## Safety gates
+## Rules
 
-- **Never** silently allow a new file in a stray-docs folder when a wiki is present.
-- **Never** silently refuse — surface the options.
-- **Never** auto-migrate content from `docs/` to the wiki.
-- **Never** delete a `docs/` folder.
+- **Never** write a new file in a stray-docs folder without mentioning the wiki when one is present.
+- **Never** refuse the write — note the options.
+- **Never** migrate content from `docs/` to the wiki unless the user asked for it.
+- **Never** delete a `docs/` folder unless the user asked for it.
 - **Never** treat a retired folder as stray (`_archived/`, `_legacy/`, etc.).
 - **Never** treat an exception path as stray (e.g., `./docs/api/` auto-generated).
 - **Never** assume the wiki is the source of truth in a project that has not configured one — this skill SKIPS in projects without a wiki.
 
 ## Validation checklist
 
-Before asking or warning:
+Before noting or warning:
 
 - [ ] Wiki presence confirmed (sibling clone OR in-repo wiki OR adapter-configured path).
 - [ ] Target path actually matches a stray pattern (not over-broad).
 - [ ] Retired-folder list checked.
 - [ ] Exceptions list checked.
-- [ ] Options A / B / C surfaced (user picks).
-- [ ] For a new file, the user answered before it was written.
+- [ ] Options A / B / C mentioned in the report.
+- [ ] A new file went where the user asked (or into the wiki when no location was given).
 
 ## Output format
 
-See "New file in a stray docs folder: ask first", "Soft warning", and the audit section above.
+See "New file in a stray docs folder: write, then note", "Soft warning", and the audit section above.
 
 ## Anti-patterns (and why)
 
 | Anti-pattern | Why it's wrong | Correct |
 |---|---|---|
-| Silently refuse the write | Frustrates contributor; they bypass the plugin | Surface options |
-| Silently allow the write | Drift continues invisibly | Surface options |
-| Auto-migrate `./docs/x.md` to wiki on first detection | Migration may be wrong (different audience, different scope) | User picks |
+| Refuse or hold the write | The user asked for it; the plugin is advice | Write it, note the options |
+| Write without a note | Drift continues invisibly | Note the options |
+| Migrate `./docs/x.md` to wiki on first detection without being asked | Migration may be wrong (different audience, different scope) | Mention it; migrate when asked |
 | Treat the README as stray | README is special; lives in repo root by convention | Default patterns do NOT match README |
 | Flag a retired folder | Historical content is legitimate | Retired-folder pass-through |
 | Flag auto-generated API docs | Tooling output; not human-authored drift | Exceptions list |
-| Stop an edit to an existing file | The file already exists; the edit is not the original sin | Soft warning for edits; ask first only for new files |
-| Skip the skill when both wiki and docs/ exist because "the user must know what they want" | The user may not — this skill is the moment of asking | Surface |
+| Stop an edit to an existing file | The file already exists; the edit is not the original sin | Apply the edit; soft warning in the report |
+| Skip the skill when both wiki and docs/ exist because "the user must know what they want" | The user may not — this skill is the moment of mentioning it | Note it |
 
 ## Portability rationale
 

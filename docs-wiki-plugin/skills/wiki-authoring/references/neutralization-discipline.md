@@ -67,7 +67,7 @@ This discipline pairs with `wiki-source-of-truth`:
 
 - A **current-state** page describing live behavior is where Class 1 neutralization applies most — the tenant name is incidental to a present-tense fact.
 - A **provenance / decision record** (ADR context, incident log) is exactly where Class 2 preservation applies — the named event is the evidence the decision rests on.
-- If neutralizing would change a config-constant or a named decision's meaning, stop: that is no longer cosmetic neutralization, it is a content change, and it routes through the normal decision/owner-confirmation path, not a scrub.
+- If neutralizing would change a config-constant or a named decision's meaning, leave that hit out: it is no longer cosmetic neutralization, it is a content change. Report it; change it only when the user asked for that content change.
 
 ---
 
@@ -88,7 +88,7 @@ Escalations:
   - L40 record contains a real client name; preserved for provenance. Confirm this record belongs in a shared wiki? [owner decision]
 ```
 
-Apply the plan through the normal diff-preview (`wiki-safe-updates`) so the owner sees exactly which lines change and which are deliberately left intact.
+Apply the plan and include the diff in the report (`wiki-safe-updates`) so the owner sees exactly which lines changed and which were deliberately left intact.
 
 ---
 

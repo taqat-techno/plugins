@@ -23,7 +23,7 @@ metadata:
     - azure-devops-wiki spaces-vs-hyphens slug risk (dashed relative links break on hyphen-titled pages)
   defers_to:
     - wiki-link-validation (the audit that enforces these rules at scan time; owns the resolution-based audit that proves a page-ID link actually resolves)
-    - wiki-safe-updates (the workflow that applies any structural change; owns the approval/diff gate plus the repoint ordering for move/rename/delete)
+    - wiki-safe-updates (the workflow that applies any structural change; owns the write policy, the diff in the report and the repoint ordering for move/rename/delete)
     - wiki-code-vs-docs-discrepancy (when structural changes contradict code-side documentation)
     - project owner (the user picks the wiki flavour and resolves naming collisions)
 ---
@@ -233,14 +233,14 @@ The wiki repo has its own `git push`, its own commit history, its own branch (de
 
 `/docs-wiki:init` checks for the sibling clone; if missing, prints the exact clone command and stops.
 
-## Safety gates
+## Safety rules
 
 - **Never** create a wiki page whose basename collides with an existing page (GitHub Wiki) — refuse and surface.
 - **Never** restructure the wiki to use tree namespaces on GitHub Wiki (folders → URL collisions).
 - **Never** use numeric prefixes in filenames.
 - **Never** use `.md` extensions in internal links on GitHub Wiki.
-- **Never** push the wiki repo except under the `wiki-safe-updates` write policy (only when the user asks for that publish).
-- **Never** modify `_Sidebar.md` or `Home.md` without diff preview (per `wiki-safe-updates`).
+- Push the wiki repo under the `wiki-safe-updates` write policy (when the user asked for the publish; report the commit).
+- Show the diff for every `_Sidebar.md` or `Home.md` change in the report (they change navigation for every reader).
 - **Never** leave a parent/section as a blank or link-only folder — every parent is a real hub page (and a hub never restates a child's authoritative rules).
 - **Never** emit a relative `[text](/Dashed-Path)` link to a hyphen-titled page on `azure-devops-wiki` — use the page-ID URL form and validate by resolution (defer the audit to `wiki-link-validation`).
 - **Never** call `pagemoves` without `newOrder` (HTTP 500), and **never** delete a section page that still has children (move children out first).
@@ -336,7 +336,7 @@ The `azure-devops` MCP has **no move and no delete tool**. REST is required for 
 
 - **Move via REST.** `POST .../wiki/wikis/{id}/pagemoves` with body `{path, newPath, newOrder}`. **`newOrder` is MANDATORY** — omitting it returns HTTP 500 `"Nullable object must have a value."` A move/rename of a parent re-paths all of its descendants.
 - **Delete via REST, childless only.** `DELETE .../pages?path=<enc>` operates on a **childless** page. Move children out first; a section is a real page, so there is no "delete an empty folder" — deleting a section deletes a real page.
-- **Azure NEVER auto-repoints inbound links** on a move or rename. Every inbound reference (other pages, landing/index pages, intra-page anchors) must be repointed deterministically. Defer the repoint workflow, its approval gate, and the replacement ordering to `wiki-safe-updates`.
+- **Azure NEVER auto-repoints inbound links** on a move or rename. Every inbound reference (other pages, landing/index pages, intra-page anchors) must be repointed deterministically. Defer the repoint workflow, its plan, and the replacement ordering to `wiki-safe-updates`.
 - **The page-tree REST omits page id.** `GET .../wiki/wikis/{id}/pages?path=/&recursionLevel=full` returns the tree **without** page `id`; fetch each id per page (`GET .../pages?path=<enc>`) before building page-ID links or a `pagemoves` worklist.
 
 ### Slug convention risk: spaces vs hyphens (`azure-devops-wiki`)
@@ -348,7 +348,7 @@ See `wiki-mermaid` → Platform compatibility for the matching Azure DevOps Merm
 ## Cross-references
 
 - `wiki-link-validation` — enforces these rules during audit; owns the resolution-based audit that proves a page-ID link actually resolves (not just that the API path exists).
-- `wiki-safe-updates` — the workflow for applying structural changes; owns the approval/diff gate and the repoint ordering for move/rename/delete (specific-child-paths first, bare-parent path last).
+- `wiki-safe-updates` — the workflow for applying structural changes; owns the write policy, the plan/diff and the repoint ordering for move/rename/delete (specific-child-paths first, bare-parent path last).
 - `wiki-authoring` — content patterns inside the structure this skill defines.
 - `wiki-vs-stray-docs` — refuses to create `docs/` folders that compete with the wiki.
 - `wiki-code-vs-docs-discrepancy` — applied when wiki claims contradict the code.

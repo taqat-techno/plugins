@@ -1,7 +1,7 @@
 {
   "name": "docs-wiki",
-  "version": "0.11.4",
-  "description": "Conventions, templates and read-only audits for a project wiki: GitHub Wiki sibling repos, in-repo wiki/ folders, GitLab, Azure DevOps and MkDocs. Flat-namespace and link rules, page templates, Mermaid and PlantUML swimlane authoring with a preview-first publish pipeline, link and collision audits, and code-vs-wiki drift reports that never pick a side. One write policy: publish only on request, no history rewrites, per-target deletes. No hooks.",
+  "version": "0.12.0",
+  "description": "Conventions, templates and read-only audits for a project wiki: GitHub Wiki sibling repos, in-repo wiki/ folders, GitLab, Azure DevOps and MkDocs. Flat-namespace and link rules, page templates, Mermaid and PlantUML swimlane authoring with a preview-first publish pipeline, link and collision audits, and code-vs-wiki drift reports that never pick a side. One write policy: act on the request and report (publish when asked, revert over history rewrites, deletes resolved to named pages). No hooks.",
   "author": {
     "name": "TAQAT Techno",
     "email": "info@taqatechno.com",

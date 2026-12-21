@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Offline tests for the --approve gate in skills/wiki-plantuml/scripts/publish_update.py.
+"""Offline tests for the --approve dry-run switch in skills/wiki-plantuml/scripts/publish_update.py.
+(Since 0.12.0 the agent passes --approve itself when the user asked for the publish; the
+script's default stays a dry run.)
 
 Contract (WIKI-P0-01):
   * without --approve: zero network calls (no upload_attachment.py), no image staged

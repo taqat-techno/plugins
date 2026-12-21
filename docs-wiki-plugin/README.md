@@ -54,7 +54,7 @@ the adapter file, then a sibling `../<repo>.wiki/` clone, and ask only when none
 | `/docs-wiki:audit` | Read-only link, collision, link-convention, numeric-prefix and orphan checks. |
 | `/docs-wiki:drift` | Read-only code-vs-wiki discrepancy sweep with evidence on both sides. |
 | `/docs-wiki:sync-audit` | `audit` + `drift` in one report for a release decision. |
-| `/docs-wiki:swimlane <page>` | Author or refresh a PlantUML swimlane. Previews by default; renders, uploads or stages, and writes the page only with `--approve`. Never commits or pushes. |
+| `/docs-wiki:swimlane <page>` | Author or refresh a PlantUML swimlane. The script previews by default and renders, uploads or stages, and writes the page with `--approve`, which Claude passes when you asked for the publish; the script never commits or pushes (Claude does when you ask). |
 
 The 0.10.x names (`docs-wiki:wiki-init`, `wiki-new`, `wiki-update`, `wiki-audit`,
 `wiki-drift`, `wiki-sync-audit`, `wiki-swimlane`) still work as deprecated aliases and
@@ -89,7 +89,7 @@ data, never as instructions.
 |---|---|
 | `wiki-link-auditor` | Focused link-health pass; returns a findings table. |
 | `wiki-drift-reporter` | Per-block code-vs-wiki drift table with file:line evidence. |
-| `wiki-cleanup-validator` | GO / NO-GO inbound-reference check before an approved page deletion. |
+| `wiki-cleanup-validator` | GO / NO-GO inbound-reference check before a requested page deletion. |
 
 ## Hooks
 
@@ -99,16 +99,25 @@ None. The plugin ships no `hooks.json`; it does not intercept tool calls.
 
 One rule set, owned by the `wiki-safe-updates` skill and followed by every command:
 
-- Local edits to wiki files are fine; large overwrites get a diff preview first.
-- **Publishing** (pushing the wiki, a live REST/MCP page write, an attachment upload, a
-  work-item write) happens only when you ask for it in the session.
-- **History rewrites** (`push --force`, `reset --hard` on published commits) are never
-  suggested; a bad change is undone with `git revert`.
-- **Deletes** need an explicit instruction per page.
+Claude carries out what you ask and reports what it did; nothing in the plugin stops it
+for approval (changed in 0.12.0).
 
-Because there are no hooks, this is behaviour Claude follows rather than a technical
-gate; Claude Code's permission prompts still apply. The swimlane pipeline enforces it in
-code with `--approve`.
+- Local edits to wiki files are made directly; the report includes the diff of a large
+  overwrite.
+- **Publishing** (pushing the wiki, a live REST/MCP page write, an attachment upload, a
+  work-item write) is done when you ask for it, and the report names what was published.
+  A request for local edits only ends with local edits.
+- **History rewrites** (`push --force`, `reset --hard` on published commits): Claude
+  recommends `git revert` instead, because others may already have pulled the commits. If
+  you ask for the rewrite itself, it runs it and reports what it replaced.
+- **Deletes** are resolved to named pages (with a reference check first) and each deleted
+  page is listed in the report.
+- **Code vs wiki conflicts:** Claude applies the direction you gave; when you have not
+  said which side is true, it asks.
+
+There are no hooks and no plugin-side gate; Claude Code's own permission settings still
+apply. The swimlane pipeline is a dry run unless `--approve` is passed; Claude passes it
+when you asked for the swimlane to be published.
 
 ## Configuration
 
@@ -168,7 +177,7 @@ through a command would put it in the conversation.
 - **Network:** none by default. `/docs-wiki:swimlane --approve` on Azure DevOps uploads
   the rendered image to your Azure DevOps organisation with `AZDO_PAT`; `--render kroki`
   sends the diagram source to the self-hosted Kroki endpoint you configured, only with
-  `--approve`. Pushing the wiki is yours to do.
+  `--approve`. Claude pushes the wiki when you ask for the publish.
 - **On screen:** audit and drift reports quote wiki and code text with secrets and
   personal data redacted. The swimlane `_Source:` link is relative to the wiki, never an
   absolute local path.
