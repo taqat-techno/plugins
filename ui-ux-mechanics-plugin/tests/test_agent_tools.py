@@ -1,7 +1,8 @@
-"""Least-privilege `tools:` for the agents (ECO-19 / UIUX-P2-04).
+"""`tools:` fit each agent's job (ECO-19 / UIUX-P2-04, PLUGIN_STANDARDS 3.1).
 
-Without a `tools:` line an agent inherits every tool, so a reviewer documented
-as "produces a report" could edit files and call Figma write tools.
+Without a `tools:` line an agent inherits every tool. The reviewer reports, so it
+holds only Figma reads; the wireframe builder pushes to Figma itself, so it holds
+the Figma write tools its job needs.
 """
 import re
 import unittest
@@ -35,11 +36,17 @@ class AgentToolsTests(unittest.TestCase):
             self.assertTrue(t.startswith("mcp__plugin_figma_figma__"), t)
             self.assertFalse(t.endswith(FIGMA_WRITES), t)
 
-    def test_wireframe_builder_has_no_figma_writes_or_edit(self):
+    def test_wireframe_builder_pushes_to_figma_itself(self):
         tools = _tools("wireframe-builder")
         self.assertIn("Write", tools)
         self.assertNotIn("Edit", tools)
-        self.assertFalse([t for t in tools if t.startswith("mcp__")])
+        mcp = [t for t in tools if t.startswith("mcp__")]
+        for t in mcp:
+            self.assertTrue(t.startswith("mcp__plugin_figma_figma__"), t)
+        for name in ("generate_figma_design", "generate_diagram", "get_screenshot"):
+            self.assertIn("mcp__plugin_figma_figma__" + name, tools)
+        body = (AGENTS / "wireframe-builder.md").read_text(encoding="utf-8")
+        self.assertNotIn("after the user approves", body)
 
 
 if __name__ == "__main__":

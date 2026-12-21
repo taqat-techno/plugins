@@ -61,17 +61,21 @@ class Surface(unittest.TestCase):
             self.assertLessEqual(len(desc), 1024, path.parent.name)
             self.assertNotIn("<example>", desc)
 
-    def test_figma_write_approval_gate(self):
+    def test_figma_write_states_target_then_acts(self):
         mech = (ROOT / "skills" / "figma-mcp-mechanics" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("## User approval before any write", mech)
-        gate = mech.split("## User approval before any write", 1)[1].split("\n## ", 1)[0]
-        self.assertIn("probe", gate)
-        self.assertLess(mech.index("## User approval before any write"),
+        self.assertIn("## Before the first write", mech)
+        section = mech.split("## Before the first write", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("probe", section)
+        self.assertIn("not as a stop", section)
+        self.assertNotIn("explicit yes", mech)
+        self.assertLess(mech.index("## Before the first write"),
                         mech.index("## The fifteen mechanics"))
         wf = (ROOT / "skills" / "figma-workflow" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("Every Write row needs the user's approval first", wf)
+        self.assertIn("Every Write row is made when the user asked for that change", wf)
+        self.assertNotIn("wait for a yes", wf)
         cmd = (ROOT / "commands" / "toolkit.md").read_text(encoding="utf-8")
-        self.assertIn("User approval before any write", cmd)
+        self.assertIn('"Before the first write"', cmd)
+        self.assertNotIn("explicit yes", cmd)
 
     def test_figma_content_is_data(self):
         for rel in ("skills/figma-mcp-mechanics/SKILL.md", "skills/figma-workflow/SKILL.md",

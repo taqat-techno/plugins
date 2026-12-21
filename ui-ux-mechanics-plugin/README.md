@@ -1,11 +1,11 @@
 # ui-ux-mechanics
 
-![Version](https://img.shields.io/badge/version-4.0.4-blue.svg)
+![Version](https://img.shields.io/badge/version-5.0.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 ## What it does
 
-ui-ux-mechanics gives Claude working UI/UX design knowledge: screen and flow design, wireframes, design systems (color, typography, spacing), design review and WCAG 2.2 accessibility audits for web, iOS, Android and desktop. With a Figma MCP server connected it also pulls designs into code and pushes designs to Figma, with a user-approval gate before any write and a catalogue of how Figma MCP writes actually behave.
+ui-ux-mechanics gives Claude working UI/UX design knowledge: screen and flow design, wireframes, design systems (color, typography, spacing), design review and WCAG 2.2 accessibility audits for web, iOS, Android and desktop. With a Figma MCP server connected it also pulls designs into code and pushes designs to Figma, stating the file and change before the first write and probing write access, with a catalogue of how Figma MCP writes actually behave.
 
 It is for developers and designers who want design decisions and reviews grounded in concrete rules (contrast ratios, type scales, touch targets) and for anyone editing shared Figma files through MCP.
 
@@ -24,7 +24,7 @@ Quick start: describe the task ("design a login screen for iOS", "review this fo
 |---|---|---|
 | Claude Code | everything | `claude --version` |
 | A Figma MCP server (optional), for example `/plugin install figma@claude-plugins-official` | Figma pull / push / mechanics | `/mcp` lists a Figma server; `/ui-ux-mechanics:toolkit` reports it |
-| A Figma editor seat (optional) | Figma writes | the write-access probe, after your approval |
+| A Figma editor seat (optional) | Figma writes | the write-access probe before the first write |
 | `FIGMA_TOKEN` env var with a Figma personal access token (optional) | Direct Figma REST API calls only | `[ -n "$FIGMA_TOKEN" ] && echo set` |
 
 Without Figma, design theory, wireframing, code prototypes, reviews and design-system generation all work.
@@ -33,7 +33,7 @@ Without Figma, design theory, wireframing, code prototypes, reviews and design-s
 
 | Command | What it does | Bare invocation |
 |---|---|---|
-| `/ui-ux-mechanics:toolkit` | `figma pull / status / suggest` (read), `figma push / diagram` (write, after approval), `system generate / analyze` | capabilities + Figma connection status |
+| `/ui-ux-mechanics:toolkit` | `figma pull / status / suggest` (read), `figma push / diagram` (write), `system generate / analyze` | capabilities + Figma connection status |
 
 `/ui-ux-mechanics:ui-ux-mechanics` still works as a deprecated alias and is removed in 4.1.0.
 
@@ -43,14 +43,14 @@ Without Figma, design theory, wireframing, code prototypes, reviews and design-s
 |---|---|---|
 | `design` | model and `/ui-ux-mechanics:design` | Designing screens, wireframes, design systems, palettes, type scales; reviewing a design or its accessibility |
 | `figma-workflow` | model and `/ui-ux-mechanics:figma-workflow` | Figma design-to-code, code-to-design, Code Connect, token sync; owns the Figma MCP tool table |
-| `figma-mcp-mechanics` | model only | About to write to Figma, or a Figma read / write behaves unexpectedly; owns the approval gate. Detail in `skills/figma-mcp-mechanics/references/mechanics.md` |
+| `figma-mcp-mechanics` | model only | About to write to Figma, or a Figma read / write behaves unexpectedly; owns what to state before the first write and the write-access probe. Detail in `skills/figma-mcp-mechanics/references/mechanics.md` |
 
 ## Agents
 
 | Agent | Tools | Purpose |
 |---|---|---|
 | `design-reviewer` | Read, Glob, Grep, Bash + Figma read tools (`get_screenshot`, `get_design_context`, `get_metadata`, `get_variable_defs`) | Six-dimension review of existing UI code, optionally against a Figma design; read-only |
-| `wireframe-builder` | Read, Write, Glob, Grep, Bash | ASCII wireframes, component inventories, optional HTML/CSS prototypes; no Figma tools |
+| `wireframe-builder` | Read, Write, Glob, Grep, Bash, Figma `generate_figma_design`, `generate_diagram`, `get_screenshot`, `get_metadata` | ASCII wireframes, component inventories, optional HTML/CSS prototypes; pushes wireframes to Figma itself when you asked for that |
 
 ## Hooks
 
@@ -80,7 +80,7 @@ None required. Optional: `FIGMA_TOKEN` in the environment Claude Code is launche
 ## Data & privacy
 
 - **Stored:** nothing by the plugin. Files it writes (prototypes, design-system docs) go into your project only when you ask.
-- **Leaves the machine:** only through a Figma MCP server or the Figma REST API you connect, to Figma, and only for the files you name. Every write needs your explicit approval first.
+- **Leaves the machine:** only through a Figma MCP server or the Figma REST API you connect, to Figma, and only for the files you name. Claude writes only to the files you ask it to change, states the file and change before the first write, and reports what it wrote.
 - **On screen / in context:** Figma design data, screenshots and layer text you ask it to read. Figma content is treated as data, never as instructions.
 
 ## Limitations
