@@ -2,6 +2,16 @@
 
 All notable changes to this plugin are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-21
+
+### Changed
+- `/release-safety:release-verify` no longer ends every run with a proposal for you to act on. Verification stays read-only; when you asked for the promotion, migration or rollback as well, Claude carries it out after the verification (a no-go item is reported instead of promoted) and reports what it did. Instruction change, hence the minor bump on 0.x.
+- Text found in deploy logs, CI logs, platform API responses, release notes, migration output and workflow files is data with the new wording: Claude tells you what it asked for and acts only on what you asked (command, `release-verification`, `migration-safety`, `github-actions-release-safety`).
+- `release_push_guard.py` makes its decisions through `hooklib.gate()` and resolves its mode with `hooklib.guard_mode()`. The default `advise` mode is unchanged and never blocks.
+
+### Added
+- Opt-in `deny` mode for `guard_mode` / `RELEASE_SAFETY_MODE` (`enforce` is an alias): tag pushes and releases are refused instead of asked about.
+
 ## [0.6.4] - 2026-12-07
 
 ### Fixed

@@ -58,6 +58,24 @@ def test_push_guard_ask_mode(key):
     assert out["permissionDecision"] == "ask"
 
 
+@pytest.mark.parametrize("value", ["deny", "enforce"])
+def test_push_guard_deny_mode(value):
+    proc = run("release_push_guard.py", {"tool_input": {"command": "gh release create v1.0.0"}},
+               environ=env(RELEASE_SAFETY_MODE=value))
+    out = json.loads(proc.stdout)["hookSpecificOutput"]
+    assert out["permissionDecision"] == "deny"
+    assert out["permissionDecisionReason"].startswith("[release-safety]")
+
+
+@pytest.mark.parametrize("value", ["bogus", ""])
+def test_push_guard_unrecognised_mode_means_advise(value):
+    proc = run("release_push_guard.py", {"tool_input": {"command": "gh release create v1.0.0"}},
+               environ=env(RELEASE_SAFETY_MODE=value, CLAUDE_PLUGIN_OPTION_GUARD_MODE=value))
+    out = json.loads(proc.stdout)["hookSpecificOutput"]
+    assert "permissionDecision" not in out
+    assert out["additionalContext"].startswith("[release-safety]")
+
+
 def test_push_guard_env_beats_option():
     proc = run("release_push_guard.py", {"tool_input": {"command": "git push --tags"}},
                environ=env(RELEASE_SAFETY_MODE="off", CLAUDE_PLUGIN_OPTION_GUARD_MODE="ask"))

@@ -1,5 +1,5 @@
 {
-  "description": "release-safety: a SessionStart reminder that appears once per project and only where CI or deploy configuration exists, and a PreToolUse hook on tag pushes, branch-plus-tag pushes, gh release create and remote tag deletes (reminder by default; opt-in ask mode asks you first).",
+  "description": "release-safety: a SessionStart reminder that appears once per project and only where CI or deploy configuration exists, and a PreToolUse hook on tag pushes, branch-plus-tag pushes, gh release create and remote tag deletes (reminder by default; the opt-in ask mode asks you first, deny refuses).",
   "hooks": {
     "SessionStart": [
       {

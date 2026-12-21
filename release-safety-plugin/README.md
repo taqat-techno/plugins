@@ -10,8 +10,8 @@ discovered from the project, never assumed.
 
 It is for anyone who ships through CI to a hosted environment and wants "it's fixed" to mean
 "proven in the environment". **Nothing here deploys, migrates, tags or blocks on its own.**
-The skills and the command read and advise; the hooks remind, and only ask you to confirm
-when you turn on `ask` mode.
+The skills and the command verify and advise, and act when you ask them to; the hooks remind,
+and only ask you (or refuse) when you turn on `ask` (or `deny`) mode.
 
 ## Install
 
@@ -80,11 +80,11 @@ There are no agents.
 | Hook | Event / matcher | What it does | Can block? |
 |---|---|---|---|
 | `hooks/session_start_release_advisory.py` | `SessionStart` | In a project with CI or deploy configuration (`.github/workflows`, `.gitlab-ci.yml`, `azure-pipelines.yml`, `fly.toml`, `vercel.json`, `railway.json`, `Procfile`, release-tool configs, ...) it gives Claude one reminder to run `/release-safety:release-verify` and the check script. Once per project; silent elsewhere. | No |
-| `hooks/release_push_guard.py` | `PreToolUse` on `Bash\|PowerShell` | Spots a branch and tag pushed together, `git push --tags`/`--follow-tags`/`--mirror`, pushing a release tag (also `"$TAG"`, `tag <name>`, `v1`), force-moving a tag (`v1`, `latest`), `gh release create` (also with `-R`), and remote tag or release deletion, including inside `bash -c "..."` | Only in `ask` mode, by asking you; never denies |
+| `hooks/release_push_guard.py` | `PreToolUse` on `Bash\|PowerShell` | Spots a branch and tag pushed together, `git push --tags`/`--follow-tags`/`--mirror`, pushing a release tag (also `"$TAG"`, `tag <name>`, `v1`), force-moving a tag (`v1`, `latest`), `gh release create` (also with `-R`), and remote tag or release deletion, including inside `bash -c "..."` | Never by default. Only if you set `ask` (it asks you) or `deny` (it refuses) |
 
 In the default `advise` mode the push reminder is PreToolUse `additionalContext`, which
 Claude Code delivers with the tool result: the push has already happened when Claude reads
-it. Only `ask` mode stops the command first. The guard matches the command that runs, not
+it. Only the opt-in `ask` and `deny` modes stop the command first. The guard matches the command that runs, not
 text in quotes or commit messages.
 
 How it tells a tag from a branch, without running git:
@@ -105,9 +105,9 @@ job. Check its table offline with `python hooks/release_push_guard.py --self-tes
 
 | Setting | Where | Values | Default |
 |---|---|---|---|
-| `guard_mode` | plugin option (`/config`; reaches the hook as `CLAUDE_PLUGIN_OPTION_GUARD_MODE`) | `advise`, `ask`, `off` | `advise` |
+| `guard_mode` | plugin option (`/config`; reaches the hook as `CLAUDE_PLUGIN_OPTION_GUARD_MODE`) | `advise`, `ask`, `deny`, `off` (`enforce` means `deny`; an unrecognised value means `advise`) | `advise` |
 | `session_hint` | plugin option (`CLAUDE_PLUGIN_OPTION_SESSION_HINT`) | `true`, `false` | `true` |
-| `RELEASE_SAFETY_MODE` | environment variable set before starting Claude Code; overrides `guard_mode` | `advise`, `ask`, `off` | unset |
+| `RELEASE_SAFETY_MODE` | environment variable set before starting Claude Code; overrides `guard_mode` | `advise`, `ask`, `deny`, `off` | unset |
 | `RELEASE_SAFETY_HINT` | environment variable; `off` silences the SessionStart reminder | `off` | unset |
 
 To see the SessionStart reminder again in a project, delete

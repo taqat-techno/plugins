@@ -34,10 +34,12 @@ What counts as a tag ref (offline; the hook never runs git):
 Modes (strictest of the user setting and nothing else; there is no project override):
   advise (default)  hand Claude a reminder as PreToolUse additionalContext. Claude Code
                     delivers it with the tool result, so the command has already run.
-  ask               return permissionDecision "ask" so the user confirms before it runs.
+  ask               (opt-in) return permissionDecision "ask" so the user confirms first.
+  deny              (opt-in) refuse the command.
   off               do nothing.
 Set with the plugin option `guard_mode` (CLAUDE_PLUGIN_OPTION_GUARD_MODE) or the
-environment variable RELEASE_SAFETY_MODE, which wins.
+environment variable RELEASE_SAFETY_MODE, which wins. An unrecognised value means advise.
+Decisions go through hooklib.gate(); the default never stops the agent.
 
 Only the command that will run is matched: segments are split on unquoted ; && || | &
 and newlines, quotes are respected, `${...}` / `$(...)` are opaque words (their bodies are
@@ -55,7 +57,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor"))
 import hooklib  # noqa: E402
 
-MODES = ("off", "advise", "ask")
+MODES = ("off", "advise", "ask", "deny")
 
 MSG = {
     "tags-with-branch": "Branch and tag are pushed together, so the release workflow starts before the tests "
@@ -429,11 +431,7 @@ def current_branch(cwd: str | None) -> str | None:
 
 
 def _mode(env) -> str:
-    for key in ("RELEASE_SAFETY_MODE", "CLAUDE_PLUGIN_OPTION_GUARD_MODE"):
-        value = str(env.get(key, "")).strip().lower()
-        if value in MODES:
-            return value
-    return "advise"
+    return hooklib.guard_mode(env="RELEASE_SAFETY_MODE", environ=env)
 
 
 def decide(command: str, mode: str, branch: str | None = None) -> tuple[str, str] | None:
@@ -443,7 +441,7 @@ def decide(command: str, mode: str, branch: str | None = None) -> tuple[str, str
     if not rules:
         return None
     text = "[release-safety] " + " ".join(MSG[r] for r in rules[:2])
-    return ("ask" if mode == "ask" else "context"), text
+    return (mode if mode in ("ask", "deny") else "context"), text
 
 
 def main() -> int:
@@ -463,10 +461,10 @@ def main() -> int:
     if result is None:
         return 0
     kind, text = result
-    if kind == "ask":
-        hooklib.ask(text + " Approve only if this is intended.")
-    else:
+    if kind == "context":
         hooklib.context("PreToolUse", text)
+    else:
+        hooklib.gate(text, mode=kind)
     return 0
 
 
