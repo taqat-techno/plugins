@@ -16,8 +16,8 @@ role: "{ROLE}"
 # Process preset detected by /init (data/state_machine.json processPresets):
 # basic | agile | scrum | cmmi | custom-scrum-qc
 process: "{PROCESS_PRESET}"
-# Optional - how role/naming rule violations are handled: ask (default) | block | advise
-# enforcement: "ask"
+# Role/naming rule violations follow the plugin option guard_mode
+# (advise by default: a note, the write goes ahead | ask | deny | off).
 # Optional overrides of the preset's rules (inline JSON, or off):
 # roleRules: {"restrictedStates": {"Closed": {"allowedRoles": ["pm", "lead"]}}}
 # taskNaming: {"appliesTo": ["Task"], "prefixes": ["[Dev]", "[Front]"]}

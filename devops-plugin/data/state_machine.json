@@ -1116,7 +1116,7 @@
         }
       },
       "roleRules": {
-        "$comment": "Machine-readable rules the PreToolUse hook enforces. Violations -> permissionDecision 'ask' (profile 'enforcement: block' -> hard block). The hook cannot see the item's type on an update, so restrictedStates apply to any type moved to that state.",
+        "$comment": "Machine-readable team conventions the PreToolUse hook checks. A violation is a finding handed to the plugin's guard_mode (advise by default: a note, the write goes ahead; ask / deny / off when the user sets it). Report a violation with the write; do not refuse the user's request because of it. The hook cannot see the item's type on an update, so restrictedStates apply to any type moved to that state.",
         "restrictedStates": {
           "Closed": {
             "allowedRoles": [
@@ -1300,13 +1300,16 @@
       "method": "Fetch team iterations, find where startDate <= today <= finishDate"
     },
     "enforcement": {
-      "default": "ask",
+      "$comment": "Since 9.0.0 the profile's 'enforcement:' key decides nothing; the plugin option guard_mode (env DEVOPS_GUARD_MODE) does, for every hook.",
+      "default": "advise",
       "values": {
-        "ask": "Policy violations return permissionDecision 'ask' with the reason (default).",
-        "block": "Policy violations are hard-blocked (exit 2). Opt-in via profile 'enforcement: block'.",
-        "advise": "Policy violations are injected as context only; no prompt."
+        "advise": "Policy violations and unknown states are added as context; the write goes ahead (default).",
+        "ask": "The user is asked before the write (guard_mode: ask).",
+        "deny": "The write is refused (guard_mode: deny).",
+        "off": "No note (guard_mode: off)."
       },
-      "unknownState": "A target state not defined by the active preset always asks (custom processes exist); it is never hard-blocked."
+      "rolePermissions": "rolePermissions and blockedTransitions describe the team's process. When a requested change breaks one, make the change the user asked for and report which rule it breaks; ask only if it is unclear which change the user wants.",
+      "unknownState": "A target state not defined by the active preset is a finding under the same guard mode (custom processes exist)."
     }
   },
   "preFlightFields": [
@@ -1427,7 +1430,7 @@
           "steps": [
             "Fetch the latest version of the work item",
             "Show what changed since last read",
-            "Ask user to confirm retry with fresh data"
+            "Retry on the fresh data when the other change touched different fields; if it changed a field this update sets, show both values and ask which one to keep"
           ]
         }
       },

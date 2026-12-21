@@ -76,14 +76,14 @@ For any operation needing a user identity:
 | "switch to PROJECT" | Changes default permanently for session |
 | "tasks in PROJECT" | One-time override, default unchanged |
 | "all my tasks across all projects" | Query all, default unchanged |
-| No context set + no project specified | Auto-detect most active project, confirm with user |
+| No context set + no project specified | Auto-detect most active project and tell the user which one |
 
 ### Initial Context Setup
 
 If no context and no project specified:
 1. Check profile `defaultProject` -> use it
 2. If no profile -> query `core_list_projects`, check `wit_my_work_items` per project
-3. Pick most active, confirm with user: "I'll use {project} as default. Say 'switch to [project]' to change."
+3. Pick most active and tell the user: "I'll use {project} as default. Say 'switch to [project]' to change."
 
 ### Switch Triggers
 

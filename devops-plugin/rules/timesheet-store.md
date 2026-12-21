@@ -58,7 +58,7 @@ Never write time entries into the project, the plugin directory or `~/.claude/`.
 1. Read the file (or start from `{"schemaVersion": 1, "entries": [], "timeOff": []}`).
 2. Append or remove entries; never rewrite unrelated entries.
 3. Write the whole file back as UTF-8 JSON with 2-space indentation.
-4. A local write needs no Azure DevOps confirmation, but show the user the entry you added.
+4. After a local write, show the user the entry you added.
    A write to a work item still goes through `${CLAUDE_PLUGIN_ROOT}/rules/write-gate.md`
    first; record the `ado` entry only after that update succeeds.
 

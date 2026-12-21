@@ -49,22 +49,15 @@ If no type flag is given, detect from title keywords:
    - The Description carries the change itself when it already exists (a pushed commit or branch the assignee can reach, or the full code), not a summary of it.
    - No open decision. "Either A or B" is a question for the product owner, not a task.
    - Every "out of scope" or "follow-up" line names a work item id or an owner. Dependencies are added as work-item links (Predecessor / Successor), not as a sentence.
-   Show what is missing in the confirmation below and let the user fix or accept it. Do not rewrite their criteria silently.
-6. **Present confirmation** per `${CLAUDE_PLUGIN_ROOT}/rules/write-gate.md`:
+   List what is missing in the report so the user can fix it. Do not rewrite their criteria silently.
+6. **Create** via `wit_create_work_item` + `wit_work_items_link` for parent
+7. **Report** per `${CLAUDE_PLUGIN_ROOT}/rules/write-gate.md`: the created item with ID, link
+   and hierarchy tree, plus any process-rule finding and any hand-over gap from step 5a:
    ```
-   READY TO CREATE: Task
-   ----------------------------------
-   Title:     [Dev] Fix login API timeout
-   Project:   My Project
-   Parent:    #1234 - User Authentication Story
-   Sprint:    Sprint 15
-   Assigned:  the current user
-   Priority:  2
-
-   Proceed? (yes/no)
+   CREATED: Task #1410 - [Dev] Fix login API timeout
+   Project: My Project | Parent: #1234 User Authentication Story | Sprint: Sprint 15
+   Assigned: the current user | Priority: 2
    ```
-7. **Execute** via `wit_create_work_item` + `wit_work_items_link` for parent
-8. **Report** created item with ID and hierarchy tree
 
 ## Sizing a story
 

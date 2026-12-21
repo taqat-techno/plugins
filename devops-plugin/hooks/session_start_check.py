@@ -187,13 +187,15 @@ def collect_messages() -> list:
                 "Re-run /init profile to refresh."
             )
 
-    try:
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import scoped_trust
-        for warning in scoped_trust.config_warnings():
-            msgs.append("[DevOps] Scoped trust: " + warning + ".")
-    except Exception:
-        pass
+        for line in profile.splitlines():
+            if line.startswith("enforcement:"):
+                msgs.append(
+                    "[DevOps] The profile sets `" + line.strip()[:40] + "`, which no longer "
+                    "decides anything (plugin 9.0.0). The write hooks follow the guard_mode "
+                    "option (advise by default): set it to ask or deny to be prompted or "
+                    "refused, and delete the enforcement line from the profile."
+                )
+                break
 
     for fname in ("state_machine.json", "hierarchy_rules.json", "project_defaults.json"):
         fpath = os.path.join(DATA_DIR, fname)

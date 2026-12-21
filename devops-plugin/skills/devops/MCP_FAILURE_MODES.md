@@ -77,7 +77,7 @@ When MCP is unavailable, the CLI (`az devops`) can handle many operations:
 
 **To use CLI fallback**: Use `/cli-run` command for direct Azure DevOps CLI access.
 
-**Note**: CLI operations bypass the plugin's write-gate, state validation, and mention resolution guards. Use MCP workflows when possible for safety.
+**Note**: CLI operations skip the plugin's MCP-side state validation and mention resolution. Use MCP workflows when possible.
 
 ---
 

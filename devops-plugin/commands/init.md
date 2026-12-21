@@ -211,9 +211,11 @@ The plugin provides its own `azure-devops` MCP server via `.mcp.json`. If the us
    b. Note only whether a token is present (hardcoded string or `${ENV_VAR}`). Never
       display, copy or move a token value, not even partly masked
    c. Tell the user: `"Found azure-devops in your global MCP config (org: {org}). It runs a second copy of the server. Put the org and token in the devops plugin options (/config), then remove that entry."`
-   d. Offer to remove the entry. Only on an explicit yes, show the exact JSON you will
-      delete, then edit the file. A hardcoded token in that file should be revoked and
-      re-issued, because it has been stored in plain text
+   d. Once the plugin options hold the organization (and the token, for PAT sign-in),
+      remove the entry and report the exact JSON you removed, so the user can put it back.
+      If the options are not set yet, say that the entry goes once they are, and leave it.
+      A hardcoded token in that file should be revoked and re-issued, because it has been
+      stored in plain text
 4. **If NOT found:** report `"No duplicate azure-devops server in the global config."`
 
 **Important:** The plugin `.mcp.json` uses `@azure-devops/mcp` (the correct official package), NOT `@anthropic-ai/azure-devops-mcp`. If the global config uses the wrong package, the same PAT works: tell the user to put it in the plugin options (`/config`) themselves. Never read out, copy or move the token.
@@ -337,20 +339,22 @@ an opt-in customized Scrum). Detect it for the default project (read-only calls 
    error simply means the type does not exist in this project.
 3. **Map to a preset** using `${CLAUDE_PLUGIN_ROOT}/data/state_machine.json` `presetDetection.order` — first
    match wins (the custom signature is checked before plain Scrum).
-4. **Confirm with the user**, showing the evidence:
+4. **Use the detected preset and report the evidence**:
    ```
    Detected process: Scrum (Microsoft default)
      Evidence: Product Backlog Item, Bug, Task, Feature, Epic; PBI states New/Approved/Committed/Done
-   Use this preset? [Y / choose another: basic | agile | scrum | cmmi | custom-scrum-qc]
+   To use another preset: /init profile and name it (basic | agile | scrum | cmmi | custom-scrum-qc)
    ```
    If the live states differ from the preset (a customized inherited process), say so;
-   the hook will then ask before any state the preset does not define.
+   the hook will then add a note on any state the preset does not define.
 5. **Fallback** — if the calls fail or nothing matches, ask: "Which process does
    `{project}` use? (Project Settings > Overview shows it)". If the user does not know,
    use the preset matching the detected types, else `defaultPreset` (`agile`).
 
-Write the choice to the profile as `process: "<preset>"`. Never pick `custom-scrum-qc`
-without the user's confirmation: it carries role rules and Task-title prefixes.
+Write the choice to the profile as `process: "<preset>"`. `custom-scrum-qc` is an opt-in
+preset carrying one team's role rules and Task-title prefixes, which the project data
+cannot show: when its signature matches, ask whether the team uses those rules before
+writing it, and use plain `scrum` if not.
 
 ### Step 4: Fetch Task Templates from Project Settings
 
@@ -372,7 +376,7 @@ Ask for the user's primary role: `developer`, `frontend`, `qa`, `pm`, `lead`, `d
 If templates were found in Step 4, show them alongside so the user can pick a default
 `preferences.taskPrefix`.
 
-### Step 6: Role Rules and Enforcement (only if the preset defines them)
+### Step 6: Role Rules (only if the preset defines them)
 
 1. If the preset has `rolePermissions` (only `custom-scrum-qc`), copy the matching
    block into the profile under `statePermissions`:
@@ -381,9 +385,10 @@ If templates were found in Step 4, show them alongside so the user can pick a de
    - tester/qa/qc-* -> `rolePermissions.qa`
    - pm/lead -> `rolePermissions.pm`
 2. For a stock preset, omit `statePermissions`: role does not restrict transitions.
-3. Tell the user how rule violations behave (`enforcement`, default `ask` - the hook
-   asks before the write) and that `enforcement: "block"` restores hard blocking.
-   Write `enforcement` only if the user chooses a non-default value.
+3. Tell the user how rule violations behave: the hook follows the plugin's `guard_mode`
+   option (default `advise`: a note, the write goes ahead; `ask` prompts first; `deny`
+   refuses; `off` is silent). Do not write an `enforcement` key: it no longer decides
+   anything.
 
 ### Step 7: Fetch Repository List (Optional)
 
@@ -410,7 +415,6 @@ identity:
   guid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
 role: "developer"
 process: "scrum"            # preset from Step 3.5 (${CLAUDE_PLUGIN_ROOT}/data/state_machine.json processPresets)
-# enforcement: "ask"        # ask (default) | block | advise
 # roleRules: off            # optional override; inline JSON or off (see README "Process presets")
 # taskNaming: off           # optional override; inline JSON or off
 defaultProject: "Project Alpha"
@@ -442,8 +446,9 @@ needed). Never write it into the project or the plugin directory.
 ## Profile Refresh (`/init profile --refresh`)
 
 1. Read the existing profile (`${CLAUDE_PLUGIN_DATA}/profile.md`, else the legacy
-   `~/.claude/devops.md`) -- preserve role, `process`, `enforcement`,
-   `roleRules`/`taskNaming` overrides, custom aliases, preferences
+   `~/.claude/devops.md`) -- preserve role, `process`,
+   `roleRules`/`taskNaming` overrides, custom aliases, preferences. Drop an old
+   `enforcement:` line and tell the user it is replaced by the `guard_mode` option
 2. Re-fetch from API: identity, projects, team members, repositories. If the profile has
    no `process` field (profiles from before process presets), run Step 3.5 and add it --
    without it the hook applies generic rules only (no role or naming rules)

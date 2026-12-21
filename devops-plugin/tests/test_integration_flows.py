@@ -42,15 +42,18 @@ class TestWriteGateFlow:
         content = (PLUGIN_ROOT / component).read_text(encoding="utf-8")
         assert gate_ref in content, f"{component} must reference {gate_ref}"
 
-    def test_write_gate_file_has_classified_operations(self):
+    def test_write_gate_classifies_reads_and_writes(self):
         content = (RULES_DIR / "write-gate.md").read_text(encoding="utf-8")
-        for section in ["CREATE", "UPDATE", "DELETE", "READ"]:
-            assert section in content, f"write-gate.md missing {section} classification"
+        assert "## Classification" in content and "commands/cli-run.md" in content
 
-    def test_write_gate_has_approval_triggers(self):
+    def test_write_gate_is_act_then_report(self):
+        """9.0.0: no approval protocol; the agent acts, then reports (PLUGIN_STANDARDS 2.5)."""
         content = (RULES_DIR / "write-gate.md").read_text(encoding="utf-8")
-        assert "yes" in content.lower()
-        assert "no" in content.lower()
+        assert "## Act, then report" in content and "## Report templates" in content
+        for gone in ("Proceed? (yes/no)", "What Counts as User Approval", "Wait** for explicit"):
+            assert gone not in content, gone
+        for mode in ("`advise` (default)", "`ask`", "`deny`", "`off`"):
+            assert mode in content, mode
 
 
 # ─── Flow: Tool Selection Guard reaches agents ─────────────────
@@ -150,26 +153,28 @@ class TestHookToolTargeting:
                         f"Hook intercepts '{tool}' but no agent declares it in tools"
                     )
 
-    def test_hard_block_path_exists(self):
-        """exit 2 survives for @mentions and for opt-in `enforcement: block`."""
+    def test_only_the_mention_rail_refuses_in_every_mode(self):
+        """Findings go through hooklib.gate(); the one rail is the unresolved @mention."""
         content = (HOOKS_DIR / "pre_write_validate.py").read_text(encoding="utf-8")
-        assert "sys.exit(2)" in content
+        assert len(re.findall(r"^\s+hooklib\.rail\(", content, re.M)) == 1
+        assert "hooklib.gate(" in content
+        assert "sys.exit(2)" not in content
 
     def test_policy_rules_come_from_the_active_preset(self):
         """Role/naming rules are read from the preset/profile, not hardcoded role lists.
 
-        Behavior (ask by default, block on opt-in) is covered in test_hooks.py.
+        Behavior (advise by default, ask/deny/off by guard mode) is covered in test_hooks.py.
         """
         content = (HOOKS_DIR / "pre_write_validate.py").read_text(encoding="utf-8")
-        for token in ("processPresets", "roleRules", "taskNaming", '"ask"', "enforcement"):
+        for token in ("processPresets", "roleRules", "taskNaming", "DEVOPS_GUARD_MODE"):
             assert token in content, f"hook should reference {token}"
         assert '("developer", "backend", "fullstack", "frontend", "devops")' not in content
         assert 'not in ("pm", "lead")' not in content
 
-    def test_mention_block_exits_with_2(self):
-        """The unresolved mention check must hard-block (exit 2)."""
+    def test_mention_rail_is_present(self):
+        """The unresolved mention check is refused in every mode (behavior: test_hooks.py)."""
         content = (HOOKS_DIR / "pre_write_validate.py").read_text(encoding="utf-8")
-        assert "BLOCKED: Unresolved @mentions" in content
+        assert "Unresolved @mentions" in content
 
 
 # ─── Flow: No duplicated guard logic (P0 regression) ────────────

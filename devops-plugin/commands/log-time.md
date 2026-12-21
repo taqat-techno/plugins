@@ -33,8 +33,7 @@ With no arguments, show today's entries and total from the local timesheet (belo
    - Fetch current CompletedWork via `wit_get_work_item`
    - Calculate new CompletedWork (existing + logged hours)
    - Update RemainingWork if applicable
-   - Present confirmation per `${CLAUDE_PLUGIN_ROOT}/rules/write-gate.md`
-   - Execute via `wit_update_work_item`
+   - Update via `wit_update_work_item` and report old -> new values per `${CLAUDE_PLUGIN_ROOT}/rules/write-gate.md`
    - On success, append an entry with `source: "ado"` to the local timesheet
 3. If category given:
    - Append an entry with `source: "local"` to the local timesheet
@@ -49,18 +48,9 @@ retention are owned by `${CLAUDE_PLUGIN_ROOT}/rules/timesheet-store.md`; follow 
 User: /log-time 3h #1401 "Fixed login timeout and added retry logic"
 
 Output:
-READY TO UPDATE: #1401 Fix login timeout
-----------------------------------
-CompletedWork:  5h -> 8h (+3h)
-RemainingWork:  3h -> 0h
-Description:    Fixed login timeout and added retry logic
-
-Proceed? (yes/no)
-
-User: yes
-
-Output:
-Updated #1401: CompletedWork = 8h, RemainingWork = 0h
+UPDATED: #1401 Fix login timeout
+CompletedWork: 5h -> 8h (+3h) | RemainingWork: 3h -> 0h
+Description: Fixed login timeout and added retry logic
 Today's total: 6h / 6h target
 ```
 
@@ -70,4 +60,4 @@ When the user asks to reconstruct hours from Claude session logs (e.g. "how long
 
 - **Count agent/workflow runtime.** A background agent, a `/loop`, or a long tool run can occupy a **20–90 minute** gap in which real work happened even though no human message was sent. Treat a gap that brackets active tool/agent activity as worked time, not idle time — only trim gaps with no activity on either side.
 - **De-overlap parallel sessions.** Two concurrent sessions (or an agent running while you work elsewhere) cover the **same wall-clock minutes**. Summing each session's span double-counts. Merge overlapping intervals across sessions and count the union once.
-- **Present the estimate as an estimate.** Show the derived total and the assumption (which gaps were counted as worked) and confirm per `${CLAUDE_PLUGIN_ROOT}/rules/write-gate.md` before writing it to any work item — a reconstructed number is an input to review, not a fact to log silently.
+- **Present the estimate as an estimate.** Show the derived total and the assumption (which gaps were counted as worked). If the user asked only how long they spent, that report is the answer. When they asked to log it, log it per `${CLAUDE_PLUGIN_ROOT}/rules/write-gate.md` and say in the report that the logged value is a reconstruction and which gaps it counted — never log a reconstructed number silently.

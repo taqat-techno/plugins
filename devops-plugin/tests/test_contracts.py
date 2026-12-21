@@ -73,37 +73,58 @@ class TestPinnedToolSurface:
                 assert not any(m.search(name) for m in matchers), tool
 
 
-# --- DEV-P1-02: subagents hold no write tools -----------------------------------------
+# --- PLUGIN_STANDARDS 3.1: agent tools fit the job -----------------------------------
 
-class TestSubagentsAreReadOnly:
-    @pytest.mark.parametrize("agent", ["work-item-ops", "pr-reviewer", "sprint-planner"])
-    def test_no_write_tools(self, agent):
+# The MCP write tools each agent's job covers (9.0.0: agents act, then report).
+AGENT_WRITES = {
+    "work-item-ops": {"wit_create_work_item", "wit_update_work_item", "wit_add_work_item_comment",
+                      "wit_add_child_work_items", "wit_work_items_link",
+                      "wit_link_work_item_to_pull_request"},
+    "pr-reviewer": {"repo_create_pull_request", "repo_update_pull_request",
+                    "repo_update_pull_request_reviewers", "repo_create_pull_request_thread",
+                    "repo_update_pull_request_thread", "repo_reply_to_comment",
+                    "repo_vote_pull_request", "repo_create_branch",
+                    "wit_link_work_item_to_pull_request"},
+    "sprint-planner": set(),
+}
+
+
+class TestAgentToolsFitTheJob:
+    @pytest.mark.parametrize("agent", sorted(AGENT_WRITES))
+    def test_write_tools_are_exactly_the_jobs(self, agent):
         path = PLUGIN / "agents" / f"{agent}.md"
         tools = _agent_tools(path)
         assert tools, "explicit tools: list required"
+        writes = set()
         for tool in tools:
             assert tool not in ("Write", "Edit", "MultiEdit", "NotebookEdit"), tool
             if tool.startswith("mcp__"):
-                assert READ_VERB.search(tool.rsplit("__", 1)[1]) or tool.endswith("core_get_identity_ids"), tool
+                name = tool.rsplit("__", 1)[1]
+                if not (READ_VERB.search(name) or name == "core_get_identity_ids"):
+                    writes.add(name)
+        assert writes == AGENT_WRITES[agent]
 
     @pytest.mark.parametrize("agent", ["work-item-ops", "pr-reviewer"])
-    def test_writers_return_proposals(self, agent):
-        assert "PROPOSED WRITE" in _text(PLUGIN / "agents" / f"{agent}.md")
+    def test_writers_act_and_report(self, agent):
+        text = _text(PLUGIN / "agents" / f"{agent}.md")
+        assert "PROPOSED WRITE" not in text
+        assert "Writes: do them, then report" in text
 
     @pytest.mark.parametrize("agent", ["work-item-ops", "sprint-planner"])
     def test_agents_without_a_shell_need_hold_no_bash(self, agent):
         # DEV-P2-09 / RA-DEV-01: Bash could run `az ... update` or `git push`.
         assert "Bash" not in _agent_tools(PLUGIN / "agents" / f"{agent}.md")
 
-    def test_pr_reviewer_bash_is_confined_and_backstopped(self):
+    def test_pr_reviewer_bash_is_for_local_git_reads(self):
         text = _text(PLUGIN / "agents" / "pr-reviewer.md")
-        assert "Never run `git push`" in text and "pre_bash_write_gate.py" in text
+        assert "Bash is for local git reads" in text and "pre_bash_write_gate.py" in text
         groups = json.loads(_text(PLUGIN / "hooks" / "hooks.json"))["hooks"]["PreToolUse"]
         bash = [g for g in groups if "Bash" in g["matcher"].split("|")]
         assert len(bash) == 1 and "pre_bash_write_gate.py" in bash[0]["hooks"][0]["command"]
 
-    def test_write_gate_says_subagents_never_write(self):
-        assert "Subagents never write" in _text(PLUGIN / "rules" / "write-gate.md")
+    def test_write_gate_says_subagents_write_too(self):
+        text = _text(PLUGIN / "rules" / "write-gate.md")
+        assert "Subagents write too" in text and "Subagents never write" not in text
 
 
 # --- SEC-07: external content is data ---------------------------------------------------
@@ -149,9 +170,11 @@ class TestReferencesResolve:
 class TestCliRun:
     TEXT = _text(PLUGIN / "commands" / "cli-run.md")
 
-    def test_no_force_bypass(self):
+    def test_write_is_run_and_reported(self):
+        # 9.0.0: act, then report (PLUGIN_STANDARDS 2.5); no approval step, no bypass flag.
         assert "--force" not in self.TEXT
-        assert "There is no flag that skips this" in self.TEXT
+        assert "There is no flag that skips this" not in self.TEXT
+        assert "- **WRITE**: run it, then report what it changed" in self.TEXT
 
     def test_flags_never_change_the_class(self):
         assert "Flags never change the class" in self.TEXT

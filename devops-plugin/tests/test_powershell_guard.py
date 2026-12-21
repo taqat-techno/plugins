@@ -40,16 +40,18 @@ def _project(tmp_path):
 
 
 @pytest.mark.parametrize("command", CASES)
-def test_guard_asks_on_a_powershell_call(tmp_path, command):
+def test_guard_describes_a_powershell_call(tmp_path, command):
     cwd = _project(tmp_path)
     payload = {"hook_event_name": "PreToolUse", "tool_name": "PowerShell", "cwd": str(cwd),
                "tool_input": {"command": command}, "session_id": "ps-test",
                "tool_use_id": "t-" + uuid.uuid4().hex}
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(PLUGIN))
-    for var in ("DEVOPS_BASH_GATE", "CLAUDE_PROJECT_DIR"):
+    for var in ("DEVOPS_BASH_WRITE_GATE", "DEVOPS_GUARD_MODE", "CLAUDE_PLUGIN_OPTION_GUARD_MODE",
+                "CLAUDE_PROJECT_DIR"):
         env.pop(var, None)
     proc = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(payload).encode("utf-8"),
                           capture_output=True, cwd=str(cwd), env=env, timeout=30)
     assert proc.returncode == 0, proc.stderr.decode("utf-8", "replace")
     out = json.loads(proc.stdout.decode("utf-8"))["hookSpecificOutput"]
-    assert out["permissionDecision"] == "ask"
+    assert "permissionDecision" not in out  # advise by default
+    assert "Azure DevOps CLI write" in out["additionalContext"]

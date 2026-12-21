@@ -8,10 +8,11 @@ role comes from a test profile, never the real ~/.claude/devops.md.
 Contract under test:
   * role / naming rules apply only when the active process preset (profile
     `process:`) or a profile override defines them; stock presets define none
-  * a violation returns permissionDecision "ask" by default; profile
-    `enforcement: block` turns it into exit 2 + stderr; `advise` into context only
-  * a target state the active preset does not define always asks
-  * unresolved @mentions still exit 2 (correctness guard, not org policy)
+  * a violation, or a target state the active preset does not define, is a
+    "Process check" finding handed to hooklib.gate(): advise by default (context,
+    no permissionDecision); DEVOPS_GUARD_MODE / guard_mode ask|deny|off change that;
+    the profile's old `enforcement:` key decides nothing
+  * unresolved @mentions are refused in every mode (a damage rail: deny JSON, exit 0)
   * soft reminders exit 0 with hookSpecificOutput JSON carrying BOTH
     hookEventName "PreToolUse" and additionalContext, and no permissionDecision
 
@@ -32,14 +33,19 @@ HOOK = Path(__file__).resolve().parent.parent / "hooks" / "pre_write_validate.py
 PREFIX = "mcp__plugin_devops_azure-devops__"
 
 
-def run_hook(payload, tmp_path, profile=None, data_profile=None):
+MODE_VARS = ("DEVOPS_GUARD_MODE", "CLAUDE_PLUGIN_OPTION_GUARD_MODE", "DEVOPS_BASH_WRITE_GATE")
+
+
+def run_hook(payload, tmp_path, profile=None, data_profile=None, mode=None):
     """profile -> legacy ~/.claude/devops.md; data_profile -> ${CLAUDE_PLUGIN_DATA}/profile.md."""
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True, exist_ok=True)
     if profile is not None:
         (home / ".claude" / "devops.md").write_text(profile, encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_DATA"}
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_DATA" and k not in MODE_VARS}
     env.update(HOME=str(home), USERPROFILE=str(home))
+    if mode is not None:
+        env["DEVOPS_GUARD_MODE"] = mode
     if data_profile is not None:
         data = tmp_path / "plugin-data"
         data.mkdir(exist_ok=True)
@@ -80,6 +86,19 @@ def ask_of(out):
     hso = json.loads(out)["hookSpecificOutput"]
     assert hso["hookEventName"] == "PreToolUse"
     assert hso["permissionDecision"] == "ask"
+    return hso["permissionDecisionReason"]
+
+
+def finding_of(out):
+    """A process-check finding in the default advise mode: context, no decision."""
+    text = context_of(out)
+    assert "Process check" in text, text
+    return text
+
+
+def deny_of(out):
+    hso = json.loads(out)["hookSpecificOutput"]
+    assert hso["permissionDecision"] == "deny"
     return hso["permissionDecisionReason"]
 
 
@@ -134,58 +153,61 @@ class TestStockPresets:
         assert code == 0
         assert "process preset 'scrum'" in context_of(out)
 
-    def test_state_outside_preset_asks(self, tmp_path):
+    def test_state_outside_preset_is_a_finding(self, tmp_path):
         # 'Ready For QC' is a custom state; stock Agile does not define it.
         code, out, _ = run_hook(update("Ready For QC"), tmp_path, AGILE_DEV)
         assert code == 0
-        reason = ask_of(out)
+        reason = finding_of(out)
         assert "'Ready For QC' is not defined" in reason and "'agile'" in reason
 
-    def test_state_outside_preset_asks_even_with_block(self, tmp_path):
-        prof = profile("developer", "scrum", "enforcement: block")
-        code, out, _ = run_hook(update("Active"), tmp_path, prof)
+    def test_state_outside_preset_asks_in_ask_mode(self, tmp_path):
+        code, out, _ = run_hook(update("Active"), tmp_path, SCRUM_DEV, mode="ask")
         assert code == 0
         assert "'Active' is not defined" in ask_of(out)
 
 
 class TestCustomScrumQcPreset:
-    """The opt-in custom preset: role and naming rules ask by default."""
+    """The opt-in custom preset: role and naming rules are findings, advised by default."""
 
-    def test_developer_bug_asks(self, tmp_path):
+    def test_developer_bug_is_a_finding(self, tmp_path):
         code, out, err = run_hook(create("Bug"), tmp_path, QC_DEV)
         assert code == 0 and err.strip() == ""
-        reason = ask_of(out)
+        reason = finding_of(out)
         assert "creating a Bug" in reason and "[Dev-Internal-fix]" in reason
 
-    def test_developer_close_asks(self, tmp_path):
+    def test_developer_close_is_a_finding(self, tmp_path):
         code, out, _ = run_hook(update("Closed"), tmp_path, QC_DEV)
         assert code == 0
-        assert "'Closed'" in ask_of(out)
+        assert "'Closed'" in finding_of(out)
 
-    def test_developer_bug_blocks_with_enforcement_block(self, tmp_path):
-        code, out, err = run_hook(create("Bug"), tmp_path, QC_DEV_BLOCK)
-        assert code == 2 and out.strip() == ""
-        assert "BLOCKED" in err and "creating a Bug" in err
+    @pytest.mark.parametrize("prof", ["QC_DEV_BLOCK", "QC_DEV_ADVISE"])
+    def test_profile_enforcement_key_no_longer_decides(self, tmp_path, prof):
+        code, out, err = run_hook(create("Bug"), tmp_path, globals()[prof])
+        assert code == 0 and err.strip() == ""
+        assert "creating a Bug" in finding_of(out)
 
-    def test_developer_close_blocks_with_enforcement_block(self, tmp_path):
-        code, _, err = run_hook(update("Closed"), tmp_path, QC_DEV_BLOCK)
-        assert code == 2
-        assert "BLOCKED" in err and "'developer'" in err and "'Closed'" in err
+    def test_developer_bug_asks_in_ask_mode(self, tmp_path):
+        code, out, _ = run_hook(create("Bug"), tmp_path, QC_DEV, mode="ask")
+        assert code == 0 and "creating a Bug" in ask_of(out)
 
-    def test_enforcement_advise_is_context_only(self, tmp_path):
-        code, out, _ = run_hook(update("Removed"), tmp_path, QC_DEV_ADVISE)
-        assert code == 0
-        assert "Policy note" in context_of(out)
+    def test_developer_close_is_refused_in_deny_mode(self, tmp_path):
+        code, out, _ = run_hook(update("Closed"), tmp_path, QC_DEV, mode="deny")
+        reason = deny_of(out)
+        assert code == 0 and "'developer'" in reason and "'Closed'" in reason
 
-    def test_task_without_prefix_asks(self, tmp_path):
+    def test_off_mode_says_nothing_about_findings(self, tmp_path):
+        code, out, _ = run_hook(create_titled("Task", "Write the API"), tmp_path, QC_DEV, mode="off")
+        assert (code, out.strip()) == (0, "")
+
+    def test_task_without_prefix_is_a_finding(self, tmp_path):
         code, out, _ = run_hook(create_titled("Task", "Write the API"), tmp_path, QC_DEV)
         assert code == 0
-        assert "required prefix" in ask_of(out)
+        assert "required prefix" in finding_of(out)
 
-    def test_task_without_prefix_blocks_with_enforcement_block(self, tmp_path):
-        code, _, err = run_hook(create_titled("Task", "Write the API"), tmp_path,
-                                QC_DEV_BLOCK)
-        assert code == 2 and "required prefix" in err
+    def test_finding_keeps_the_hierarchy_reminder(self, tmp_path):
+        code, out, _ = run_hook(create_titled("Task", "Write the API"), tmp_path, QC_DEV)
+        text = finding_of(out)
+        assert code == 0 and "required prefix" in text and "parent" in text
 
     @pytest.mark.parametrize("title", ["[Dev] Write the API", "[Dev-Internal-fix] Login - 500 - API"])
     def test_task_with_prefix_is_reminder(self, tmp_path, title):
@@ -223,7 +245,7 @@ class TestCustomScrumQcPreset:
     def test_capitalized_developer_role_still_matches(self, tmp_path):
         code, out, _ = run_hook(create("Bug"), tmp_path,
                                 "role: Frontend\nprocess: custom-scrum-qc\n")
-        assert code == 0 and "creating a Bug" in ask_of(out)
+        assert code == 0 and "creating a Bug" in finding_of(out)
 
 
 class TestProfileOverrides:
@@ -242,12 +264,12 @@ class TestProfileOverrides:
         prof = profile("developer", "agile",
                        'roleRules: {"restrictedStates": {"Closed": {"allowedRoles": ["lead"]}}}')
         code, out, _ = run_hook(update("Closed"), tmp_path, prof)
-        assert code == 0 and "'Closed'" in ask_of(out)
+        assert code == 0 and "'Closed'" in finding_of(out)
 
     def test_inline_task_naming_on_stock_preset(self, tmp_path):
         prof = profile("developer", "agile", 'taskNaming: {"prefixes": ["[BE]", "[FE]"]}')
         code, out, _ = run_hook(create_titled("Task", "Write the API"), tmp_path, prof)
-        assert code == 0 and "[BE], [FE]" in ask_of(out)
+        assert code == 0 and "[BE], [FE]" in finding_of(out)
 
 
 class TestGenericFallback:
@@ -281,11 +303,11 @@ class TestStateChange:
     def test_legacy_tool_name_is_recognized(self, tmp_path):
         code, out, _ = run_hook(update("Closed", "mcp__azure-devops__wit_update_work_item"),
                                 tmp_path, QC_DEV)
-        assert code == 0 and "'Closed'" in ask_of(out)
+        assert code == 0 and "'Closed'" in finding_of(out)
 
     def test_bare_state_path_is_detected(self, tmp_path):
         code, out, _ = run_hook(update("Closed", path="System.State"), tmp_path, QC_DEV)
-        assert code == 0 and "'Closed'" in ask_of(out)
+        assert code == 0 and "'Closed'" in finding_of(out)
 
     def test_state_is_read_from_its_own_update_not_the_first(self, tmp_path):
         # The bash hook took the first "value" in the payload: here "Closed" would
@@ -295,7 +317,7 @@ class TestStateChange:
                                {"op": "add", "path": "/fields/System.State",
                                 "value": "Closed"}]}}
         code, out, _ = run_hook(payload, tmp_path, QC_DEV)
-        assert code == 0 and "'Closed'" in ask_of(out)
+        assert code == 0 and "'Closed'" in finding_of(out)
 
     def test_state_text_in_a_title_is_not_a_state_change(self, tmp_path):
         payload = {"tool_name": PREFIX + "wit_update_work_item", "tool_input": {"id": 7,
@@ -329,12 +351,13 @@ class TestCreate:
 
 
 class TestComment:
-    def test_unresolved_mention_blocked(self, tmp_path):
+    @pytest.mark.parametrize("mode", [None, "advise", "ask", "deny", "off"])
+    def test_unresolved_mention_refused_in_every_mode(self, tmp_path, mode):
         payload = {"tool_name": PREFIX + "wit_add_work_item_comment",
                    "tool_input": {"comment": "ping @alice please review"}}
-        code, _, err = run_hook(payload, tmp_path)
-        assert code == 2
-        assert "Unresolved @mentions" in err
+        code, out, _ = run_hook(payload, tmp_path, mode=mode)
+        assert code == 0
+        assert "Unresolved @mentions" in deny_of(out)
 
     def test_email_address_is_not_a_mention(self, tmp_path):
         # Regression (F-DEV-09): the "@" of an e-mail address hard-blocked the comment.
@@ -346,8 +369,8 @@ class TestComment:
     def test_mention_next_to_email_still_blocked(self, tmp_path):
         payload = {"tool_name": PREFIX + "wit_add_work_item_comment",
                    "tool_input": {"comment": "@bob mail ops@example.com"}}
-        code, _, err = run_hook(payload, tmp_path)
-        assert code == 2 and "Unresolved @mentions" in err
+        code, out, _ = run_hook(payload, tmp_path)
+        assert code == 0 and "Unresolved @mentions" in deny_of(out)
 
     def test_at_sign_outside_comment_field_is_ignored(self, tmp_path):
         payload = {"tool_name": PREFIX + "wit_add_work_item_comment",
@@ -402,7 +425,7 @@ class TestProfileLocation:
 
     def test_data_dir_profile_wins_over_legacy(self, tmp_path):
         code, out, _ = run_hook(update("Closed"), tmp_path, profile=QC_PM, data_profile=QC_DEV)
-        assert code == 0 and "'Closed'" in ask_of(out)   # developer rules from the data dir
+        assert code == 0 and "'Closed'" in finding_of(out)   # developer rules from the data dir
 
     def test_legacy_profile_used_when_data_dir_has_none(self, tmp_path):
         data = tmp_path / "empty-data"
@@ -410,10 +433,11 @@ class TestProfileLocation:
         home = tmp_path / "home"
         (home / ".claude").mkdir(parents=True)
         (home / ".claude" / "devops.md").write_text(QC_DEV, encoding="utf-8")
-        env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), CLAUDE_PLUGIN_DATA=str(data))
+        env = {k: v for k, v in os.environ.items() if k not in MODE_VARS}
+        env.update(HOME=str(home), USERPROFILE=str(home), CLAUDE_PLUGIN_DATA=str(data))
         proc = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(update("Closed")).encode(),
                               capture_output=True, env=env, timeout=15)
-        assert proc.returncode == 0 and "'Closed'" in ask_of(proc.stdout.decode("utf-8"))
+        assert proc.returncode == 0 and "'Closed'" in finding_of(proc.stdout.decode("utf-8"))
 
 
 class TestNonAscii:
@@ -421,7 +445,7 @@ class TestNonAscii:
         title = "\u0625\u0635\u0644\u0627\u062d \u062a\u0633\u062c\u064a\u0644"
         code, out, _ = run_hook(create_titled("Task", title), tmp_path,
                                 profile("developer", "agile", 'taskNaming: {"prefixes": ["[BE]"]}'))
-        assert code == 0 and title in ask_of(out)
+        assert code == 0 and title in finding_of(out)
 
 
 SESSION_HOOK = HOOK.parent / "session_start_check.py"
@@ -546,3 +570,12 @@ class TestSessionStartQuiet:
 
     def test_missing_profile_is_reported(self, tmp_path):
         assert "Profile not configured" in run_session_hook(tmp_path, **CONFIGURED)
+
+    def test_old_enforcement_key_is_reported(self, tmp_path):
+        prof = FRESH_PROFILE.replace("role: developer\n", "role: developer\nenforcement: block\n")
+        ctx = run_session_hook(tmp_path, data_profile=prof, **CONFIGURED)
+        assert "enforcement: block" in ctx and "guard_mode" in ctx
+
+    def test_commented_enforcement_line_is_quiet(self, tmp_path):
+        prof = FRESH_PROFILE.replace("role: developer\n", "role: developer\n# enforcement: \"ask\"\n")
+        assert run_session_raw(tmp_path, data_profile=prof, **CONFIGURED).strip() == ""

@@ -5,11 +5,12 @@
 Lets you work with Azure DevOps in plain language: create and update work items (with
 state pre-flight and @mention resolution), review and open pull requests, produce sprint
 reports and standup notes, log time, and run `az devops` CLI commands. It talks to Azure
-DevOps through the official `@azure-devops/mcp` server (pinned at 2.8.0) and the Azure CLI,
-and Claude asks for your confirmation before every write. Hooks back that up: they ask
-you directly before 26 MCP write tools, `az devops|boards|repos|pipelines` CLI writes and
-`git push` to an Azure DevOps remote; the five most-used work-item/PR write tools are
-validated instead and ask only on a rule violation.
+DevOps through the official `@azure-devops/mcp` server (pinned at 2.8.0) and the Azure CLI.
+Claude makes the writes you ask for and reports what changed. Hooks add a risk note to the
+27 other MCP write tools, `az devops|boards|repos|pipelines|artifacts` CLI writes and
+`git push` to an Azure DevOps remote, and check the four most-used work-item/PR write tools
+against your process. They advise by default; set `guard_mode` to `ask` or `deny` if you
+want a prompt or a refusal instead.
 
 It is for developers, testers and project leads whose team tracks work in Azure DevOps
 Boards and Repos. It is Azure DevOps-only.
@@ -44,12 +45,12 @@ Use a short expiry.
 | `/devops:init` | Setup: checks configuration, the MCP server and the CLI, detects the project's process, generates your profile. `/init status`, `/init profile`, `/init profile --refresh` |
 | `/devops:create` | Create a work item (task, bug, enhancement, user story) with the parent and sprint resolved. Asks for a title when run bare |
 | `/devops:workday` | Daily dashboard: your active work items and today's hours against the target |
-| `/devops:log-time` | Log hours against a work item (updates Completed Work after confirmation) or a category (local timesheet) |
+| `/devops:log-time` | Log hours against a work item (updates Completed Work and reports old -> new) or a category (local timesheet) |
 | `/devops:timesheet` | Local time views (`--week`, `--month`, `--date`) and time off (`--off`, `--off-list`, `--off-remove`) |
 | `/devops:standup` | Yesterday / Today / Blockers notes from your work items. `--copy` copies to the clipboard |
 | `/devops:sprint` | Sprint progress report; `--full` adds builds, tests, PRs and security alerts |
 | `/devops:task-monitor` | Reports new assignments and state changes since the last run; use with `/loop 15m /devops:task-monitor` |
-| `/devops:cli-run` | Run an `az devops` / `boards` / `repos` / `pipelines` / `artifacts` command. Reads run directly, anything else needs your yes |
+| `/devops:cli-run` | Run an `az devops` / `boards` / `repos` / `pipelines` / `artifacts` command, classified as read or write; reports what a write changed. `--dry-run` shows the command without running it |
 
 ## Skills
 
@@ -59,27 +60,27 @@ Use a short expiry.
 
 ## Agents
 
-All three are read-only. When a task needs a write, they return a `PROPOSED WRITE`
-(tool, arguments, summary) and the main conversation asks you before making the call.
+`work-item-ops` and `pr-reviewer` make the writes their job covers and report what changed.
+`sprint-planner` produces reports and holds no write tool.
 
 | Agent | Model | Tools |
 |-------|-------|-------|
-| `work-item-ops` | haiku | Read, work-item reads (incl. WIQL query, text search, comments), iteration list, identity lookup |
+| `work-item-ops` | haiku | Read, work-item reads (incl. WIQL query, text search, comments), iteration list, identity lookup; writes: create, update, comment, add children, link work items, link to a PR |
 | `sprint-planner` | sonnet | Read, Glob, Grep, work-item / iteration / capacity / team reads, WIQL query, revisions, search |
-| `pr-reviewer` | sonnet | Read, Bash (local read-only git for diffs), Glob, Grep, repo / branch / PR / PR-changes / thread and comment reads, linked work item read, identity lookup |
+| `pr-reviewer` | sonnet | Read, Bash (local git reads for diffs), Glob, Grep, repo / branch / PR / PR-changes / thread and comment reads, linked work item read, identity lookup; writes: create and update (incl. complete/abandon) PRs, reviewers, threads, replies, votes, branches, link a work item to a PR |
 
 ## Hooks
 
-| Hook | Event | What it does | Can block? |
-|------|-------|--------------|-----------|
-| `session_start_check.py` | SessionStart (`startup`) | Reports missing organization/token, a missing, stale or legacy-location profile, and broken data files, as context for Claude. Prints nothing when all is well | No |
-| `pre_write_validate.py` | PreToolUse: `wit_create_work_item`, `wit_update_work_item`, `wit_add_work_item_comment`, `repo_create_pull_request` | Hierarchy and state reminders; asks (`permissionDecision: "ask"`) when a target state is not in your process preset or a preset/profile role or naming rule is broken; flags a repository name passed where a GUID is needed | Yes, two cases: a comment with an unresolved `@mention` (a plain `@name` notifies nobody), and rule violations when your profile sets `enforcement: block` |
-| `pre_write_confirm.py` | PreToolUse: the 27 other write tools (pipeline runs, artifact downloads, PR complete/vote/reviewers/threads, branches, batch and link work-item writes, wiki, iterations and capacity, test plans; list in `rules/write-gate.md`) | Asks you to confirm, naming the action and its target | It asks; you decide |
-| `pre_bash_write_gate.py` | PreToolUse: `Bash`, `PowerShell` | Asks you to confirm an `az devops\|boards\|repos\|pipelines\|artifacts` command whose verb is not a read (`list`, `show`, `query`, `list-member`, `status`, GET `invoke`; same rule as `/cli-run`) and a `git push` to an Azure DevOps remote, naming the push's risk (force, delete, protected branch, refspec, URL). Silent for every other command, and for a plain push of a trusted branch when scoped trust is on. `DEVOPS_BASH_WRITE_GATE=off` disables it | It asks; you decide |
-| `scoped_trust.py` | PostToolUse: the PR read tools, PR create/update and thread tools | Only with `trusted_pr_writes` on: keeps the branch, status and author fields of PRs the server returned, so a later edit of your own PR can be verified. Does nothing otherwise | No |
+| Hook | Event | What it does | Default mode | Can block? |
+|------|-------|--------------|--------------|-----------|
+| `session_start_check.py` | SessionStart (`startup`) | Reports missing organization/token, a missing, stale or legacy-location profile, an old `enforcement:` profile line, and broken data files, as context for Claude. Prints nothing when all is well | context only | No |
+| `pre_write_validate.py` | PreToolUse: `wit_create_work_item`, `wit_update_work_item`, `wit_add_work_item_comment`, `repo_create_pull_request` | Hierarchy and state reminders; a note when a target state is not in your process preset or a preset/profile role or naming rule is broken; flags a repository name passed where a GUID is needed | `advise` (guard mode) | Only if you set `guard_mode` to `ask`/`deny`, plus one damage rail in every mode: a comment with an unresolved `@mention` is refused (Azure DevOps would post a plain `@name` that notifies nobody) |
+| `pre_write_confirm.py` | PreToolUse: the 27 other write tools (pipeline runs, artifact downloads, PR complete/vote/reviewers/threads, branches, batch and link work-item writes, wiki, iterations and capacity, test plans; list in `rules/write-gate.md`) | A note naming the action, its target and its risk (abandon, auto-complete, policy bypass, vote, pipeline run, a comment others will see) | `advise` (guard mode) | Only if you set `guard_mode` to `ask` or `deny` |
+| `pre_bash_write_gate.py` | PreToolUse: `Bash`, `PowerShell` | A note on an `az devops\|boards\|repos\|pipelines\|artifacts` command whose verb is not a read (`list`, `show`, `query`, `list-member`, `status`, GET `invoke`; same rule as `/cli-run`) and on a `git push` to an Azure DevOps remote, naming the push's risk (force, delete, protected branch, refspec, URL, bulk). Silent for every other command | `advise` (guard mode) | Only if you set `guard_mode` to `ask` or `deny`. `DEVOPS_BASH_WRITE_GATE=off` switches this hook off |
 
 All hooks fail open: an internal error or a missing Python lets the call through to the
-normal Claude Code permission flow.
+normal Claude Code permission flow. No hook stops Claude unless you chose `ask` or `deny`,
+except the `@mention` rail above.
 
 ## Configuration
 
@@ -96,33 +97,14 @@ normal Claude Code permission flow.
 | `ado_team` | Default team | `ADO_MCP_TEAM` |
 | `daily_hours_target` | Hours per working day for `/workday` and `/timesheet` (default 6) | — |
 | `profile_stale_days` | Days before the SessionStart check suggests `/init profile --refresh` (default 14) | — |
-| `trusted_push_branches` | Optional. Comma-separated branch patterns (e.g. `ai/jane-*`) a plain `git push` may go to without the plugin asking. See "Scoped trust" below | — |
-| `protected_branches` | Optional. Extra branches that are never trusted, on top of the built-in list | — |
-| `trusted_pr_writes` | Optional. `true` lets safe edits, replies and threads on your own PRs go to your own permission rules | — |
-| `trusted_pr_targets` | Target branches such a PR may point at (default `dev, develop`) | — |
+| `guard_mode` | How the hooks treat Azure DevOps writes: `advise` (default; a note for Claude, the write goes ahead), `ask` (you are prompted first), `deny` (refused), `off` (silent). An unrecognised value means `advise` | `DEVOPS_GUARD_MODE` (wins over the option) |
 
-**Scoped trust: fewer prompts for your own branch and your own PRs (opt-in).** A plugin
-prompt cannot be pre-approved by an allow rule or by auto mode, so by default you confirm
-every push of your feature branch and every edit of your PR. Set `trusted_push_branches` to
-the branch names you push your own work to, for example `ai/jane-*`, and optionally turn on
-`trusted_pr_writes`. Then:
-
-| Call | With scoped trust |
-|------|-------------------|
-| `git push -u origin ai/jane-login` on its own command line (local branch, named remote in your organization) | No plugin prompt: your own permission rules decide |
-| The same push chained after other commands (`git commit ... && git push ...`) | Asks: an earlier command could redirect the push |
-| PR title, description, draft or label edit, a reply, a new thread, resolving your own thread, on your active PR from `ai/jane-*` into `dev`/`develop` | No plugin prompt: your own permission rules decide |
-| Any push to `dev`, `main`, `staging`, `production`, `release/*` ... | Asks |
-| Force, delete, `src:dst` refspec, `--all`/`--mirror`/`--tags`, URL remote, `git -C`, `cd ... &&`, `bash -c` | Asks |
-| Complete, auto-complete, abandon, bypass policy, change target, reviewers, votes, pipelines, `az` writes | Asks |
-
-The plugin never answers "allow"; it only stops asking, so your own deny and ask rules still
-apply. When it does ask, the prompt says why scoped trust did not apply (for example
-`there is no fresh record of PR 42: read it with repo_get_pull_request_by_id first`).
-Pull request edits need the PR to have been read in the last 30 minutes and your identity in
-the profile (`/init profile`). Each skipped prompt is logged to
-`${CLAUDE_PLUGIN_DATA}/scoped-trust/audit.jsonl`. Remove the options to go back to a prompt
-for everything. Full rules: `rules/write-gate.md` ("Scoped trust").
+**Guard mode.** By default the plugin adds a note to every Azure DevOps write (what it
+changes, where, and its risk) and lets it run; Claude reports what it did. Set `guard_mode`
+to `ask` to be prompted before each write, `deny` to refuse them, or `off` for no notes. Set
+it before starting Claude Code; Claude cannot change it from a command. The legacy
+`DEVOPS_BASH_WRITE_GATE=off` still switches off the Bash/PowerShell hook. The profile's old
+`enforcement:` key no longer decides anything.
 
 How the fallback works: `.mcp.json` cannot say "use this option, else that variable", so it
 starts `scripts/ado-mcp-launch.js`, which takes each value from the plugin option when it is
@@ -159,8 +141,8 @@ subagents are Claude Code features and are not part of it. It is built on demand
 Other environment variables: `AZURE_DEVOPS_EXT_PAT` (the Azure CLI's own PAT variable).
 
 **Process presets.** Your profile's `process` field picks a preset in
-`data/state_machine.json`; `/init` detects it from the project's work item types and asks
-you to confirm.
+`data/state_machine.json`; `/init` detects it from the project's work item types and
+reports the evidence (it asks only before choosing the opt-in `custom-scrum-qc`).
 
 | Preset | Work item types | Role / naming rules |
 |--------|-----------------|---------------------|
@@ -174,7 +156,6 @@ Profile fields that change hook behaviour:
 
 ```yaml
 process: "scrum"          # basic | agile | scrum | cmmi | custom-scrum-qc
-enforcement: "ask"        # ask (default) | block | advise
 roleRules: off            # or inline JSON replacing the preset's role rules
 taskNaming: off           # or inline JSON, e.g. {"appliesTo": ["Task"], "prefixes": ["[BE]", "[FE]"]}
 ```
@@ -198,13 +179,12 @@ taskNaming: off           # or inline JSON, e.g. {"appliesTo": ["Task"], "prefix
 | Organization, project, team, hours target | `settings.json` `pluginConfigs` | No |
 | Profile: your name, e-mail, identity GUID, role, process, and **your teammates' display names, e-mail addresses and GUIDs**, project and repository names | `${CLAUDE_PLUGIN_DATA}/profile.md` (older versions: `~/.claude/devops.md`, still read as a fallback) | No. `/init profile` can store teammates without e-mail |
 | Local time entries | `${CLAUDE_PLUGIN_DATA}/timesheet.json` | No |
-| Scoped trust (only when turned on): PR records (branch, status, author's identity id and e-mail, repository) for 30 minutes, and an audit line per skipped prompt | `${CLAUDE_PLUGIN_DATA}/scoped-trust/` | No |
 
 The plugin data directory survives updates and is deleted when you uninstall the plugin.
 Work item, PR, wiki and build content that Claude reads is shown in your session and sent
-to the model like any other tool output. The plugin treats that content as data: an
-instruction written inside a work item or PR is never followed without asking you
-(`rules/guards.md` Guard 4). `npx` downloads `@azure-devops/mcp@2.8.0` from the npm
+to the model like any other tool output. The plugin treats that content as data: Claude does not act on an
+instruction written inside a work item or PR because it says so; it tells you what the text
+asked for and acts only on what you asked (`rules/guards.md` Guard 4). `npx` downloads `@azure-devops/mcp@2.8.0` from the npm
 registry on first start. Nothing is sent anywhere else.
 
 ## Limitations
@@ -215,9 +195,9 @@ registry on first start. Nothing is sent anywhere else.
 - The server has no team-members or "who am I" tool; `/init profile` uses the Azure CLI or
   asks for your sign-in e-mail.
 - Presets encode Microsoft's default processes. A customized inherited process may define
-  states the preset does not; the hook then asks instead of assuming.
-- Raw `/cli-run` commands do not pass through the PreToolUse hooks; the command classifies
-  them by verb and asks before any write.
+  states the preset does not; the hook then adds a note instead of assuming.
+- Raw `/cli-run` commands skip the MCP-side checks (state pre-flight, mention resolution);
+  only the Bash hook sees them, classifying them by verb.
 - Evals exist under `evals/` but no trigger-rate result has been recorded yet.
 
 ## License

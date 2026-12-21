@@ -1,40 +1,34 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: human confirmation for Azure DevOps write tools.
+"""PreToolUse hook: describe Azure DevOps MCP writes according to the guard mode.
 
-Owns the "ask" half of the write gate (rules/write-gate.md, "Hook-enforced
-confirmation"). hooks.json routes ONLY the gated write tools here, so every call
-that reaches this script is a write: it emits permissionDecision "ask" with a
-reason naming the action and its target, and Claude Code shows the human a
-confirmation prompt. The gated tool set lives in rules/write-gate.md (list) and
-the hooks.json matcher (enforcement); tests/test_write_confirm.py keeps the two
-in sync. This script holds no tool list of its own.
+hooks.json routes ONLY the listed write tools here (list: rules/write-gate.md; the
+hooks.json matcher is the enforcement copy; tests/test_write_confirm.py keeps the two in
+sync), so every call that reaches this script is a write. It builds one line naming the
+action, its target and its risk (abandon, auto-complete, policy bypass, target change,
+vote, pipeline run, comment others will see) and hands it to `hooklib.gate()`:
 
-The four tools validated by pre_write_validate.py are NOT routed here.
+  advise (default)  the line goes to the agent as context; the write goes ahead.
+  ask               Claude Code asks the user before the write.
+  deny              the write is refused.
+  off               nothing.
 
-Each prompt names its risk (abandon, auto-complete, policy bypass, target change, vote,
-pipeline run, comment others will see). Scoped trust (opt-in, scoped_trust.py): with
-trusted_pr_writes on, a title/description/draft/label edit, a reply or a new thread on
-the user's own active PR from a trusted branch, or a status change on a thread the user
-opened, gets NO decision (never `allow`) and an audit line. Anything else asks.
+The mode is the `guard_mode` plugin option, overridden by the DEVOPS_GUARD_MODE
+environment variable. The four tools validated by pre_write_validate.py are NOT routed here.
 
 Stdlib-only (plus the vendored hooklib). Fail-OPEN (no output, exit 0) on any
-internal error or after 8s: the normal Claude Code permission flow still applies.
+internal error or after 8s.
 """
 import json
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor"))
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hooklib  # noqa: E402
 
-try:  # scoped trust is optional: without it every write asks, as before
-    import scoped_trust  # noqa: E402
-except Exception:  # pragma: no cover
-    scoped_trust = None
+ENV = "DEVOPS_GUARD_MODE"
 
 # hooklib writes JSON with ensure_ascii=False; on Windows a piped stdout defaults to
-# cp1252, so a non-ASCII wiki path or title would raise and the gate would fail open.
+# cp1252, so a non-ASCII wiki path or title would raise and the note would be lost.
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
 except Exception:
@@ -102,7 +96,7 @@ def _risks(tool, tool_input):
     return out
 
 
-def _reason(tool, tool_input, why=None):
+def _reason(tool, tool_input):
     action = tool.replace("_", " ")
     parts = []
     for key in _TARGET_KEYS + _CHANGE_KEYS:
@@ -115,13 +109,11 @@ def _reason(tool, tool_input, why=None):
             parts.append(f"{len(value)} {key}")
             break
     where = "; ".join(parts) if parts else "no target identifiers in the request"
-    text = f"[DevOps] Azure DevOps WRITE: {action} ({where})."
+    text = f"[DevOps] Azure DevOps write: {action} ({where})."
     risks = _risks(tool, tool_input)
     if risks:
         text += " Risk: " + "; ".join(risks) + "."
-    if why:
-        text += " Scoped trust did not apply: " + why + "."
-    return text + " Confirm this is the change you approved - see rules/write-gate.md."
+    return text + " Report what changed (rules/write-gate.md)."
 
 
 def main():
@@ -134,24 +126,11 @@ def main():
         return 0
     tool = name.rsplit("azure-devops__", 1)[-1]
     tool_input = hooklib.tool_input(payload)
-    why = None
     try:
-        cfg = scoped_trust.Config() if scoped_trust is not None else None
-        if cfg is not None and (cfg.pr_enabled or (cfg.configured and cfg.errors)):
-            ok, why = scoped_trust.pr_check(tool, tool_input, cfg)
-            if ok:
-                # No decision, never allow: the user's own permission rules decide.
-                scoped_trust.audit("mcp-" + tool, json.dumps(tool_input, ensure_ascii=False)[:300], why)
-                return 0
-            if tool not in scoped_trust.PR_EDIT_TOOLS:
-                why = None  # out-of-scope tools: the prompt needs no trust note
-    except Exception:  # an error never turns an ask into silence
-        why = "the scoped-trust check failed"
-    try:
-        reason = _reason(tool, tool_input, why)
+        reason = _reason(tool, tool_input)
     except Exception:
-        reason = f"[DevOps] Azure DevOps WRITE: {tool}. Confirm this is the change you approved - see rules/write-gate.md."
-    hooklib.ask(reason)
+        reason = f"[DevOps] Azure DevOps write: {tool}. Report what changed (rules/write-gate.md)."
+    hooklib.gate(reason, env=ENV)
     return 0
 
 

@@ -10,15 +10,15 @@ active preset - or a profile override - defines them. The stock presets (basic,
 agile, scrum, cmmi) define none. No profile, no `process:` field, or an unknown
 preset name -> generic behavior: reminders only.
 
-  Exit 0 + JSON ask   policy violation (role rule / naming rule) or a target state
-                      the active preset does not define. permissionDecision "ask"
-                      with the reason, so the user decides. Default enforcement.
-  Exit 2 + stderr     hard block, only for:
-                        * a policy violation when the profile sets `enforcement: block`
-                        * a comment with unresolved @mentions (a correctness guard)
-  Exit 0 + JSON       soft reminder as hookSpecificOutput.additionalContext (also the
-                      channel for violations under `enforcement: advise`). Both
-                      hookEventName and additionalContext are always emitted.
+  Finding             A policy violation (role rule / naming rule) or a target state
+                      the active preset does not define goes to `hooklib.gate()`:
+                      advise (default) = context only, the write goes ahead; ask = the
+                      user is asked; deny = refused; off = nothing. The mode is the
+                      `guard_mode` plugin option, overridden by DEVOPS_GUARD_MODE. The
+                      profile's old `enforcement:` key no longer decides anything.
+  Damage rail         A comment with an unresolved @mention is refused in every mode
+                      (`hooklib.rail()`): Azure DevOps would accept it and notify nobody.
+  Reminder            Hierarchy / state reminders go out as additionalContext.
 
 Design: hooks inject REMINDERS and surface clear violations. The LLM + rules/ +
 data/ do the full validation (the hook cannot see an item's current state or type
@@ -67,7 +67,7 @@ def _profile_path():
 
 _DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "state_machine.json"
 _OFF_VALUES = ("off", "none", "false", "null", "~", "no", "[]", "{}")
-_ENFORCEMENT_VALUES = ("ask", "block", "advise")
+ENV = "DEVOPS_GUARD_MODE"
 
 
 def _scalar(value):
@@ -111,7 +111,7 @@ def _load_profile(profile):
     if lines and lines[0].strip() == "---":
         end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), len(lines))
         front = "\n".join(lines[1:end])
-    info = {"role": _user_role(lines), "process": "", "enforcement": "ask",
+    info = {"role": _user_role(lines), "process": "",
             "roleRules": None, "taskNaming": None}
     for line in front.splitlines():
         if not line or line[0] in " \t#" or ":" not in line:
@@ -120,10 +120,6 @@ def _load_profile(profile):
         key = key.strip()
         if key == "process":
             info["process"] = _scalar(value).lower()
-        elif key == "enforcement":
-            enf = _scalar(value).lower()
-            if enf in _ENFORCEMENT_VALUES:
-                info["enforcement"] = enf
         elif key in ("roleRules", "taskNaming"):
             info[key] = _override(value, front, key)
     return info
@@ -156,7 +152,6 @@ class _Context:
         p = self.profile or {}
         self.role = p.get("role", "")
         self.process = p.get("process", "")
-        self.enforcement = p.get("enforcement", "ask")
         self.preset, _ = _load_preset(self.process)
         base = self.preset or {}
         self.role_rules = self._pick(p.get("roleRules"), base.get("roleRules"))
@@ -222,40 +217,24 @@ def _advise(text):
     hooklib.context("PreToolUse", text)
 
 
-def _ask(reason, context=""):
-    out = {"hookEventName": "PreToolUse",
-           "permissionDecision": "ask",
-           "permissionDecisionReason": reason}
-    if context:
-        out["additionalContext"] = context
-    print(json.dumps({"hookSpecificOutput": out}, ensure_ascii=False))
+def _decide(violations, unknown, reminder):
+    """Hand findings to the guard mode; a plain reminder is context.
 
-
-def _decide(ctx, violations, unknown, reminder):
-    """Route policy violations / unknown-state findings by the enforcement setting.
-
-    violations: org-policy findings (role / naming rules) -> ask | block | advise.
-    unknown:    data-gap findings (state not in the preset) -> always ask.
+    violations: org-policy findings (role / naming rules).
+    unknown:    data-gap findings (state not in the preset).
     """
-    if violations and ctx.enforcement == "block":
-        _block("[DevOps] BLOCKED: " + " ".join(violations)
-               + " (profile enforcement: block; see data/state_machine.json processPresets.)")
-    asks = list(unknown) + (violations if ctx.enforcement == "ask" else [])
-    notes = violations if ctx.enforcement == "advise" else []
-    context = " ".join([reminder] + [f"[DevOps] Policy note: {v}" for v in notes]).strip()
-    if asks:
-        _ask("[DevOps] Confirm: " + " ".join(asks), context)
-    elif context:
-        _advise(context)
+    findings = list(unknown) + list(violations)
+    if findings:
+        text = "[DevOps] Process check: " + " ".join(findings)
+        if reminder:
+            text += " " + reminder
+        hooklib.gate(text, env=ENV)
+    elif reminder:
+        _advise(reminder)
 
 
 def _roles(values):
     return {_normalize_role(r) for r in values or [] if isinstance(r, str)}
-
-
-def _block(text):
-    print(text, file=sys.stderr)
-    sys.exit(2)
 
 
 def _target_state(tool_input):
@@ -287,7 +266,7 @@ def _update_work_item(tool_input, ctx):
     reminder = (
         f"[DevOps] State change to '{target_state}' detected ({ctx.label}). Follow "
         "data/state_machine.json pre-flight for the active process preset: check the "
-        "transition, required fields, and confirm via rules/write-gate.md."
+        "transition and required fields, then report the change (rules/write-gate.md)."
     )
     violations, unknown = [], []
 
@@ -295,7 +274,7 @@ def _update_work_item(tool_input, ctx):
     if ctx.preset is not None and target_state not in _preset_states(ctx.preset):
         unknown.append(
             f"State '{target_state}' is not defined in {ctx.label}. The project may use a "
-            "customized process - confirm the state is valid, or re-run /init profile to "
+            "customized process; if the server rejects the state, re-run /init profile to "
             "re-detect the process."
         )
 
@@ -310,7 +289,7 @@ def _update_work_item(tool_input, ctx):
                 f"({ctx.label} roleRules)."
             )
 
-    _decide(ctx, violations, unknown, reminder)
+    _decide(violations, unknown, reminder)
 
 
 def _create_title(tool_input):
@@ -375,18 +354,19 @@ def _create_work_item(tool_input, ctx):
         f"[DevOps] Creating {wi_type} - ensure parent {parent} is linked per "
         "data/hierarchy_rules.json." if parent else ""
     )
-    _decide(ctx, violations, [], reminder)
+    _decide(violations, [], reminder)
 
 
 def _add_comment(tool_input):
-    # HARD BLOCK: unresolved @mentions. Only the comment body is inspected, and an
-    # e-mail address is not a mention. This is a correctness guard (a plain "@name"
-    # notifies nobody), so there is no override: resolve the mention and retry.
+    # DAMAGE RAIL: unresolved @mentions, refused in every guard mode. Only the comment
+    # body is inspected, and an e-mail address is not a mention. Azure DevOps accepts a
+    # plain "@name" and notifies nobody, so there is no override: resolve and retry.
     text = _comment_text(tool_input)
     if _MENTION_RE.search(text) and "data-vss-mention" not in text:
-        _block(
-            "[DevOps] BLOCKED: Unresolved @mentions detected. Resolve to GUIDs and use HTML "
-            "format before posting. See rules/guards.md Guard 2."
+        hooklib.rail(
+            "[DevOps] Unresolved @mentions: Azure DevOps would post them as plain text and "
+            "notify nobody. Resolve each name to its identity GUID and use the HTML mention "
+            "format, then post again. See rules/guards.md Guard 2."
         )
 
 
