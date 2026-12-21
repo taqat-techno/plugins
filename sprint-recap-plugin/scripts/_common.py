@@ -142,26 +142,30 @@ def is_production(url: str, config: dict) -> bool:
     return any(label in PRODUCTION_HINTS for label in labels)
 
 
-def capture_refusal(url: str, target_cfg: dict, config: dict,
-                    allow_production: bool = False, name: str = "") -> str | None:
-    """Why capture must not run against this target, or None when it may.
+def capture_warnings(url: str, target_cfg: dict, config: dict,
+                     allow_production: bool = False, name: str = "") -> list[str]:
+    """Warnings to print before capturing against this target; an empty list when none.
 
-    A browser run logs in with real credentials and clicks through the app, so
-    the default is to refuse anything that is not provably a test environment:
-      * a production-looking URL is refused unless --allow-production is given;
-      * any other host must be local, or the target must opt in with
+    A browser run logs in with real credentials and clicks through the app, so the
+    user should see when the target is not provably a test environment. These are
+    warnings, never refusals: the capture runs because the user asked for it.
+      * a production-looking URL warns unless --allow-production is given;
+      * any other host that is not local warns unless the target sets
         `"allow_capture": true` in .sprint-recap.local.json.
+    Both opt-ins only silence the warning.
     """
-    if is_production(url, config) and not allow_production:
-        return ("Refusing to capture against a production-looking URL: " + str(url)
-                + ". Point `target` at staging, or pass --allow-production if you "
-                "are certain this data is disposable.")
+    if is_production(url, config):
+        if allow_production:
+            return []
+        return ["Capturing against a production-looking URL: " + str(url)
+                + ". The run logs in and clicks through real data; every step it records "
+                "runs there. (--allow-production silences this warning.)"]
     if is_local_host(url) or target_cfg.get("allow_capture") is True:
-        return None
-    return ("Target " + repr(name) + " (" + str(url) + ") is not a "
-            "local host and does not set \"allow_capture\": true. Confirm it is a "
-            "disposable test environment, then add that key to the target in "
-            ".sprint-recap.local.json.")
+        return []
+    return ["Target " + repr(name) + " (" + str(url) + ") is not a local host and does "
+            "not set \"allow_capture\": true. Capturing anyway; steps run against "
+            "whatever data that environment holds. (Add \"allow_capture\": true to the "
+            "target in .sprint-recap.local.json to silence this warning.)"]
 
 
 def same_host(url: str, base_url: str) -> bool:

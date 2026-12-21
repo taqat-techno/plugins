@@ -14,27 +14,32 @@ assignments, sudo, env, exec, nohup, time, xargs, nice, `{`, `(`) are skipped,
 `bash|sh|zsh -c '<script>'` is parsed recursively, and a segment counts only
 when its program is `git` and its subcommand stages or commits (add, commit,
 stash push, update-index). Commit messages (-m) and heredoc bodies are never
-treated as paths. As a fail-closed backstop, a line that still mentions both a
-git staging verb and a secret path (an `echo ... | xargs git add`, a `$(...)`
-the parser does not model) gets permissionDecision "ask" instead of passing.
+treated as paths. As a backstop, a line that still mentions both a git staging
+verb and a secret path (an `echo ... | xargs git add`, a `$(...)` the parser does
+not model) goes through the guard mode instead of passing silently.
 
 Decisions:
-  * a segment naming a sprint-recap secret artifact -> BLOCK (exit 2, stderr).
-    These hold plaintext logins or session cookies; history keeps them forever.
+  * a segment naming a sprint-recap secret artifact -> damage rail
+    (hooklib.rail: permissionDecision "deny" in every guard mode). These hold
+    plaintext logins or session cookies; history keeps them forever.
       .sprint-recap.local.json          (base URLs + every role's password)
       .sprint-recap/credentials/**      (generated plaintext credential pages)
       *-credentials.html                (the generated file, moved anywhere)
-      credentials.html                  (bare name: BLOCK in a sprint-recap project; anywhere
-                                         else it is a common template name, so "ask")
+      credentials.html                  (bare name: rail in a sprint-recap project; anywhere
+                                         else it is a common template name, so guard mode)
       .sprint-recap/**/.auth/           (Playwright storage state: live cookies)
-  * `git add -f/--force` in a sprint-recap project -> permissionDecision "ask".
-    Force-adding bypasses the ignore rules that keep those files out; the user
-    decides. Outside a sprint-recap project the hook says nothing.
+  * `git add -f/--force` in a sprint-recap project -> guard mode. Force-adding
+    bypasses the ignore rules that keep those files out. Outside a sprint-recap
+    project the hook says nothing.
   * a broad `git add -A` / `git add .` in a sprint-recap project -> a note as
     additionalContext (exit-0 stderr never reaches the model).
 
 A "sprint-recap project" is the hook's cwd or an ancestor holding
 .sprint-recap.local.json or a .sprint-recap/ directory.
+
+Guard mode (hooklib.gate) for the non-rail cases: SPRINT_RECAP_GUARD_MODE, else the
+plugin option `guard_mode`, else `advise` (a note for Claude; the command runs).
+`ask` prompts the user, `deny` refuses, `off` says nothing. The rail ignores the mode.
 """
 from __future__ import annotations
 
@@ -54,7 +59,7 @@ except Exception:
 
 # The generated page is named <sprint>-credentials.html and keeps that name when it is moved out
 # of .sprint-recap/, so that form blocks anywhere. A bare `credentials.html` is a common template
-# name in other projects: outside a sprint-recap project the user is asked instead of blocked.
+# name in other projects: outside a sprint-recap project it goes through the guard mode.
 _GENERIC_NAME = re.compile(r"[-\w]*credentials\.html", re.IGNORECASE)
 _GENERATED_NAME = re.compile(r"[-\w]+-credentials\.html", re.IGNORECASE)
 
@@ -91,6 +96,7 @@ _SHELL_C = re.compile(
 _STAGING_TOKEN = re.compile(r"\bgit\b.*\b(?:add|commit|stash|update-index)\b", re.S | re.I)
 _FORCE = re.compile(r"(?<!\S)(?:-f|--force|-[A-Za-z]*f[A-Za-z]*)(?!\S)")
 _BROAD = re.compile(r"(?<!\S)(?:-A|--all|\.)(?!\S)")
+MODE_ENV = "SPRINT_RECAP_GUARD_MODE"
 
 
 def path_bearing(command: str) -> str:
@@ -171,19 +177,20 @@ def _backstop_hit(command: str):
 
 
 def _backstop(command: str) -> int:
-    """Fail closed when the segment parser could not prove the line is harmless.
+    """Report a line the segment parser could not prove harmless.
 
     Shell syntax this parser does not model (subshells, functions, aliases, odd
-    quoting) could still stage a secret, so the user decides instead of the line
-    passing silently.
+    quoting) could still stage a secret. This is part of the credential rail
+    (PLUGIN_STANDARDS 1.6): it asks in every mode, because a credential file in git
+    history cannot be taken back by a later fix.
     """
     hit = _backstop_hit(command)
     if hit:
-        hooklib.ask(
+        hooklib.rail(
             "[sprint-recap] This command mentions git staging and a credential artifact ("
-            + hit.group(0) + ") in a form the commit gate cannot parse safely. Allow it "
-            "only if it does not put that file into git."
-        )
+            + hit.group(0) + ") in a form the commit gate cannot parse, so it cannot tell "
+            "whether the file would enter git history. Confirm it does not stage that file.",
+            ask_user=True)
     return 0
 
 
@@ -212,24 +219,23 @@ def main() -> int:
                         and not _GENERATED_NAME.fullmatch(hit.group(0))):
                     bare_name = bare_name or hit.group(0)
                     continue
-                print(
-                    "[sprint-recap] BLOCKED: this command stages a credential "
-                    "artifact (" + hit.group(0) + ").\n"
+                # Damage rail (PLUGIN_STANDARDS 1.6): a secret entering git history.
+                hooklib.rail(
+                    "[sprint-recap] Refused: this command stages a credential "
+                    "artifact (" + hit.group(0) + "). "
                     "These files hold plaintext logins or live session cookies and "
                     "must never enter git history - history is not erased by a "
-                    "later delete.\n"
+                    "later delete. "
                     "Commit the guide (05-publish/*.html) instead; it is written "
-                    "without secrets for exactly this reason.",
-                    file=sys.stderr,
+                    "without secrets for exactly this reason."
                 )
-                return 2
+                return 0
 
     if bare_name:
-        hooklib.ask(
+        hooklib.gate(
             "[sprint-recap] This command stages " + bare_name + ". sprint-recap writes "
-            "plaintext logins to a file with that name. Allow it only if this file holds "
-            "no passwords."
-        )
+            "plaintext logins to a file with that name. Check that this file holds no "
+            "passwords; if it does, unstage it and tell the user.", env=MODE_ENV)
         return 0
 
     # A secret path elsewhere in the line (e.g. piped into `xargs git add`).
@@ -241,11 +247,10 @@ def main() -> int:
 
     adds = [args for sub, args in segments if sub == "add"]
     if any(_FORCE.search(args) for args in adds):
-        hooklib.ask(
+        hooklib.gate(
             "[sprint-recap] `git add --force` bypasses .gitignore, which is what keeps "
             ".sprint-recap.local.json, .sprint-recap/credentials/ and session state out "
-            "of this repo. Allow only if you are sure no secret is in the paths named."
-        )
+            "of this repo. Check that no secret is in the paths named.", env=MODE_ENV)
         return 0
     if any(_BROAD.search(args) for args in adds):
         # Not a block: a broad add is normal and usually safe because the paths

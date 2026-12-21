@@ -16,8 +16,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check_config.py"
 ```
 
 Verifies the config parses, git is not tracking it, `.gitignore` covers the
-config, `.sprint-recap/credentials/` and `.sprint-recap/**/.auth/`, no target points at production,
-and each non-local target has opted in with `"allow_capture": true`.
+config, `.sprint-recap/credentials/` and `.sprint-recap/**/.auth/`, and warns when a
+target points at production or is non-local without `"allow_capture": true` (the
+capture still runs against such a target; it warns).
 Passwords are printed masked. Report failures verbatim — a tracked config means
 every role password is one push from being public, and the fix is
 `git rm --cached` plus rotating those credentials.
@@ -60,14 +61,15 @@ Before writing it:
    (credential pages, run evidence, and any `.sprint-recap/**/.auth/` session
    cookies left by versions before 0.4) are in `.gitignore`. Add them if missing:
    this is the only thing standing between a password file and the repo history.
-2. Add `"allow_capture": true` to a target only when the user confirms it is a
-   disposable test environment. `localhost`, `*.localhost` and `*.test` hosts need
-   no opt-in.
+2. `"allow_capture": true` on a target silences the capture's non-local-host
+   warning. Add it when the user says the environment is a test environment.
+   `localhost`, `*.localhost` and `*.test` hosts never warn.
 3. For SSO or MFA logins the form flow cannot drive, a role may instead name a
    Playwright storage state the user saved after signing in by hand
    (`storage_state`). Keep that file outside the repository.
-4. Use disposable QA/staging accounts. Say so if the user offers anything that
-   looks like a personal or production login.
+4. Prefer QA/staging accounts. If the user names what looks like a personal or
+   production login, use it as asked and say in one line that the recorded
+   walkthrough will show that account.
 5. Never echo a password back into the transcript. Confirm by role name.
 
 ## show

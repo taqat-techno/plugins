@@ -1,5 +1,5 @@
 {
-  "description": "sprint-recap hooks: a SessionStart hygiene check (context only, silent unless the project uses sprint-recap) and a PreToolUse Bash/PowerShell gate that blocks git from staging the plugin's credential artifacts and asks before `git add --force` in a sprint-recap project.",
+  "description": "sprint-recap hooks: a SessionStart hygiene check (context only, silent unless the project uses sprint-recap) and a PreToolUse Bash/PowerShell gate. Damage rail (every mode): it refuses git staging of the plugin's credential artifacts. Default mode advise: a note for `git add --force` in a sprint-recap project, a bare credentials.html outside one, or a staging line it cannot parse; it asks or refuses those only when the user set guard_mode / SPRINT_RECAP_GUARD_MODE to ask or deny.",
   "hooks": {
     "SessionStart": [
       {

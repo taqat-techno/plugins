@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The credential commit gate must block staging, not discussion.
+"""The credential commit gate must refuse staging, not discussion.
 
 Matching the raw command string means a commit MESSAGE that names the
 credential file trips the gate -- which blocks the very commit that documents
@@ -7,13 +7,17 @@ why the file must never be committed. The gate has to look at the part of the
 command that can name a path to stage, and nothing else.
 
 Both directions matter, so both are pinned here: a message that merely mentions
-the file passes, and every real staging attempt still blocks.
+the file passes, and every real staging attempt is still refused. Staging a
+credential artifact is a damage rail (permissionDecision "deny" in every guard
+mode). The other findings (force-add, a bare credentials.html outside a project,
+a line the parser cannot read) go through the guard mode: a note by default.
 
     python tests/test_secret_gate.py
 """
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -23,7 +27,8 @@ from pathlib import Path
 
 HOOK = Path(__file__).resolve().parent.parent / "hooks" / "pre_commit_secret_gate.py"
 
-ALLOW, BLOCK = 0, 2
+ALLOW, BLOCK = 0, "rail"
+MODE_ENV = "SPRINT_RECAP_GUARD_MODE"
 
 # A directory that is NOT a sprint-recap project, and one that is.
 PLAIN = Path(tempfile.mkdtemp(prefix="sr-gate-plain-"))
@@ -37,25 +42,39 @@ def tearDownModule():
     shutil.rmtree(PROJECT, ignore_errors=True)
 
 
-def run_full(command: str, cwd: Path = PLAIN) -> tuple[int, str, str]:
+def run_full(command: str, cwd: Path = PLAIN, **env) -> tuple[int, str, str]:
     """Invoke the hook exactly as Claude Code does: JSON on stdin, with a cwd."""
     payload = json.dumps({"tool_input": {"command": command}, "cwd": str(cwd)})
+    environ = {k: v for k, v in os.environ.items()
+               if k != MODE_ENV and not k.upper().startswith("CLAUDE_PLUGIN_OPTION_")}
+    environ.update(env)
     proc = subprocess.run(
-        [sys.executable, str(HOOK)], cwd=cwd,
+        [sys.executable, str(HOOK)], cwd=cwd, env=environ,
         input=payload.encode("utf-8"), capture_output=True, timeout=30,
     )
     return proc.returncode, proc.stdout.decode("utf-8"), proc.stderr.decode("utf-8")
 
 
-def run(command: str, cwd: Path = PLAIN) -> int:
-    return run_full(command, cwd)[0]
+def run(command: str, cwd: Path = PLAIN, **env):
+    """BLOCK ("rail") when the hook refuses in the default advise mode, else the exit code.
+    Only a damage rail can refuse in advise mode."""
+    code, out, err = run_full(command, cwd, **env)
+    assert code == 0, (code, err)
+    if out.strip() and json.loads(out)["hookSpecificOutput"].get("permissionDecision") == "deny":
+        return BLOCK
+    return code
 
 
-def ask_reason(out: str) -> str:
+def decision(out: str):
+    return json.loads(out)["hookSpecificOutput"].get("permissionDecision") if out.strip() else None
+
+
+def note(out: str) -> str:
+    """The advise-mode note: additionalContext, and no permission decision."""
     hso = json.loads(out)["hookSpecificOutput"]
     assert hso["hookEventName"] == "PreToolUse"
-    assert hso["permissionDecision"] == "ask"
-    return hso["permissionDecisionReason"]
+    assert "permissionDecision" not in hso, hso
+    return hso["additionalContext"]
 
 
 class BlocksRealStaging(unittest.TestCase):
@@ -76,14 +95,32 @@ class BlocksRealStaging(unittest.TestCase):
     def test_generated_page_moved_elsewhere(self):
         self.assertEqual(run("git add docs/sprint3-credentials.html"), BLOCK)
 
-    def test_force_add_in_a_project_asks(self):
+    def test_force_add_in_a_project_notes(self):
         code, out, err = run_full("git add --force build/output.js", PROJECT)
         self.assertEqual((code, err.strip()), (ALLOW, ""))
-        self.assertIn("--force", ask_reason(out))
+        self.assertIn("--force", note(out))
 
-    def test_force_add_from_a_subdirectory_asks(self):
+    def test_force_add_from_a_subdirectory_notes(self):
         code, out, _ = run_full("git add -f dist/app.js", PROJECT / "app" / "src")
-        self.assertIn("bypasses .gitignore", ask_reason(out))
+        self.assertIn("bypasses .gitignore", note(out))
+
+    def test_force_add_follows_the_guard_mode(self):
+        for mode in ("ask", "deny"):
+            with self.subTest(mode=mode):
+                _, out, _ = run_full("git add --force build/output.js", PROJECT, **{MODE_ENV: mode})
+                self.assertEqual(decision(out), mode)
+        _, out, _ = run_full("git add --force build/output.js", PROJECT,
+                             CLAUDE_PLUGIN_OPTION_GUARD_MODE="ask")
+        self.assertEqual(decision(out), "ask")
+        self.assertEqual(run_full("git add --force build/output.js", PROJECT, **{MODE_ENV: "off"}),
+                         (ALLOW, "", ""))
+
+    def test_rail_ignores_the_guard_mode(self):
+        for env in ({MODE_ENV: "off"}, {MODE_ENV: "advise"},
+                    {"CLAUDE_PLUGIN_OPTION_GUARD_MODE": "off"}):
+            with self.subTest(env=env):
+                _, out, _ = run_full("git add .sprint-recap.local.json", PLAIN, **env)
+                self.assertEqual(decision(out), "deny")
 
     def test_force_add_outside_a_project_is_silent(self):
         self.assertEqual(run_full("git add --force build/output.js"), (ALLOW, "", ""))
@@ -207,18 +244,22 @@ class ShellBypassForms(unittest.TestCase):
         self.assertEqual(run("{ git add .sprint-recap.local.json; }"), BLOCK)
         self.assertEqual(run("sudo -u dev git add .sprint-recap.local.json"), BLOCK)
 
-    def test_xargs_pipe_asks(self):
+    def test_xargs_pipe_notes(self):
         # The path reaches git through stdin; the segment parser cannot see it,
-        # so the backstop asks instead of letting it pass.
+        # so the backstop asks in every mode (credential rail) instead of letting it pass.
         code, out, _ = run_full("echo .sprint-recap.local.json | xargs git add")
         self.assertEqual(code, ALLOW)
-        self.assertIn(".sprint-recap.local.json", ask_reason(out))
+        self.assertEqual(decision(out), "ask")
+        self.assertIn(".sprint-recap.local.json", out)
+        _, out, _ = run_full("echo .sprint-recap.local.json | xargs git add", **{MODE_ENV: "off"})
+        self.assertEqual(decision(out), "ask")
         self.assertEqual(run("xargs -0 git add .sprint-recap.local.json < list"), BLOCK)
 
-    def test_unparsed_shell_syntax_asks(self):
+    def test_unparsed_shell_syntax_notes(self):
         code, out, _ = run_full("$(echo git) add .sprint-recap.local.json")
         self.assertEqual(code, ALLOW)
-        self.assertIn("cannot parse safely", ask_reason(out))
+        self.assertEqual(decision(out), "ask")
+        self.assertIn("cannot parse", out)
 
     def test_harmless_lines_stay_silent(self):
         self.assertEqual(run_full("bash -c 'git status' & true"), (ALLOW, "", ""))
@@ -248,11 +289,11 @@ class MatchesTheCommandThatRuns(unittest.TestCase):
     """Quoted text, echo and grep patterns are not git commands (SEC-08)."""
 
     def test_echo_of_a_git_command_never_blocks(self):
-        # Not run as git, so no block; the fail-closed backstop still asks,
-        # because the line mentions both a staging verb and a secret path.
+        # Not run as git, so no block; the backstop (part of the credential rail)
+        # still asks, because the line mentions both a staging verb and a secret path.
         code, out, err = run_full('echo "git add -f .sprint-recap.local.json"', PROJECT)
         self.assertEqual((code, err.strip()), (ALLOW, ""))
-        self.assertIn("cannot parse safely", ask_reason(out))
+        self.assertEqual(decision(out), "ask")
 
     def test_grep_pattern_is_ignored(self):
         self.assertEqual(run("grep -rn 'git add --force' docs/", PROJECT), ALLOW)
@@ -279,11 +320,13 @@ class MatchesTheCommandThatRuns(unittest.TestCase):
     def test_non_ascii_command_survives(self):
         self.assertEqual(run("git add \u0645\u0644\u0641.txt .sprint-recap.local.json"), BLOCK)
 
-    def test_blocks_still_report_on_stderr(self):
+    def test_rail_reason_reaches_claude(self):
         code, out, err = run_full("git add .sprint-recap.local.json")
-        self.assertEqual(code, BLOCK)
-        self.assertEqual(out.strip(), "")
-        self.assertIn("BLOCKED", err)
+        self.assertEqual((code, err.strip()), (0, ""))
+        hso = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual(hso["permissionDecision"], "deny")
+        self.assertIn("Refused", hso["permissionDecisionReason"])
+        self.assertIn("05-publish", hso["permissionDecisionReason"])
 
 
 if __name__ == "__main__":
@@ -293,15 +336,15 @@ if __name__ == "__main__":
 class BareCredentialsName(unittest.TestCase):
     """`credentials.html` with no sprint prefix is a common template name elsewhere."""
 
-    def test_asks_outside_a_sprint_recap_project(self):
+    def test_notes_outside_a_sprint_recap_project(self):
         code, out, err = run_full("git add templates/credentials.html")
         self.assertEqual(code, ALLOW, err)
-        self.assertIn("credentials.html", ask_reason(out))
+        self.assertIn("credentials.html", note(out))
 
-    def test_still_blocks_inside_a_sprint_recap_project(self):
+    def test_still_refused_inside_a_sprint_recap_project(self):
         self.assertEqual(run("git add templates/credentials.html", PROJECT), BLOCK)
 
-    def test_generated_name_still_blocks_outside_a_project(self):
+    def test_generated_name_still_refused_outside_a_project(self):
         self.assertEqual(run("git add docs/sprint-3-credentials.html"), BLOCK)
 
 
@@ -328,7 +371,7 @@ class PowerShellIsRegistered(unittest.TestCase):
 
 
 class BareNameNeverHidesARealArtifact(unittest.TestCase):
-    """The ask for a bare `credentials.html` must not pre-empt a block later in the command."""
+    """The note for a bare `credentials.html` must not pre-empt a rail later in the command."""
 
     def test_generated_name_after_a_bare_one_in_the_same_add(self):
         self.assertEqual(run("git add credentials.html docs/s3-credentials.html"), BLOCK)
@@ -341,7 +384,7 @@ class BareNameNeverHidesARealArtifact(unittest.TestCase):
         self.assertEqual(
             run("git add credentials.html .sprint-recap/runs/s3/web/.auth/admin.json"), BLOCK)
 
-    def test_two_bare_names_still_ask(self):
+    def test_two_bare_names_still_note(self):
         code, out, err = run_full("git add a/credentials.html b/credentials.html")
         self.assertEqual(code, ALLOW, err)
-        self.assertIn("credentials.html", ask_reason(out))
+        self.assertIn("credentials.html", note(out))

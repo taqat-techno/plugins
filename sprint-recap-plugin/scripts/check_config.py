@@ -6,8 +6,8 @@ Used by /sprint-recap:target check. Verifies the things that matter:
   2. git is not tracking it
   3. .gitignore covers it, the credentials directory, run data (evidence,
      screenshots, clips) and any .auth/ session state left by versions < 0.4
-  4. no target points at something that looks like production, and each
-     non-local target has opted in to capture with "allow_capture": true
+  4. warns when a target looks like production, or is non-local without
+     "allow_capture": true (warnings only; capture still runs)
 """
 from __future__ import annotations
 
@@ -115,13 +115,13 @@ def main() -> int:
         if is_production(base, config):
             report["warnings"].append(
                 "Target '" + name + "' (" + base + ") looks like production; "
-                "capture will refuse it unless --allow-production is passed."
+                "capture runs against it and warns (--allow-production silences the warning)."
             )
         elif base and not is_local_host(base) and target.get("allow_capture") is not True:
             report["warnings"].append(
                 "Target '" + name + "' (" + base + ") is not local and does not set "
-                "\"allow_capture\": true; capture will refuse it until you confirm "
-                "it is a disposable test environment."
+                "\"allow_capture\": true; capture runs against it and warns. Add the key "
+                "to silence the warning once you know what data it holds."
             )
         if not roles:
             report["warnings"].append("Target '" + name + "' defines no roles.")

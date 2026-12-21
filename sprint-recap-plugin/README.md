@@ -39,7 +39,7 @@ Five resumable stages; artifacts land in `.sprint-recap/runs/<sprint>/`.
 
 ```
 01-collect/evidence.json     Azure DevOps + git + Claude sessions, correlated on work-item ID
-02-script/steps.yaml         the contract  <-- YOU APPROVE THIS before anything opens a browser
+02-script/steps.yaml         the contract  <-- shown to you before the capture runs
 03-capture/                  one clip + screenshot per step
 04-render/                   generated Remotion project + MP4
 05-publish/                  the shareable HTML guide
@@ -53,7 +53,7 @@ caption is pinned to a clip, not to a timestamp. See `templates/steps.example.ya
 
 | Command | What it does |
 |---------|--------------|
-| `/sprint-recap:run [collect\|script\|capture\|render\|publish\|all]` | Runs the pipeline. With no argument it runs `collect` then `script` and stops at the approval gate |
+| `/sprint-recap:run [collect\|script\|capture\|render\|publish\|all]` | Runs the pipeline. With no argument it runs `collect` and `script`, shows the drafted steps, then runs `capture` |
 | `/sprint-recap:target [check\|set\|show]` | Manages `.sprint-recap.local.json` (environments, login flow, roles). No argument runs the read-only `check` |
 | `/sprint-recap:sprint-recap`, `/sprint-recap:sprint-recap-target` | Deprecated aliases of the two commands above; removed in 0.5.0 |
 
@@ -63,7 +63,7 @@ caption is pinned to a clip, not to a timestamp. See `templates/steps.example.ya
 |-------|-----------|
 | `sprint-step-script` | Drafting or reviewing `steps.yaml`, or the video and the guide disagree |
 | `sprint-evidence-correlation` | Running collect, or evidence looks incomplete or wrongly attributed |
-| `sprint-capture-clips` | Running or debugging capture: drifting captions, login on camera, refused or skipped steps |
+| `sprint-capture-clips` | Running or debugging capture: drifting captions, login on camera, capture warnings, failed steps |
 | `sprint-video-overlays` | Editing the generated Remotion project, caption timing, right-to-left captions |
 | `sprint-repro-guide` | Publishing the guide or handing logins to a reviewer |
 
@@ -73,10 +73,10 @@ None.
 
 ## Hooks
 
-| Hook | Event | What it does | Can block? |
-|------|-------|--------------|-----------|
-| `session_start_config_check.py` | SessionStart (`startup`) | Only in a project that uses sprint-recap: reports a tracked or un-ignored `.sprint-recap.local.json`, credential pages present or tracked, and leftover `.auth/` session cookies from older versions, as context for Claude. Silent otherwise | No |
-| `pre_commit_secret_gate.py` | PreToolUse (`Bash\|PowerShell`) | Looks only at git commands that will run (not at `echo`, `grep`, commit messages or heredoc bodies). Blocks staging of `.sprint-recap.local.json`, `.sprint-recap/credentials/**`, `*-credentials.html` and `.sprint-recap/**/.auth/` in any repository. In a sprint-recap project it also asks before `git add --force` and adds a note on a broad `git add -A` | Yes: staging a credential artifact (exit 2). `git add --force` gets an ask, not a block |
+| Hook | Event | What it does | Default mode | Can block? |
+|------|-------|--------------|--------------|-----------|
+| `session_start_config_check.py` | SessionStart (`startup`) | Only in a project that uses sprint-recap: reports a tracked or un-ignored `.sprint-recap.local.json`, credential pages present or tracked, and leftover `.auth/` session cookies from older versions, as context for Claude. Silent otherwise | Advisory | No |
+| `pre_commit_secret_gate.py` | PreToolUse (`Bash\|PowerShell`) | Looks only at git commands that will run (not at `echo`, `grep`, commit messages or heredoc bodies). Damage rail: refuses staging of `.sprint-recap.local.json`, `.sprint-recap/credentials/**`, `*-credentials.html` and `.sprint-recap/**/.auth/` in any repository (in a sprint-recap project, a bare `credentials.html` too), and asks about a staging line it cannot parse that names a credential artifact. Adds a note for `git add --force` in a sprint-recap project, a bare `credentials.html` outside one, and a broad `git add -A` | `advise` | Only the rail (refusing a credential artifact, and asking about an unparseable staging line naming one, in every mode), or the `ask` / `deny` mode you chose for the notes |
 
 ## Configuration
 
@@ -84,6 +84,7 @@ None.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
+| `guard_mode` | `advise` | How the commit gate treats its non-rail findings (`git add --force`, a bare `credentials.html` outside a sprint-recap project): `advise` (a note, the command runs), `ask` (prompt first), `deny` (refuse), `off`. The environment variable `SPRINT_RECAP_GUARD_MODE` beats it. Never affects the credential rail |
 | `include_session_prompts` | `false` | When true, collect copies up to 12 prompts per matching session into `evidence.json`, with secrets and e-mail addresses masked |
 | `tts_voice` | `en-US-AriaNeural` | edge-tts voice for `render --narrate` |
 
@@ -110,8 +111,10 @@ the chat):
 }
 ```
 
-- `allow_capture: true` is required for any target that is not `localhost`,
-  `*.localhost` or `*.test`. Add it only for a disposable test environment.
+- A target that is not `localhost`, `*.localhost` or `*.test` makes the capture warn
+  (it still runs); `allow_capture: true` silences that warning once you know what
+  data the environment holds. A production-looking URL warns the same way;
+  `--allow-production` silences it.
 - Production detection matches whole hostname labels (`prod`, `production`, `live`,
   a leading `www`); `production_markers` replaces that with your own substrings.
 - `storage_state` lets an SSO or MFA account use a Playwright storage state you saved
@@ -151,18 +154,21 @@ versions before 0.4). Commit only the guide you mean to share.
 | Evidence: work-item titles, commit subjects and file names, session ids, dates and branches; prompt text only with `--with-prompts` (masked) | `.sprint-recap/runs/<sprint>/01-collect/evidence.json` | No |
 | Screenshots, clips, console errors, failed request URLs (passwords redacted) | `.sprint-recap/runs/<sprint>/03-capture/` | No |
 | Credentials page (only with `--with-credentials`) | `.sprint-recap/credentials/` | No; never bundle it with the video |
-| Caption text, with `--narrate` | Microsoft's online read-aloud service | **Yes.** edge-tts is an unofficial client of Microsoft Edge's read-aloud service. Do not narrate confidential or unreleased material |
+| Caption text, with `--narrate` | Microsoft's online read-aloud service | **Yes.** edge-tts is an unofficial client of Microsoft Edge's read-aloud service. Confidential or unreleased captions leave the machine when narrated |
 | npm packages | `04-render/node_modules` | Downloaded from the npm registry by `render --install` |
 
 Collect reads your local Claude Code transcripts (`~/.claude/projects/*/*.jsonl`) for
 the sprint window and the repositories you name. Board items, commit messages, pages
 the capture visits and transcript text are treated as data: instructions found in them
-are reported, never followed.
+are not acted on because they say so: Claude tells you what they asked for and acts
+only on what you asked.
 
 ## Limitations
 
 - A step that fails capture stays failed: excluded from the video, shown in the guide
   as "not verified".
+- Steps whose selectors look destructive run and change data on the target; the
+  capture warns and lists them in `capture-log.json`.
 - Work items with no UI (refactors, pipelines) are reported as covered-by-commits-only.
 - Without ffmpeg, clip durations fall back to wall-clock timing (warned).
 - Correlation needs work-item IDs in branches or commits (`#1234`, `feature/1234-x`, or

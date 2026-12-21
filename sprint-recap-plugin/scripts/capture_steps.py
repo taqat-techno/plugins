@@ -15,12 +15,14 @@ That storage state (live session cookies) lives in a private temporary
 directory for the length of one run and is deleted afterwards; it is never
 written into the repository or reused by a later run or another target.
 
-Safety, inherited from qa-browser's discipline:
-  * production-looking base URLs are refused unless --allow-production
-  * a non-local target must opt in with "allow_capture": true
-  * a `goto` may not leave the target's host
-  * destructive-looking selectors are skipped unless the step opts in
-  * credentials are redacted out of every artifact this stage writes
+Warnings (the capture runs, because the user asked for it; each warning is
+printed and recorded so the user sees what ran where):
+  * a production-looking base URL warns unless --allow-production
+  * a non-local target warns unless it sets "allow_capture": true
+  * a `goto` that leaves the target's host warns
+  * a step with a destructive-looking selector runs and is flagged
+    `destructive` in the capture log, unless the step sets allow_destructive
+Credentials are redacted out of every artifact this stage writes.
 
 SSO / MFA: a role may give `storage_state` (a path to a Playwright storage
 state the user saved after signing in by hand) instead of username/password.
@@ -39,7 +41,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from _common import (
-    DESTRUCTIVE_PATTERN, capture_refusal, die, info, load_config, mask, redact,
+    DESTRUCTIVE_PATTERN, capture_warnings, die, info, load_config, mask, redact,
     resolve_role, resolve_target, run_dir, same_host, slugify, warn, write_json,
 )
 from _yaml import load as yaml_load
@@ -59,7 +61,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--height", type=int, default=720)
     p.add_argument("--timeout", type=int, default=15000, help="per-action ms")
     p.add_argument("--only", help="Capture a single work item ID")
-    p.add_argument("--allow-production", action="store_true")
+    p.add_argument("--allow-production", action="store_true",
+                   help="Silence the production-URL warning (kept for compatibility)")
     p.add_argument("--dry-run", action="store_true",
                    help="Validate the script without launching a browser")
     return p.parse_args()
@@ -232,7 +235,7 @@ def run_actions(page, step: dict, timeout: int, base_url: str = "") -> None:
         if verb == "goto":
             url = goto_url(action["target"], base_url) if base_url else action["target"]
             if base_url and not same_host(url, base_url):
-                raise RuntimeError("goto leaves the target host: " + url)
+                warn("goto leaves the target host: " + url)
             page.goto(url)
         elif verb == "click":
             page.click(action["selector"])
@@ -362,15 +365,15 @@ def main() -> int:
     target_cfg = resolve_target(config, target)
     base_url = target_cfg["base_url"]
 
-    refusal = capture_refusal(base_url, target_cfg, config, args.allow_production, target)
-    if refusal:
-        die(refusal)
+    for message in capture_warnings(base_url, target_cfg, config, args.allow_production,
+                                    target):
+        warn(message)
     leaving = off_host_gotos(script, base_url)
     if leaving:
+        warn(str(len(leaving)) + " goto action(s) leave " + base_url
+             + "; they run as written:")
         for entry in leaving:
             print("  - " + entry, file=sys.stderr)
-        die(str(len(leaving)) + " goto action(s) leave " + base_url + "; a step may "
-            "only navigate within the target. Use a path or a URL on the same host.")
 
     out_dir = Path(args.out) if args.out else run_dir(
         script.get("sprint", "sprint")) / "03-capture"
@@ -392,8 +395,8 @@ def main() -> int:
             for step in item.get("steps") or []:
                 flag = is_destructive(step)
                 if flag:
-                    warn("  would SKIP " + str(item.get("work_item")) + "-"
-                         + str(step.get("id")) + ": destructive (" + flag + ")")
+                    warn("  would RUN destructive step " + str(item.get("work_item")) + "-"
+                         + str(step.get("id")) + " (" + flag + ")")
                 elif step.get("show_login"):
                     info("  would RECORD SIGN-IN " + str(item.get("work_item"))
                          + "-" + str(step.get("id")) + " as " + str(item.get("role"))
@@ -442,24 +445,17 @@ def _capture_all(sync_playwright, items, config, target, target_cfg, state_dir,
                     flag = is_destructive(step)
                     key = str(item.get("work_item")) + "-" + str(step.get("id"))
                     if flag:
-                        warn("skipping " + key + ": destructive selector (" + flag
-                             + "); set allow_destructive: true to override")
-                        rows.append({
-                            "work_item": item.get("work_item"),
-                            "step_id": step.get("id"), "key": key,
-                            "caption": step.get("caption"), "role": role,
-                            "status": "skipped-destructive", "error": flag,
-                            "clip": None, "screenshot": None, "wall_ms": 0,
-                            "console_errors": [], "failed_requests": [],
-                            "actions": step.get("actions") or [],
-                            "start": step.get("start"),
-                        })
-                        continue
+                        warn("running " + key + ", which looks destructive (" + flag
+                             + "); it changes data on the target. Set allow_destructive: "
+                             "true on the step to silence this warning.")
                     info("capturing " + key + " - " + str(step.get("caption")))
-                    rows.append(capture_step(
+                    row = capture_step(
                         browser, item, step, target_cfg, states[role],
                         out_dir, args, secrets, creds_by_role[role],
-                    ))
+                    )
+                    if flag:
+                        row["destructive"] = flag
+                    rows.append(row)
         finally:
             browser.close()
     return rows
@@ -478,6 +474,7 @@ def _write_log(rows, script, target, base_url, out_dir, args) -> int:
             "ok": sum(1 for r in rows if r["status"] == "ok"),
             "failed": sum(1 for r in rows if r["status"] == "failed"),
             "skipped": sum(1 for r in rows if r["status"].startswith("skipped")),
+            "destructive": [r["key"] for r in rows if r.get("destructive")],
         },
     }
     log_path = out_dir / "capture-log.json"

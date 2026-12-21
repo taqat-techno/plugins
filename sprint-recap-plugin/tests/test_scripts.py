@@ -246,21 +246,57 @@ class TestProductionAndCaptureGates:
     @pytest.mark.parametrize("url", ["http://localhost:8000", "http://127.0.0.1", "https://shop.test",
                                      "http://api.localhost"])
     def test_local_hosts_need_no_opt_in(self, url):
-        assert _common.capture_refusal(url, {}, {}) is None
+        assert _common.capture_warnings(url, {}, {}) == []
 
-    def test_remote_host_needs_allow_capture(self):
-        reason = _common.capture_refusal("https://staging.example.com", {}, {}, name="staging")
-        assert reason and "allow_capture" in reason and "'staging'" in reason
-        assert _common.capture_refusal("https://staging.example.com",
-                                       {"allow_capture": True}, {}) is None
+    def test_remote_host_without_allow_capture_warns(self):
+        warnings = _common.capture_warnings("https://staging.example.com", {}, {}, name="staging")
+        assert len(warnings) == 1
+        assert "allow_capture" in warnings[0] and "'staging'" in warnings[0]
+        assert "Capturing anyway" in warnings[0]
+        assert _common.capture_warnings("https://staging.example.com",
+                                        {"allow_capture": True}, {}) == []
 
-    def test_production_refused_even_with_allow_capture(self):
-        assert "production" in _common.capture_refusal(
-            "https://prod.example.com", {"allow_capture": True}, {})
-        assert _common.capture_refusal("https://prod.example.com", {"allow_capture": True}, {},
-                                       allow_production=True) is None
+    def test_production_warns_even_with_allow_capture(self):
+        warnings = _common.capture_warnings("https://prod.example.com", {"allow_capture": True}, {})
+        assert len(warnings) == 1 and "production" in warnings[0]
+        assert _common.capture_warnings("https://prod.example.com", {"allow_capture": True}, {},
+                                        allow_production=True) == []
 
-    def test_goto_must_stay_on_host(self):
+    def test_no_refusal_helper_is_left(self):
+        assert not hasattr(_common, "capture_refusal")
+
+    def test_dry_run_warns_and_proceeds_on_production_offhost_and_destructive(self, tmp_path):
+        (tmp_path / ".sprint-recap.local.json").write_text(json.dumps({"targets": {"prod": {
+            "base_url": "https://www.example.com",
+            "roles": {"qa": {"username": "qa@example.com", "password": "pw-1234"}}}}}),
+            encoding="utf-8")
+        steps = tmp_path / "steps.yaml"
+        steps.write_text(
+            "sprint: s1\n"
+            "target: prod\n"
+            "items:\n"
+            "  - work_item: 7\n"
+            "    role: qa\n"
+            "    steps:\n"
+            "      - id: s1\n"
+            "        caption: Delete the order\n"
+            "        start: /orders\n"
+            "        actions:\n"
+            "          - do: goto\n"
+            "            target: https://other.example.net/x\n"
+            "          - do: click\n"
+            "            selector: button.delete-order\n", encoding="utf-8")
+        proc = subprocess.run([sys.executable, str(ROOT / "scripts" / "capture_steps.py"),
+                               "--steps", str(steps), "--dry-run"],
+                              cwd=tmp_path, capture_output=True, timeout=60)
+        err = proc.stderr.decode("utf-8")
+        assert proc.returncode == 0, err
+        assert "production-looking URL" in err
+        assert "leave https://www.example.com" in err
+        assert "would RUN destructive step 7-s1" in err
+        assert "ERROR" not in err
+
+    def test_off_host_gotos_are_listed(self):
         base = "https://staging.example.com"
         script = {"items": [{"work_item": 1, "steps": [{"id": "s1", "actions": [
             {"do": "goto", "target": "/orders"},
@@ -269,12 +305,12 @@ class TestProductionAndCaptureGates:
         assert capture_steps.off_host_gotos(script, base) == ["1-s1: https://evil.example.net/phish"]
         assert capture_steps.goto_url("/orders", base) == "https://staging.example.com/orders"
 
-    def test_run_actions_refuses_off_host_goto(self):
+    def test_run_actions_warns_on_off_host_goto_and_goes(self, capsys):
         page = mock.Mock()
-        with pytest.raises(RuntimeError, match="leaves the target host"):
-            capture_steps.run_actions(page, {"actions": [{"do": "goto", "target": "https://x.example.net"}]},
-                                      1000, "https://staging.example.com")
-        page.goto.assert_not_called()
+        capture_steps.run_actions(page, {"actions": [{"do": "goto", "target": "https://x.example.net"}]},
+                                  1000, "https://staging.example.com")
+        page.goto.assert_called_once_with("https://x.example.net")
+        assert "leaves the target host" in capsys.readouterr().err
 
     def test_mask_reveals_nothing(self):
         assert _common.mask("hunter22") == "********" == _common.mask("ab")

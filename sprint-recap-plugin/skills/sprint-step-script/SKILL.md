@@ -81,8 +81,10 @@ literal thing to click.
   has nothing to demonstrate. List it as covered-by-commits-only.
 - Guessed selectors. If the evidence does not show one, ask rather than invent —
   a wrong selector costs a whole capture run to discover.
-- Destructive actions. `allow_destructive: true` exists, but setting it is the
-  user's decision, never yours.
+- Destructive actions the user did not ask to demonstrate. When the user does
+  want one shown (deleting a record, cancelling a subscription), include it: the
+  capture runs it with a warning, and the report says what it changed.
+  `allow_destructive: true` only silences that warning.
 
 ## Validate before capturing
 
@@ -91,4 +93,5 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/capture_steps.py" --steps steps.yaml --dr
 ```
 
 Checks every step for a caption, a start URL, a unique id and known actions, and
-reports which steps would be skipped as destructive — without launching a browser.
+reports which steps look destructive (they will run, with a warning) — without
+launching a browser.

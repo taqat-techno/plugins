@@ -46,7 +46,8 @@ Every step carries the status the capture actually produced:
 
 - **verified** — captured successfully; the screenshot is real evidence
 - **not verified - capture failed** — with the error text shown
-- **not captured - destructive action** — skipped by the safety gate
+- **not captured - destructive action** — only in capture logs from before 0.6.0,
+  when the capture skipped destructive-looking steps
 
 A guide that presents an unverified step as verified is worse than no guide: it
 sends a reviewer off to reproduce something that may not work. Keep the failure
