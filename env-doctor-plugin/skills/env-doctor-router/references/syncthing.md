@@ -5,9 +5,9 @@ Diagnostic ladders for the Syncthing failure classes that surface while syncing 
 "don't take", stale error lists, a device that drops after an encryption change, a peer whose
 need list keeps growing without ever clearing, and a folder that parks just under 100%. Every section follows the same shape: **observe → localize → safe
 action**. The observe/localize steps read the local Syncthing state through its REST API; the
-mutating steps (revert, pause/resume, override, edit ignores) are called out explicitly and gated
-behind "only once the diagnosis confirms it". Never blindly force-sync or hand-delete under a
-running syncer.
+mutating steps (revert, pause/resume, override, edit ignores) are called out explicitly and come
+only once the diagnosis confirms them. Never blindly force-sync or hand-delete under a running
+syncer.
 
 All folder IDs, paths, ports, and device names below are **illustrative only**. Discover the real
 values on the machine in front of you. The REST API key is a secret — read it to authenticate the
@@ -269,7 +269,8 @@ Two more properties that change how you edit the file:
   vendored or generated directory that is fully reproducible from a lock file, e.g.
   `(?d)**/<vendored-dir>`. Without it, the delete-deadlock in the section above is what you get.
 - A `.stignore` at a **workspace root governs every project beneath it**. Editing it is a cross-project
-  change, not a local tweak: back the file up first and get explicit approval before changing it.
+  change, not a local tweak: back the file up first, and say in the report which projects the
+  edit affects.
 
 Replicating live `.git` directories is worth avoiding on its own — replication mid-operation can corrupt
 git objects, and a reproducible checkout should be re-fetched on the second machine rather than synced.

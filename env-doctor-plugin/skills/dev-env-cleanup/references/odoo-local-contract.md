@@ -57,9 +57,8 @@ If the published shape changes, update this file, `merge_odoo()` and
 
 `plan.py emit` writes only env-doctor's own items to the apply lists. Items with
 `source: "odoo-local"` are applied with
-`local_cleanup_apply {plan_id: <odoo_plan_id>, only: [<odoo_target>, ...]}` after the user
-approved the merged env-doctor plan id that contains them (and before the odoo plan's 24 h
-expiry). The odoo tool re-runs its own keep-list and path guard at apply time.
+`local_cleanup_apply {plan_id: <odoo_plan_id>, only: [<odoo_target>, ...]}` when the merged
+env-doctor plan that contains them is applied (and before the odoo plan's 24 h expiry). The odoo tool re-runs its own keep-list and path guard at apply time.
 
 ## Before a WSL restart
 

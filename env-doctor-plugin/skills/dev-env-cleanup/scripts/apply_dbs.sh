@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# env-doctor dev-env-cleanup -- back up and drop the databases of an APPROVED plan.
+# env-doctor dev-env-cleanup -- back up and drop the databases of a plan emitted by plan.py emit.
 #
 #   bash apply_dbs.sh dry|run <dbs.tsv> [backup_dir]
 #

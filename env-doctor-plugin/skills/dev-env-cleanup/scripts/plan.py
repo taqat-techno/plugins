@@ -4,7 +4,7 @@
 It never touches databases or files it is not told to write. `build` turns the
 read-only inventory (inventory.sh, optional host_probe.py, optional odoo-local
 `local_cleanup_plan` JSON) into a plan with a content-derived id; `show` prints it;
-`emit` re-verifies an APPROVED plan id and writes the action lists that the apply
+`emit` re-verifies the plan id it is given (unchanged, not stale) and writes the action lists that the apply
 scripts consume. Stdlib only; runs on Windows, Linux, macOS or inside WSL.
 
     python plan.py build --inventory inv.tsv [--host host.tsv] [--odoo-plan odoo.json]
@@ -406,7 +406,7 @@ def merge_odoo(planner: Planner, odoo: dict):
 def plan_id_for(items) -> str:
     # Hash every field of every item, not only the displayed ones: emit and the apply scripts
     # also use db, port, conn, filestore, dest, depends_on, source and command, so an edit to
-    # any of them after approval must change the id.
+    # any of them after the plan was built must change the id.
     canon = json.dumps(items, sort_keys=True, ensure_ascii=True, default=str)
     return "envdoc-" + hashlib.sha256(canon.encode("utf-8")).hexdigest()[:10]
 
@@ -427,7 +427,7 @@ def render(plan: dict) -> str:
     reclaim = sum(i["size_bytes"] for i in items if i["action"] in ("drop", "delete"))
     other = sum(i["size_bytes"] for i in items if i["action"] in ("command", "report"))
     out = [f"CLEANUP PLAN {plan['plan_id']}  (host {plan.get('host')}, scope {plan.get('scope')}, nothing changed yet)",
-           f"  Applying it frees about {human(reclaim)}; another {human(other)} needs a command you run or a judgment call.",
+           f"  Applying it frees about {human(reclaim)}; another {human(other)} needs a command (root, elevation or a prune) or a judgment call.",
            ""]
     order = ("db", "filestore", "datadir", "conf", "tmp", "cache", "log", "journal", "docker", "vhdx")
     for kind in order + tuple(sorted({i["kind"] for i in items} - set(order))):
@@ -453,7 +453,7 @@ def render(plan: dict) -> str:
         out.append("  Notes:")
         out.extend(f"    - {n}" for n in plan["notes"])
     out.append("")
-    out.append(f"  To apply: approve plan id {plan['plan_id']} exactly (all items, or name the item ids to leave out).")
+    out.append(f"  To apply: plan.py emit --approve {plan['plan_id']} [--exclude <item ids>], then the apply scripts (dry, then run).")
     return "\n".join(out)
 
 
@@ -461,7 +461,7 @@ def render(plan: dict) -> str:
 
 def emit(plan: dict, approve: str, out_dir: str, now=None, max_age_hours=24, exclude=()):
     if approve != plan.get("plan_id"):
-        raise SystemExit(f"refused: approved id {approve!r} is not this plan's id {plan.get('plan_id')!r}")
+        raise SystemExit(f"refused: id {approve!r} is not this plan's id {plan.get('plan_id')!r}")
     if plan_id_for(plan["items"]) != plan["plan_id"]:
         raise SystemExit("refused: the plan file was edited after it was built (its id no longer matches)")
     age = (now if now is not None else time.time()) - plan["created_at"]

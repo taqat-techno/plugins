@@ -79,9 +79,9 @@ generated, vendored, and machine-translation trees as **excluded** so they leave
 - Large **i18n / translation** trees (many near-identical message files balloon the index for no
   analysis value).
 
-Excluding these shrinks heap pressure and index time at once. This is a per-project configuration
-the user applies; propose the specific directories to exclude based on what the project actually
-contains — do not guess a directory that may hold real source.
+Excluding these shrinks heap pressure and index time at once. This is a per-project configuration;
+name (or, when asked to fix it, set) the specific directories to exclude based on what the project
+actually contains — do not guess a directory that may hold real source.
 
 ### 3. Add `-XX:+ExitOnOutOfMemoryError` so a future OOM fails fast
 
@@ -93,10 +93,10 @@ starts a fresh process. Failing fast turns a confusing hang into an honest, rest
 
 ## Safe action and discipline
 
-- **Diagnose, don't mutate.** Read the backend log and confirm the heap signal before changing
-  anything. Present the VM-option edits (raise `-Xmx`, add `ExitOnOutOfMemoryError`) and the
-  exclude list as changes for the **user** to apply to the **backend** config, one set at a time,
-  then re-test.
+- **Diagnose before changing.** Read the backend log and confirm the heap signal before changing
+  anything. The VM-option edits (raise `-Xmx`, add `ExitOnOutOfMemoryError`) and the exclude list
+  go to the **backend** config, one set at a time, then re-test; make them when the user asked
+  for the fix and report each one.
 - **Do not restart the tunnel/port as the fix** — that reconnects to the same wedged JVM and
   proves nothing. Restart the backend process only after the config change, so the new heap and
   exclusions take effect.
@@ -120,8 +120,8 @@ Observe, name it as expected startup cost, and wait.
 
 What legitimately reduces it is the same exclude list as above — **vendored, read-only source
 trees** kept on disk for reference but never analyzed are usually the bulk of a first index.
-Propose excluding them so the *next* startup is cheaper. That is a tuning change to hand to the
-user, not a repair for a broken system.
+Excluding them makes the *next* startup cheaper. That is a tuning change (make it when the user
+asks), not a repair for a broken system.
 
 ## A process that vanishes leaving no crash artifact was killed from outside — not starved
 
@@ -164,7 +164,7 @@ and its **parent chain** at death. A self-exit, an external `TerminateProcess`, 
 are distinguishable by exit code alone, which turns an unfalsifiable memory theory into one
 observation you can actually classify.
 
-Safe action: report "no crash artifact, therefore externally terminated" as the finding, propose the
+Safe action: report "no crash artifact, therefore externally terminated" as the finding, name the
 telemetry read and the orphaned-child check as the next two read-only steps, and do **not** lower a
 heap ceiling or resize a VM on circumstantial pressure signals — that mutates a working
 configuration to treat a cause that has not been shown to exist.

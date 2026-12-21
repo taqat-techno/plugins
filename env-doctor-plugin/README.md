@@ -7,15 +7,16 @@ server will not load, a tool fails to spawn, login loops on a 401, a language se
 browser is missing, a hook never fires, WSL networking or PowerShell arguments misbehave,
 a local service is slow inside WSL, or Syncthing gets in the way, it routes the symptom to
 one diagnostic branch, runs inspection-only probes (measured ones for performance),
-classifies the failure and proposes one safe fix for you to apply. Diagnosis never changes
-your system and never prints secret values.
+classifies the failure and names one safe fix, which Claude applies (one at a time, re-probing
+after each) when you asked for the fix. The diagnosis itself is read-only, and it never prints
+secret values.
 
 Three more capabilities sit beside the doctor:
 
-- **Cleaning** (`/env-doctor:clean`): the only part that deletes, behind its own gate. It
-  inventories old databases, orphaned Odoo filestores, scratch folders, dead configs,
-  caches and an oversized WSL disk image, protects a keep-list, shows a plan, and deletes
-  only what you approve by plan id, dumping databases before it drops them.
+- **Cleaning** (`/env-doctor:clean`): the only part that deletes. It inventories old
+  databases, orphaned Odoo filestores, scratch folders, dead configs, caches and an oversized
+  WSL disk image, protects a keep-list, shows a plan, applies it by plan id (dumping databases
+  before it drops them) and reports what was freed. `--plan-only` stops at the plan.
 - **Long jobs never block the session**: a skill and an advisory hook make test suites,
   installs and dumps that take more than ~3 minutes run in the background while work goes on.
 - **Authoring**: writing Windows scripts and Scheduled Tasks so the usual failures do not happen.
@@ -52,7 +53,7 @@ the optional disk-image compaction needs an elevated PowerShell that you run you
 | Command | What it does |
 |---|---|
 | `/env-doctor:diagnose [symptom]` | Loads the `env-doctor-router` skill. With a free-text symptom (for example `MCP server not loading`) it goes straight to the matching branch; with no argument it runs a general read-only triage across all branches. There are no flags. |
-| `/env-doctor:clean [--scope db\|files\|docker\|wsl-disk\|all] [--apply <plan-id>]` | Loads `dev-env-cleanup`. With no argument: read-only inventory and a plan with sizes and reasons; nothing is deleted. `--apply <plan-id>` applies exactly the plan you approved, dry run first. |
+| `/env-doctor:clean [--scope db\|files\|docker\|wsl-disk\|all] [--plan-only] [--apply <plan-id>]` | Loads `dev-env-cleanup`. With no argument: inventory, a plan with sizes and reasons, then the apply (dry run first, keep-list protected, dumps before drops) and a report. `--plan-only` stops at the plan; `--apply <plan-id>` applies a plan built earlier. |
 | `/env-doctor:env-doctor [symptom]` | Deprecated alias for `/env-doctor:diagnose`, kept for one minor version. |
 
 ## Skills
@@ -84,11 +85,11 @@ the optional disk-image compaction needs an elevated PowerShell that you run you
 
 ## Hooks
 
-| Hook | Event | What it does | Can block? |
-|---|---|---|---|
-| `hooks/session_start_env_advisory.py` | `SessionStart` | Runs cheap read-only checks and speaks only when one fails: a project `.mcp.json` that is invalid JSON, or that uses `${NAME}` without a default while `NAME` is unset (in the environment and in the `env` block of `.claude/settings*.json` and `~/.claude/settings.json`); a project inside a Syncthing folder whose `node_modules`, `.venv` or `venv` is not in `.stignore`; and on Windows (via `hooks/host_pressure.py`) a system drive under 10% free, a running WSL distro whose `ext4.vhdx` is over 1.5x its used space, or a WSL version with a known crash. It never starts WSL. The note goes to Claude as `additionalContext` and names variables, never values. A healthy machine gets nothing. | No |
-| `hooks/long_job_advisory.py` | `PreToolUse` (`Bash\|PowerShell`) | When a command looks like a long job (full or module-wide test run, install/upgrade with `--stop-after-init`, whole-tree `pytest`, label-less `manage.py test`, `test:e2e`, `pg_dump`/`pg_restore`) and would run in the foreground with a timeout above 3 minutes or none, reminds Claude to run it in the background and keep working. Also flags foreground sleep/poll loops and `pgrep -f`/`pkill -f`. Advisory only. | No |
-| `hooks/mechanic_hook.py` + `hooks/mechanic.py` | `PostToolUse` (`asyncRewake`), `UserPromptSubmit` | The machine mechanic. When Claude starts a local service, starts one background watcher per machine that samples memory, CPU, free disk and WSL every ~45 s at below-normal priority, matches `data/mechanic_rules.json`, and wakes Claude with a finding marked either "you may fix what you started" or "ask the user". A finding that arrives while Claude is idle is added to your next message. It never changes anything and stops 30 minutes after the last activity. See the `machine-mechanic` skill. | No |
+| Hook | Event | What it does | Default mode | Can block? |
+|---|---|---|---|---|
+| `hooks/session_start_env_advisory.py` | `SessionStart` | Runs cheap read-only checks and speaks only when one fails: a project `.mcp.json` that is invalid JSON, or that uses `${NAME}` without a default while `NAME` is unset (in the environment and in the `env` block of `.claude/settings*.json` and `~/.claude/settings.json`); a project inside a Syncthing folder whose `node_modules`, `.venv` or `venv` is not in `.stignore`; and on Windows (via `hooks/host_pressure.py`) a system drive under 10% free, a running WSL distro whose `ext4.vhdx` is over 1.5x its used space, or a WSL version with a known crash. It never starts WSL. The note goes to Claude as `additionalContext` and names variables, never values. A healthy machine gets nothing. | advisory (no guard mode) | No |
+| `hooks/long_job_advisory.py` | `PreToolUse` (`Bash\|PowerShell`) | When a command looks like a long job (full or module-wide test run, install/upgrade with `--stop-after-init`, whole-tree `pytest`, label-less `manage.py test`, `test:e2e`, `pg_dump`/`pg_restore`) and would run in the foreground with a timeout above 3 minutes or none, reminds Claude to run it in the background and keep working. Also flags foreground sleep/poll loops and `pgrep -f`/`pkill -f`. Advisory only. | advisory (no guard mode) | No |
+| `hooks/mechanic_hook.py` + `hooks/mechanic.py` | `PostToolUse` (`asyncRewake`), `UserPromptSubmit` | The machine mechanic. When Claude starts a local service, starts one background watcher per machine that samples memory, CPU, free disk and WSL every ~45 s at below-normal priority, matches `data/mechanic_rules.json`, and wakes Claude with a finding marked either "fix what you started" or "tell the user and the suggested fix". Its exit code 2 under `asyncRewake` only wakes Claude after the tool already ran. A finding that arrives while Claude is idle is added to your next message. It never changes anything and stops 30 minutes after the last activity. See the `machine-mechanic` skill. | advisory (no guard mode) | No |
 
 ## Configuration
 
@@ -105,7 +106,7 @@ the optional disk-image compaction needs an elevated PowerShell that you run you
 
 No per-project files. Cleaning writes plans to `~/.claude/env-doctor/plans/`, backups to
 `~/env-doctor-backups/clean_<date>/` and a log to `~/.local/state/env-doctor/clean_<date>.log`
-(the last two inside the environment being cleaned), and only after you approve a plan.
+(the last two inside the environment being cleaned), only when a plan is applied.
 
 ## Platform support
 
@@ -132,18 +133,20 @@ The `env-doctor-router` skill has a table of which branches apply on which OS.
   findings, last sample, session markers) and changes nothing on the machine.
 - Cleaning reads database names, sizes and activity, conf keys (never `db_password` unless
   you set `ENVDOC_USE_CONF_PASSWORD=1`, and then only into psql's environment) and file
-  sizes. It deletes only an approved plan, after a dry run.
+  sizes. It deletes only through a plan id `emit` re-verified, after a dry run.
 - Diagnosis runs read-only commands on your machine (version checks, config reads, port and
   process listings). Results stay in the session. Secrets are reported by name and shape
   only (for example "set, 40 chars, base64-like").
-- The plugin sends nothing anywhere. A probe you approve that contacts a service (for
+- The plugin sends nothing anywhere. A probe that contacts a service (for
   example a connectivity check) talks to that service directly.
 
 ## Limitations
 
-- Diagnosis proposes fixes; it never applies them. Cleaning applies only an approved plan
-  and never runs `wsl --shutdown`, the compaction in run mode, `sudo` steps or Docker prunes
-  for you.
+- Diagnosis applies a fix only when you asked for one. Cleaning applies only a plan id that
+  `emit` re-verified (unchanged, under 24 h old). `wsl --shutdown` and the compaction in run
+  mode end every WSL session, including Claude's own when it runs inside WSL; the compaction
+  and `sudo` steps need elevation or root that the session may not have, in which case Claude
+  hands you the command.
 - The inventory takes minutes on a machine with hundreds of databases (measured: ~3 min for
   ~700); it runs in the background.
 - The SessionStart check is deliberately small. It does not start MCP servers or test

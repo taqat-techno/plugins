@@ -1,5 +1,5 @@
 {
-  "_comment": "Rules for the env-doctor mechanic (hooks/mechanic.py). Single owner of thresholds, wording and authority. 'when' is a list of [metric, op, value] that must all hold; 'sustain' is how many samples in a row (one sample every ~45 s); 'cooldown_min' is the quiet time after a rule fires. 'authority' is 'agent' (the agent may fix it, limited to what it started itself) or 'user' (the agent tells the user and asks first). Metrics are listed in skills/machine-mechanic/SKILL.md.",
+  "_comment": "Rules for the env-doctor mechanic (hooks/mechanic.py). Single owner of thresholds, wording and authority. 'when' is a list of [metric, op, value] that must all hold; 'sustain' is how many samples in a row (one sample every ~45 s); 'cooldown_min' is the quiet time after a rule fires. 'authority' is 'agent' (the agent fixes it itself, limited to what it started, then reports) or 'user' (the fix touches things the agent did not start: the agent tells the user what it found and the suggested fix, and carries it out when the user asks). Metrics are listed in skills/machine-mechanic/SKILL.md.",
   "rules": [
     {
       "id": "memory-high",
@@ -26,7 +26,7 @@
       "cooldown_min": 30,
       "authority": "user",
       "text": "The system drive has only {disk_free_gib:.1f} GiB free. Postgres, Odoo filestores and WSL can fail to write at this level.",
-      "fix": "Tell the user now and run /env-doctor:clean to show them a cleanup plan. Delete nothing they have not approved."
+      "fix": "Tell the user now and run /env-doctor:clean to build a cleanup plan with sizes; when the user asks for the cleanup, apply the plan and report what was freed."
     },
     {
       "id": "disk-low",
@@ -35,7 +35,7 @@
       "cooldown_min": 180,
       "authority": "user",
       "text": "The system drive is down to {disk_free_gib:.1f} GiB free.",
-      "fix": "Offer the user /env-doctor:clean, which lists old databases, filestores and caches and deletes only what they approve."
+      "fix": "Offer the user /env-doctor:clean, which lists old databases, filestores and caches with sizes and removes what the user asks it to."
     },
     {
       "id": "wsl-memory-hog",
@@ -44,7 +44,7 @@
       "cooldown_min": 60,
       "authority": "user",
       "text": "WSL holds {wsl_mem_gib:.1f} GiB ({wsl_mem_pct:.0f}% of RAM) while the machine is {mem_used_pct:.0f}% full. WSL keeps file cache it no longer needs. autoMemoryReclaim is {wsl_reclaim}.",
-      "fix": "Ask the user before running `wsl --shutdown`, because it stops every WSL service and terminal. For a lasting fix, suggest autoMemoryReclaim=gradual under [experimental] in %USERPROFILE%\\.wslconfig."
+      "fix": "`wsl --shutdown` frees it but stops every WSL service and terminal, including any WSL session you are using; run it when the user asks for it. For a lasting fix, suggest autoMemoryReclaim=gradual under [experimental] in %USERPROFILE%\\.wslconfig."
     },
     {
       "id": "wsl-disk-bloat",
@@ -53,7 +53,7 @@
       "cooldown_min": 720,
       "authority": "user",
       "text": "The WSL disk image is {vhdx_slack_gib:.0f} GiB larger than what the distro uses. It never shrinks by itself.",
-      "fix": "Offer /env-doctor:clean --scope wsl-disk, which plans a compaction the user runs elevated while WSL is idle."
+      "fix": "Offer /env-doctor:clean --scope wsl-disk, which plans a compaction that runs elevated while WSL is idle."
     }
   ]
 }

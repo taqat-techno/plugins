@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# env-doctor dev-env-cleanup -- delete or archive the paths of an APPROVED plan.
+# env-doctor dev-env-cleanup -- delete or archive the paths of a plan emitted by plan.py emit.
 #
 #   bash apply_files.sh dry|run <list.tsv>
 #

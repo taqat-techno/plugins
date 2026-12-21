@@ -72,7 +72,7 @@ def listen(sd, sid, env=os.environ, max_wait=LISTEN_MAX, poll=POLL) -> int:
             if fresh:
                 mechanic.seen(sd, sid)
                 _say(mechanic.message(fresh))
-                return 2
+                return 2  # gate-exempt: asyncRewake wakes the agent after the tool ran; it cannot block
             time.sleep(poll)
     finally:
         mechanic._rm(beat)

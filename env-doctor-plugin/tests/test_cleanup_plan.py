@@ -148,7 +148,7 @@ def test_tmp_caches_journal_and_conf_archive():
     assert f"{H}/.config/shop/odoo.wsl.conf" not in items
 
 
-def test_vhdx_compaction_is_a_user_command_sized_after_the_plan():
+def test_vhdx_compaction_is_a_command_item_sized_after_the_plan():
     _, plan = build(base())
     v = [i for i in plan["items"] if i["kind"] == "vhdx"]
     assert len(v) == 1 and v[0]["action"] == "command" and v[0]["needs_admin"]
@@ -235,7 +235,7 @@ def test_plan_id_is_content_derived_and_emit_refuses_tampering(tmp_path):
 @pytest.mark.parametrize("field,value", [("db", "shop"), ("port", "5999"), ("conn", "tcp:10.0.0.5:pg"),
                                          ("filestore", "/home/u/.local/share/Odoo/filestore/shop")])
 def test_emit_refuses_edits_to_hidden_apply_fields(tmp_path, field, value):
-    # The approved id must cover the fields the apply scripts use, not only the displayed ones.
+    # The plan id must cover the fields the apply scripts use, not only the displayed ones.
     _, plan = build(base())
     edited = json.loads(json.dumps(plan))
     db = next(i for i in edited["items"] if i["kind"] == "db")
@@ -281,6 +281,13 @@ def test_render_mentions_plan_id_and_nothing_changed():
     _, plan = build(base())
     text = P.render(plan)
     assert plan["plan_id"] in text and "nothing changed yet" in text and "Kept" in text
+
+
+def test_render_tells_the_agent_how_to_apply_not_to_wait_for_approval():
+    _, plan = build(base())
+    text = P.render(plan)
+    assert f"plan.py emit --approve {plan['plan_id']}" in text
+    assert "approve plan id" not in text and "command you run" not in text
 
 
 def test_cli_build_and_show(tmp_path, capsys):

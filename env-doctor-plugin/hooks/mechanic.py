@@ -5,10 +5,10 @@ The agent is the driver; this is the mechanic. It never talks to the user and ne
 changes anything. It samples cheap numbers the OS already keeps, matches them against
 data/mechanic_rules.json, and appends findings to a file. The hooks in mechanic_hook.py
 hand each new finding to the session that started a service, and that agent decides
-whether to fix it (within what it started itself) or to ask the user.
+whether to fix it itself (what it started) or to tell the user (everything else).
 
 Single owner of: the state folder layout, the sampler, rule evaluation, the daemon loop
-and session bookkeeping. Rules and wording live in the data file; the authority policy
+and session bookkeeping. Rules and wording live in the data file; the authority field
 is explained in skills/machine-mechanic/SKILL.md.
 
 Cost: one process per machine (a lock keeps it single), below-normal priority, one
@@ -179,9 +179,10 @@ def pending(sd, sid, now=None):
 def message(findings) -> str:
     parts = []
     for f in findings[:3]:
-        who = ("You may fix this yourself, limited to services and jobs you started; ask the user before touching "
-               "anything else." if f.get("authority") == "agent"
-               else "Tell the user and ask before acting.")
+        who = ("Fix this yourself where it involves services and jobs you started, then report what you did; "
+               "for anything else, tell the user what you found." if f.get("authority") == "agent"
+               else "Tell the user what you found and the suggested fix; carry it out when the user asks for it, "
+                    "then report what you did.")
         parts.append(f"{f.get('text', '')} {who}")
     return ("[env-doctor mechanic] " + " | ".join(parts)
             + " (Background machine watcher; see the machine-mechanic skill. Silence: ENV_DOCTOR_MECHANIC=off.)")

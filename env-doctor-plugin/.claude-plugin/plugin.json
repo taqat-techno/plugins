@@ -1,7 +1,7 @@
 {
   "name": "env-doctor",
-  "version": "0.11.7",
-  "description": "Doctor and janitor for your local dev environment. Diagnosis is read-only: MCP servers that will not load, spawn and encoding failures, 401 login loops, missing language servers or browsers, hooks that never fire, WSL networking, slow local services in WSL (measured file-I/O, Defender, memory, CPU and disk pressure), PowerShell argument traps and Syncthing conflicts; it routes a symptom to one branch, probes without changing anything and proposes one safe fix with no secrets printed. Cleaning is separate and gated: /env-doctor:clean inventories old databases, orphaned filestores, scratch folders, dead configs, caches and an oversized WSL disk image, and deletes only what you approve by plan id, with dumps before drops. Also: jobs over ~3 minutes run in the background (advisory hook), Windows script and Scheduled Task authoring, and a SessionStart check that speaks only on a real problem. Mechanic (on by default): while Claude runs a local service, a light background watcher reports real machine problems to Claude, which fixes what it started itself and asks you about the rest.",
+  "version": "0.12.0",
+  "description": "Doctor and janitor for your local dev environment. Diagnosis is read-only: MCP servers that will not load, spawn and encoding failures, 401 login loops, missing language servers or browsers, hooks that never fire, WSL networking, slow local services in WSL (measured file-I/O, Defender, memory, CPU and disk pressure), PowerShell argument traps and Syncthing conflicts; it routes a symptom to one branch, probes without changing anything and names one safe fix, applied when you ask for it, with no secrets printed. Cleaning: /env-doctor:clean inventories old databases, orphaned filestores, scratch folders, dead configs, caches and an oversized WSL disk image, shows a plan, applies it by plan id with a keep-list and dumps before drops, and reports what was freed. Also: jobs over ~3 minutes run in the background (advisory hook), Windows script and Scheduled Task authoring, and a SessionStart check that speaks only on a real problem. Mechanic (on by default): while Claude runs a local service, a light background watcher reports real machine problems to Claude, which fixes what it started itself and tells you about the rest.",
   "author": {
     "name": "TAQAT Techno",
     "email": "info@taqatechno.com",
@@ -42,7 +42,7 @@
     "mechanic": {
       "type": "boolean",
       "title": "Machine mechanic",
-      "description": "When Claude starts a local service (Odoo, Django runserver, npm run dev, docker compose up, the odoo-local tools), run a light background watcher that samples memory, CPU, disk and WSL every ~45 s and tells Claude only about a real problem, with whether Claude may fix it or must ask you. It never changes anything itself.",
+      "description": "When Claude starts a local service (Odoo, Django runserver, npm run dev, docker compose up, the odoo-local tools), run a light background watcher that samples memory, CPU, disk and WSL every ~45 s and tells Claude only about a real problem, with whether Claude fixes it itself or tells you. It never changes anything itself.",
       "default": true
     }
   }

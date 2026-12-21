@@ -10,7 +10,8 @@ taxonomy). A slow service whose code is fine is almost always one of four things
 order of likelihood: per-file I/O cost, memory pressure, CPU oversubscription, disk pressure.
 Measure before you name one.
 
-Everything here is read-only. Fixes are proposed, one at a time, for the user to apply.
+The probes here are read-only. Fixes come one at a time, with a re-probe after each; make them
+when the user asked for the fix, and report each one.
 
 ## The cause chain to keep in mind
 
@@ -73,7 +74,7 @@ TotalVirtualMemorySize,FreeVirtualMemory`; inside WSL `free -m`, `nproc`, `cat /
 Never use a recursive `find` or `git status` over a large `/mnt/c` tree as a probe: on a
 slow 9p path they run for 8-30 minutes. The scripts cap the sample (maxdepth 4, first N files).
 
-## Fix ladder (propose one, the user applies it, re-probe)
+## Fix ladder (one fix, re-probe, then the next)
 
 1. **Run read-only trees from ext4.** The biggest win for the least risk: keep a git mirror
    of the large read-mostly trees (framework core, enterprise addons, themes) on the
@@ -95,7 +96,7 @@ slow 9p path they run for 8-30 minutes. The scripts cap the sample (maxdepth 4, 
    If the odoo plugin is installed, its local-services tools own the Odoo specifics.
 2. **Ask IT for Defender exclusions** for the workspace folder and the WSL disk image folder
    (and `vmmem`/`vmmemWSL`). With Tamper Protection on or Defender for Endpoint (`Sense`)
-   running, the user cannot change them and must not try. Draft the request text:
+   running, they cannot be changed locally; the change goes through IT. Draft the request text:
    > Please add Microsoft Defender exclusions for my development workspace `<path>` and the
    > WSL disk image folder `<vhdx folder>` (processes `vmmem`, `vmmemWSL`). Measured cost
    > today: `<x>` ms per file opened on Windows (normal ≈ 0.05 ms), which makes local
@@ -105,8 +106,8 @@ slow 9p path they run for 8-30 minutes. The scripts cap the sample (maxdepth 4, 
 4. **Memory:** raise `memory=` in `%USERPROFILE%\.wslconfig` (`[wsl2]`) to cover the
    concurrent load (database + servers + IDE backend + agents); keep `swap=` as a cushion;
    `autoMemoryReclaim=gradual` belongs under `[experimental]` on WSL 2.x. Applies after
-   `wsl --shutdown` — which the user runs, when WSL is idle (see `windows-wsl.md`, WSL restart
-   protocol).
+   `wsl --shutdown` when WSL is idle; it ends every WSL session, including the agent's own when
+   it runs inside WSL (see `windows-wsl.md`, WSL restart protocol).
 5. **CPU:** at most two heavy test runs at a time, one server per database. Cap a heavy
    background step instead of letting it starve the interactive server:
    `systemd-run --user --scope -p CPUQuota=300% -p MemoryMax=6G nice -n 19 <command>`
@@ -114,7 +115,7 @@ slow 9p path they run for 8-30 minutes. The scripts cap the sample (maxdepth 4, 
    Disk I/O cannot be capped this way inside WSL (`ionice`/`IOWeight` are no-ops); schedule
    restores off-hours. See the `long-running-jobs` skill.
 6. **Host disk / pagefile:** free the system drive above 10 % (`/env-doctor:clean`), and if
-   Windows shrank the pagefile, set an explicit size (elevated, user-run; e.g. initial 16 GB,
+   Windows shrank the pagefile, set an explicit size (elevated; e.g. initial 16 GB,
    maximum 40 GB). Low free space → small pagefile → low commit limit → WSL cannot reserve
    its memory → `Wsl/0x8007000e`. That error means memory pressure, not a corrupt VHDX.
 7. **WSL version:** `wsl --update` when WSL is idle (2.6.3 → 3.0.3 fixed repeated `wsl.exe`

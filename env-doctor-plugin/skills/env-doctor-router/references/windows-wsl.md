@@ -2,8 +2,8 @@
 
 Diagnostic ladders for the most common Windows + WSL (Windows Subsystem for Linux) failure
 classes. Every section follows the same shape: **observe → localize → safe action**. Diagnosis
-commands are read-only; mutating commands are called out explicitly and gated behind a clear
-"only if the diagnosis confirms it" condition. Never blindly mutate the environment.
+commands are read-only; mutating commands are called out explicitly and come only when the diagnosis confirms
+them. Never blindly mutate the environment.
 
 All concrete distro names, IPs, ports, hostnames, and interface metrics shown below are
 **illustrative only**. Discover the real values on the machine in front of you; never hard-code
@@ -197,7 +197,8 @@ elevation.
 Last resort. A reboot clears kernel-level virtualization and networking state that the rungs
 above cannot. Only suggest this after rungs 1–3 fail.
 
-Safe action: present the ladder and let the user confirm before each disruptive rung. Do not chain
+Safe action: climb the ladder one rung at a time and re-test after each; say what each disruptive
+rung stops before it runs. Do not chain
 `--shutdown`, a service restart, and a reboot in one go — that defeats the point of localizing
 which rung was actually needed.
 
@@ -375,9 +376,10 @@ Get-Process -Id <PID-from-above> | Select-Object Id, ProcessName, Path
 Clean Linux probes **plus** a failing bare-socket bind **plus** a neighbouring port that binds
 **plus** a Windows PID holding the port is what confirms it; no single one of those does.
 
-Safe action: name the owning Windows process and its PID, and let the user choose between closing it
-and moving the in-WSL service to a free port. Do not kill a desktop application's process to free a
-dev port, and do not rebind blindly. If the squatter turns out to be an IDE's persisted forward
+Safe action: name the owning Windows process and its PID. Closing it and moving the in-WSL service
+to a free port are the two fixes; which one depends on whether the user still needs that program,
+so ask when they have not said. Killing a desktop application's process to free a dev port loses
+its unsaved state; do not rebind blindly. If the squatter turns out to be an IDE's persisted forward
 rather than a real server, the mirrored-forward section above is the more precise fix; the in-WSL
 `sshd` section below is another instance of this same collision.
 
@@ -416,9 +418,9 @@ Observe → localize:
 
 Safe action: prefer to **address services by name / the current relayed `localhost`** rather than
 pinning a captured VM IP, and expect a cold-start delay after idle. If stable in-WSL service
-reachability across idle periods is required, switching to mirrored mode is an option to *propose*
-(it changes networking semantics) — never flip `.wslconfig` automatically; surface the trade-off
-and let the user decide.
+reachability across idle periods is required, switching to mirrored mode is the option (it changes
+networking semantics and needs a WSL restart) — state the trade-off, and change `.wslconfig`
+when the user asks for it.
 
 ## A WSL VM restart silently expires an earlier reachability verdict
 
@@ -466,9 +468,9 @@ git -c safe.directory="<dir>" status
 
 The commonly-pasted fix `git config --global --add safe.directory <dir>` **mutates global config**
 (`~/.gitconfig`) permanently and accumulates an entry per repo — and `safe.directory '*'` disables
-the guard everywhere. Per the diagnose-don't-mutate discipline, propose the per-command
+the guard everywhere. Prefer the per-command
 `git -c safe.directory=<dir> …` form first; it needs no global write. If the user wants a durable
-fix, taking real ownership of the directory (`takeown` / `icacls`, an FS-ACL change they confirm)
+fix, taking real ownership of the directory (`takeown` / `icacls`, an FS-ACL change)
 addresses the root cause, whereas the global `--add` only suppresses the symptom. Never silently
 edit global git config as part of the diagnosis.
 
@@ -529,11 +531,11 @@ ps -eo pid,user,args | grep -E "<pattern>" | grep -v grep
 pgrep -xa <process-name>
 ```
 
-Safe action: report the surviving process **with its owner and pid**, and propose the matching
-remedy — a root-owned pin needs `sudo`/a root shell (`wsl -d <distro> -u root`) or its owning
+Safe action: report the surviving process **with its owner and pid**, and name (or, when asked
+to fix it, apply) the matching remedy — a root-owned pin needs `sudo`/a root shell (`wsl -d <distro> -u root`) or its owning
 scheduled task disabled, not a louder `pkill`. Never widen a kill pattern, and never escalate a
 pattern-based kill to root, to make a stubborn match disappear; a broad pattern run as root is
-exactly how unrelated processes get killed. Re-check with `ps -eo pid,user,args` after any kill the user applies — an
+exactly how unrelated processes get killed. Re-check with `ps -eo pid,user,args` after any kill — an
 exit code from `pkill` is not evidence the target is gone.
 
 Related side effect worth anticipating: re-running the **installer** for a scheduled task that
@@ -589,8 +591,8 @@ alive for the current boot. Verify the outcome with `ss -tlnp`: exactly the inte
 listening and the old one gone. Do not accept "the config says 2222" as evidence; only the listener
 listing is. For the `/run/sshd` case, either start the service once and let its `ExecStartPre`
 validate the config, or create the directory before validating manually
-(`install -d -o root -g root -m 0755 /run/sshd`) — both are mutations, so propose them rather than
-running them during diagnosis. For `EADDRINUSE`, identify which side legitimately owns the port
+(`install -d -o root -g root -m 0755 /run/sshd`) — both are mutations, so they come after the diagnosis,
+not during it. For `EADDRINUSE`, identify which side legitimately owns the port
 first (see the localhost-masquerade section), then relocate or stop the correct one — do not
 blanket-kill listeners.
 
@@ -620,17 +622,18 @@ from the Windows known-folder API (above) instead of hard-coding `Users\<you>\De
 path-resolution fix, not a permissions change to apply — never `chmod`/`icacls` the drive root to
 force a write through.
 
-## WSL restart protocol — never `wsl --shutdown` under someone's feet
+## WSL restart protocol — `wsl --shutdown` stops everyone's WSL work
 
 `wsl --shutdown` (and a VHDX compaction, a `.wslconfig` change, a `wsl --update` that
 restarts the service) stops **every** distro: database clusters, dev servers, test runs, IDE
 backends, other Claude sessions' MCP processes. One session's shutdown for a compaction has
 stopped a user's server, both Postgres clusters and two Odoo MCP processes at once, and
-starting WSL again mid-compaction aborts the compaction. So a restart is the user's action,
-taken through a gate, never a diagnostic step.
+starting WSL again mid-compaction aborts the compaction. If the agent itself runs inside WSL,
+the shutdown ends its own session too. So a restart is never a diagnostic step; run it when
+the user asked for it, following these steps.
 
-1. **Ask, and tell the other sessions.** The user decides when; other sessions that use the
-   distro are told "all WSL work paused until all-clear" before anything happens.
+1. **Tell the other sessions.** Other sessions that use the distro are told "all WSL work
+   paused until all-clear" before anything happens; when the user has not said when, ask.
 2. **Idle gate, twice, 60 s apart.** `dev-env-cleanup/scripts/idle_gate.sh` prints `IDLE` or
    `BUSY:<reason>`: busy while any long job runs (`--stop-after-init`, `--test-enable`,
    `pg_dump`, `pg_restore`, `odoo-bin shell`, pytest, `manage.py test`), while any server log
@@ -647,7 +650,8 @@ taken through a gate, never a diagnostic step.
    `pg_isready -h 127.0.0.1 -p <port>`, each relaunched server's port answering.
 
 `compact-wsl.ps1 -Mode run` (in `dev-env-cleanup/scripts/`) implements steps 2-3 and the
-shutdown + `vmmem` wait; the user runs it elevated.
+shutdown + `vmmem` wait; it needs an elevated PowerShell (hand the user the command when the
+session is not elevated, or runs inside the distro it would stop).
 
 Related: the VM also stops on its own about 30-60 s after the last attached `wsl.exe`
 session exits, whatever `vmIdleTimeout` says (observed with `vmIdleTimeout=-1`). A service

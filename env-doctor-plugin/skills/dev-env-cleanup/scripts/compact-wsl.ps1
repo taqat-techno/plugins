@@ -10,7 +10,7 @@
   run would do, and the idle gate's verdict if the distro is already running. It changes
   nothing, needs no elevation and does not start WSL.
 
-  -Mode run (elevated PowerShell only, the user runs it):
+  -Mode run (elevated PowerShell only):
     1. idle gate twice, 60 s apart (scripts/idle_gate.sh inside the distro): no long jobs,
        no server log written in 10 min, no active Postgres query. Busy -> stop.
     2. refuse if another wsl.exe client is attached (another terminal or Claude session).

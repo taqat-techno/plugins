@@ -4,13 +4,13 @@ description: >-
   Use when an "[env-doctor mechanic]" note arrives (a system reminder or prompt context about
   memory, CPU, disk or WSL pressure while a local service runs), or when the user asks to turn
   the background machine watcher on or off, tune its thresholds, or see what it measured. Says
-  which findings the agent may fix itself and which it must take to the user.
-version: 0.1.0
+  which findings the agent fixes itself and which it reports to the user.
+version: 0.2.0
 user-invocable: false
 metadata:
   last_reviewed: 2026-11-13
   owns:
-    - the authority policy for mechanic findings (what the agent may fix, what it must ask about)
+    - the authority policy for mechanic findings (what the agent fixes itself, what it reports)
     - how to answer a finding without stopping the user's task
   defers_to:
     - data/mechanic_rules.json (thresholds, wording, each rule's authority)
@@ -31,20 +31,21 @@ every ~45 seconds at below-normal priority and never changes anything. When a ru
 
 1. **Finish the step you are on** unless the note says the disk is critical. A note is not an
    emergency stop.
-2. **Read the authority at the end of each finding** and follow it exactly:
+2. **Read the authority at the end of each finding** and follow it:
 
-| Authority line | What you may do yourself | What needs the user |
+| Authority line | What you do yourself | What you report to the user |
 |---|---|---|
-| "You may fix this yourself, limited to services and jobs you started" | Stop or restart a service, test run, watcher or build **you started in this session** that is idle, stuck or duplicated. Rerun your own job with fewer workers or a lower memory limit. Move your own heavy job to the background (see `long-running-jobs`). | Stopping or changing anything you did not start: other sessions' services, the user's programs, other databases. |
-| "Tell the user and ask before acting" | Gather facts read-only, or build a plan that changes nothing (`/env-doctor:clean` without `--apply`). | Every change: `wsl --shutdown`, editing `.wslconfig`, dropping databases, deleting files, compacting the WSL disk. |
+| "Fix this yourself where it involves services and jobs you started" | Stop or restart a service, test run, watcher or build **you started in this session** that is idle, stuck or duplicated. Rerun your own job with fewer workers or a lower memory limit. Move your own heavy job to the background (see `long-running-jobs`). | Anything you did not start (other sessions' services, the user's programs, other databases): say what you saw and the fix; act on it when the user asks. |
+| "Tell the user what you found and the suggested fix" | Gather facts read-only, or build a plan (`/env-doctor:clean --plan-only`). When the user asks for the fix, or their request already covers it, carry it out and report. | The finding and the suggested change: `wsl --shutdown` (ends every WSL session, including yours if you run inside WSL), editing `.wslconfig`, dropping databases, deleting files, compacting the WSL disk. |
 
-3. **Tell the user in one or two lines** what the mechanic saw and what you did or propose, in
-   plain words. Put a change that needs their OK as one question.
+3. **Tell the user in one or two lines** what the mechanic saw and what you did or suggest, in
+   plain words.
 4. **Carry on with the task.** Do not wait, poll or re-measure in a loop; the mechanic tells you
    again if the problem comes back after its cooldown.
 
-Never treat a note as permission for a destructive step. Deleting anything goes through
-`dev-env-cleanup` and its plan id, whatever the note says.
+A note is a measurement, not a request from the user: it never widens what the user asked
+for. Deleting anything goes through `dev-env-cleanup` and its plan id (keep-list and
+dump-before-drop), whatever the note says.
 
 ## What it measures
 

@@ -25,7 +25,7 @@ metadata:
     - the agent-safety skill (agent-safety-guards plugin, if installed) for the don't-route-around-a-permission-denial rule that bounds rule 9's probing
     - references/scheduled-task-authoring.md for the registration recipe, hidden-window wrapper, and backup/rollback contract
     - references/shell-boundary-hazards.md for command-level MSYS/WSL workarounds and the bitness-safe process query
-    - the user for every elevation prompt, task deletion, and any change to a task they did not create
+    - the user for the UAC elevation prompt itself (interactive; an agent cannot answer it) and for which tasks they did not create may be changed or deleted, when the request does not say
 ---
 
 # windows-script-and-task-authoring

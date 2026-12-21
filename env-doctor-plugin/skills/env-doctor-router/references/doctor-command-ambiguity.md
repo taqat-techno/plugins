@@ -70,7 +70,7 @@ never echo any token involved.
 
 ## Permissions-allowlist hygiene
 
-When proposing additions to a permissions allowlist (so the user is prompted less), keep it lean
+When adding entries to a permissions allowlist (so the user is prompted less), keep it lean
 and conservative:
 
 - **Exclude basics that are already auto-allowed.** Read-only inspection many setups permit by
@@ -83,9 +83,9 @@ and conservative:
 - **Scope to exact subcommands.** Prefer `<tool> <specific subcommand>` over `<tool> *`. Narrow
   entries are auditable and safe; broad entries quietly re-open everything.
 
-Safe action: propose the minimal set of specific entries and let the user apply them. This is a
-settings change the user makes — never auto-write an allowlist, and never widen it to a shell
-wildcard to make a prompt go away.
+Safe action: name the minimal set of specific entries, and write them to the settings scope the
+user chose when they asked for that; report the entries added. Never widen an allowlist to a shell
+wildcard to make a prompt go away: that grants arbitrary code execution.
 
 ## Cross-references
 

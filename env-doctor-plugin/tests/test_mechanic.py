@@ -68,7 +68,8 @@ def test_disk_rules_do_not_overlap():
 def test_message_states_authority():
     msg = mechanic.message([{"text": "A.", "authority": "agent"}, {"text": "B.", "authority": "user"}])
     assert msg.startswith("[env-doctor mechanic]")
-    assert "You may fix this yourself" in msg and "ask before acting" in msg
+    assert "Fix this yourself" in msg and "then report what you did" in msg
+    assert "ask before" not in msg and "ask the user before" not in msg
 
 
 @pytest.mark.parametrize("command,expected", [

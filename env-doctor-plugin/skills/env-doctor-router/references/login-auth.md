@@ -131,9 +131,9 @@ Once pinned, clear the stale credential and re-login through the pinned flow (th
 clear → re-login → verify-by-one-real-request steps above). The pin is what stops the loop from
 re-arming; verify success with a real request returning non-401, never by the login UI alone.
 
-Safe action: this is a **settings change the user applies**, not one to write automatically.
-Propose the exact key and value for their settings scope, back up the settings file first, and let
-them apply it. Never paste a credential into settings to "fix" auth.
+Safe action: this is a **settings change**. Name the exact key and value for the user's settings
+scope; when they asked for the fix, back up the settings file first, write it, and report the old
+and new value. Never paste a credential into settings to "fix" auth.
 
 ## Env vars in `settings.json` can silently override OAuth login
 
