@@ -1,5 +1,15 @@
 # Changelog
 
+## [4.0.0] - 2026-12-21
+
+Advise by default: the plugin no longer stops for approval on actions you asked for.
+
+### Changed
+- `/remotion:init` with no name uses `my-video` (or the next free `my-video-N`) instead of asking you to confirm. A named folder that is already a Remotion project is set up in place, with the replaced files reported; any other existing folder is reported, because `create-video` cannot create into it.
+- `/remotion:init` installs a missing Node.js/npm when you asked it to install what is needed, instead of never installing system packages.
+- `/remotion:render` with no id renders the only composition, and asks which one only when there are several. Renders and narration scripts replace an existing output file and report it, instead of asking first.
+- edge-tts narration of text you called confidential is no longer held for a separate go-ahead: the message says plainly that the text goes to Microsoft, then the narration runs. The Remotion licence and edge-tts notes are information, not stops.
+
 ## [3.0.3] - 2026-11-08
 
 ### Changed

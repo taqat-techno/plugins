@@ -14,6 +14,8 @@ Use the `remotion-video` skill's Voice Generation workflow with `$ARGUMENTS`.
 - `--generate`: run the full narration pipeline from the skill.
 
 edge-tts sends every narration string to Microsoft's online text-to-speech
-service. Say so before the first generation in a session and do not narrate
-text the user marked confidential without their go-ahead. Listing voices also
-calls that service (no user text is sent), so mention it the first time you list.
+service. Say so with the first generation in a session (information, not a
+stop). When the text is something the user called confidential or unreleased,
+state plainly in that message that it is being sent to Microsoft. Listing voices
+also calls that service (no user text is sent), so mention it the first time you
+list.

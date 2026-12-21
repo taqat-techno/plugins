@@ -38,9 +38,9 @@ prints install commands. It installs nothing.
 
 | Command | Description |
 |---|---|
-| `/remotion:init [name]` | Create a project from Remotion's Blank template (`npx create-video --yes --blank`), install `@remotion/media` and `zod` with `npx remotion add`, copy the templates, and check that `npx remotion compositions` lists them. No name: proposes `my-video` and asks. |
+| `/remotion:init [name]` | Create a project from Remotion's Blank template (`npx create-video --yes --blank`), install `@remotion/media` and `zod` with `npx remotion add`, copy the templates, and check that `npx remotion compositions` lists them. No name: uses `my-video` (or the next free `my-video-N`). |
 | `/remotion:status` | Prerequisites, plus composition ids and narration status when run inside a Remotion project |
-| `/remotion:render [id]` | Render a composition; no id lists them and asks |
+| `/remotion:render [id]` | Render a composition; no id renders the only one, or lists them and asks which when there are several |
 | `/remotion:voice [--list [lang]] \| [--generate]` | List edge-tts voices, or run the narration pipeline |
 | `/remotion` | Deprecated alias that routes to the four commands above; removed in the next minor version |
 
@@ -96,7 +96,7 @@ None. Scripts take CLI flags (`--fps`, `--voice`, `--rate`, `--pitch`, `--gap`,
   unofficial client of Microsoft Edge's online read-aloud service. It is free to
   call but is not an official, SLA-backed or explicitly commercially licensed API.
   Do not narrate confidential or unreleased material you may not share with
-  Microsoft. The skill says this before the first narration call.
+  Microsoft. The skill says this with the first narration call in a session.
 - `npx create-video`, `npx remotion add` and the first render download packages
   and Chrome Headless Shell from the internet.
 - Nothing is stored by the plugin. Audio, JSON and video files are written only

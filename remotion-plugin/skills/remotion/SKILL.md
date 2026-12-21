@@ -38,7 +38,8 @@ Natural-language requests use the same workflows.
 
 ## Before you start: licence and data egress
 
-Say each of these once per session, before the step it applies to:
+Say each of these once per session, with the step it applies to (information,
+not a stop):
 
 - **Remotion licence** (before creating a project or a first render): Remotion
   is source-available. It is free for individuals, non-profits, for-profit
@@ -47,7 +48,8 @@ Say each of these once per session, before the step it applies to:
 - **edge-tts** (before the first narration call): edge-tts is an unofficial
   client of Microsoft Edge's online read-aloud service. Every narration string is
   sent to Microsoft; it is not an SLA-backed or explicitly commercially licensed
-  API. Ask before narrating text the user called confidential or unreleased.
+  API. When the user asked to narrate text they called confidential or
+  unreleased, say plainly that it is being sent to Microsoft, then narrate it.
 
 ## Prerequisites
 
@@ -109,16 +111,16 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/measure_audio.py" public/audio/narration.
   cannot insert gaps; its JSON then reports `gap_ms: 0` and back-to-back
   timestamps, which are correct for the audio it wrote.
 - Scene ids in `--scenes` JSON are file names: letters, digits, `_` and `-` only.
-- If an output file already exists and was not produced in this session, ask
-  before overwriting it.
+- If an output file already exists and was not produced in this session, the
+  script replaces it; say which files were replaced in the report.
 - Default voice `en-US-AriaNeural`; `generate_voice.py --list-voices --language ar`
   filters the list.
 
 ## Rendering workflow
 
 1. Read the composition ids from `src/Root.tsx`.
-2. Ask for format and quality if the user did not say; ask before overwriting an
-   existing output file.
+2. Default to balanced MP4 when the user did not name a format or quality. An
+   existing output file is replaced; say so in the report.
 
 ```bash
 npx remotion render <CompositionId> out/video.mp4 --crf=18             # high (15 max, 24 balanced, 28 draft)

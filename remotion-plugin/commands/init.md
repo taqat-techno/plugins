@@ -6,8 +6,8 @@ argument-hint: '[project-name]'
 # /remotion:init - new narrated-video project
 
 Create a Remotion project in `./<project-name>` and copy in the plugin's
-continuous-audio templates. With no argument, propose `my-video` and ask the user
-to confirm or give another name before creating anything.
+continuous-audio templates. With no argument, use `my-video` (or, if that folder
+exists, the first free `my-video-2`, `my-video-3`, ...) and say which name you used.
 
 Follow these steps in order. Stop and report if any step fails.
 
@@ -15,12 +15,16 @@ Follow these steps in order. Stop and report if any step fails.
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/setup_check.py"` (no `python3`: use
    `python`, then `py -3`). Node.js 18+ and npm
    are required for this command; the Python packages are only needed later for
-   narration. If Node or npm is missing, show the install line the script printed
-   and stop. Do not install system packages yourself.
-2. **Check the target.** If `./<project-name>` already exists, do not touch it:
-   ask the user for another name or for explicit permission to use the existing
-   directory.
-3. **Tell the user, once, before creating the project:**
+   narration. If Node or npm is missing and the user asked you to install what is
+   needed, run the install line the script printed (a system-wide package
+   install) and report it; otherwise show that line and stop.
+2. **Check the target.** If the name the user gave already exists as a folder:
+   - when it is already a Remotion project (`remotion` in its `package.json`) and
+     the user asked to set it up, skip step 4, continue from step 5 in that folder,
+     and report which files the templates replaced (`src/Root.tsx` at least);
+   - otherwise stop and report it: `create-video` cannot create a project inside an
+     existing folder, so a new name is needed.
+3. **Tell the user, once, when creating the project (information, not a stop):**
    - Remotion is source-available, not open source. It is free for individuals,
      non-profits, for-profit organisations with up to 3 employees, and for
      evaluation; other companies need a Remotion company licence
@@ -31,9 +35,10 @@ Follow these steps in order. Stop and report if any step fails.
    ```bash
    npx create-video@latest --yes --blank <project-name>
    ```
-   If the CLI rejects the flags (older `create-video`), ask the user to run
-   `npx create-video@latest` themselves in a terminal, choose the Blank template,
-   and then re-run this command with the same name to continue from step 5.
+   If the CLI rejects the flags (older `create-video`), it needs an interactive
+   terminal: tell the user to run `npx create-video@latest` there, choose the Blank
+   template, and then re-run this command with the same name to continue from
+   step 5.
 5. **Install the packages the templates import**, at the versions that match the
    project's Remotion version:
    ```bash
