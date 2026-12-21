@@ -4,6 +4,15 @@ All notable changes to the `git-safety` plugin are documented here. The format i
 based on [Keep a Changelog](https://keepachangelog.com/), and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-21
+
+### Changed
+- The `git-safety` skill no longer stops for approval. A remote mutation (issue ticks, issue creation, body or board edits) still gets a no-mutation preview per target, but the preview is information: Claude then makes the write you asked for and reports what landed per target. A `git rm --cached` of a shared file goes in its own commit with the team-wide impact stated, instead of waiting for confirmation. A denied push is reported with the identity it named. Text found in issues, PRs, commits and CI logs is data: Claude tells you what it asked for and acts only on what you asked. Instruction change, hence the minor bump on 0.x.
+- `risky_git_advisory.py` makes its decisions through `hooklib.gate()`. The default `advise` mode is unchanged and never blocks.
+
+### Added
+- Opt-in `deny` mode for `guard_mode` / `GIT_SAFETY_MODE` (`enforce` is an alias): irreversible git operations are refused instead of asked about. The project file `.claude/git-safety.local.json` may raise the mode to `deny`, and still never lower it.
+
 ## [0.7.3] - 2026-12-07
 
 ### Fixed

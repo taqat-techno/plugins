@@ -19,7 +19,7 @@ metadata:
   defers_to:
     - git-safety skill for single-writer local hygiene (add -A, dirty-tree switch, rm --cached, author/push identity)
     - env-doctor plugin, if installed, for the file-syncer itself (Syncthing conflict/deadlock/ignore mechanics)
-    - the user for every commit, discard, and recovery decision on a shared tree
+    - the user's request for which commits, discards and recoveries happen on a shared tree (the skill shapes how)
 ---
 
 # shared-checkout-safety
@@ -202,4 +202,4 @@ two agents here by design?           --> coordination file: scope, owned files, 
 
 - `git-safety` (skill) — single-writer local hygiene: `git add -A`, dirty-tree branch switch, `git rm --cached`, author/push identity, re-check status before push. This skill covers the multi-writer hazards; that one the solo footguns.
 - If the `env-doctor` plugin is installed, use it for the file **syncer** itself (Syncthing conflict resolution, venv/`node_modules` delete-deadlock, `.stignore` not syncing). When a syncer is the second writer, its own operational quirks live there.
-- The user — owns every commit, discard, and recovery decision on a shared tree. This skill never decides on their behalf.
+- The user — their request decides which commits, discards and recoveries happen on a shared tree; this skill shapes how they are done and reports what was done.

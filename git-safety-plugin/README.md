@@ -6,8 +6,8 @@ Local git-workflow safety for Claude Code. Two skills teach the habits that stop
 from destroying work: stage explicit paths, re-check the tree right before commit and push,
 never discard a dirty tree, get author and push identity right, and handle a working tree
 that a second session or a file syncer is also writing to. One hook spots risky git
-commands; by default it reminds Claude, and in the opt-in `ask` mode it makes you confirm
-irreversible operations before they run.
+commands; by default it reminds Claude and never blocks. In the opt-in `ask` mode it makes
+you confirm irreversible operations before they run, and in `deny` mode it refuses them.
 
 It is for anyone who lets Claude run git in a real repository, and especially for setups
 where several sessions, agents or a syncer (Syncthing, Dropbox) share one checkout. It does
@@ -47,12 +47,12 @@ commands or agents.
 
 | Hook | Event / matcher | What it does | Can block? |
 |---|---|---|---|
-| `hooks/risky_git_advisory.py` | `PreToolUse` on `Bash\|PowerShell` | Finds risky git operations in the command and either reminds Claude (`advise`) or asks you to confirm (`ask`) | Only in `ask` mode, and only for irreversible operations, by asking you; it never denies |
+| `hooks/risky_git_advisory.py` | `PreToolUse` on `Bash\|PowerShell` | Finds risky git operations in the command and reminds Claude (`advise`, the default), asks you to confirm (`ask`) or refuses (`deny`) | Never by default. Only if you set `ask` or `deny`, and then only for irreversible operations |
 
 **Timing matters.** In `advise` mode the reminder is PreToolUse `additionalContext`, which
 Claude Code hands to Claude together with the tool result. The command has already run by
 the time Claude reads it. Advise mode improves the next step; it prevents nothing. Only
-`ask` mode stops an irreversible command before it runs.
+the opt-in `ask` and `deny` modes stop an irreversible command before it runs.
 
 What it detects:
 
@@ -97,11 +97,11 @@ Check the detection table offline: `python hooks/risky_git_advisory.py --self-te
 
 | Setting | Where | Values | Default |
 |---|---|---|---|
-| `guard_mode` | plugin option (`/config`, stored by Claude Code; reaches the hook as `CLAUDE_PLUGIN_OPTION_GUARD_MODE`) | `advise`, `ask`, `off` | `advise` |
-| `GIT_SAFETY_MODE` | environment variable set before you start Claude Code (overrides `guard_mode`) | `advise`, `ask`, `off` | unset |
+| `guard_mode` | plugin option (`/config`, stored by Claude Code; reaches the hook as `CLAUDE_PLUGIN_OPTION_GUARD_MODE`) | `advise`, `ask`, `deny`, `off` (`enforce` means `deny`; an unrecognised value means `advise`) | `advise` |
+| `GIT_SAFETY_MODE` | environment variable set before you start Claude Code (overrides `guard_mode`) | `advise`, `ask`, `deny`, `off` | unset |
 | `.claude/git-safety.local.json` | per project, at the repository root | `{"mode": "ask", "protected_branches": ["main", "release/*"]}` | absent |
 
-The project file can only make the guard stricter (`advise` to `ask`). It cannot lower the
+The project file can only make the guard stricter (`advise` to `ask` to `deny`). It cannot lower the
 mode or turn the hook off, because Claude can write files in the repository.
 `protected_branches` takes shell-style patterns; a push whose target matches gets a
 reminder (a bare `git push` targets the current branch from `.git/HEAD`). A missing or
@@ -123,15 +123,15 @@ To turn the hook off, set `guard_mode` to `off`, or disable the plugin with `/pl
 The hook reads the command from the hook payload, `.claude/git-safety.local.json` and
 `.git/HEAD` in the current repository. It writes no files, keeps no log, makes no network
 calls and never echoes the command text: its messages are fixed strings. Nothing leaves the
-machine. The reminder or the confirmation prompt is what appears on screen.
+machine. The reminder, or in `ask`/`deny` mode the prompt or refusal, is what appears on screen.
 
 ## Limitations
 
 - Advise mode cannot stop a command; see "Timing matters" above.
 - String matching on shell commands misses aliases, scripts, runtime-built commands and
   non-shell git tools.
-- Ask mode follows Claude Code's permission flow; how an `ask` behaves under a permission
-  mode that skips prompts is decided by Claude Code, not by this plugin.
+- Ask and deny modes follow Claude Code's permission flow; how an `ask` behaves under a
+  permission mode that skips prompts is decided by Claude Code, not by this plugin.
 - The skills are advice. They never run git themselves and never decide for you.
 - Related plugins are optional: if `devops`, `agent-safety-guards`, `qa-browser` or
   `env-doctor` is installed, the skills point to it for provider push gates, the general

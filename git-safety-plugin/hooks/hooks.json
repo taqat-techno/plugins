@@ -1,5 +1,5 @@
 {
-  "description": "git-safety: one PreToolUse hook on the Bash and PowerShell tools. On a risky git command it hands Claude a reminder (advise, the default; the command still runs) or, in the opt-in ask mode, asks the user to confirm irreversible operations before they run.",
+  "description": "git-safety: one PreToolUse hook on the Bash and PowerShell tools. On a risky git command it hands Claude a reminder (advise, the default; the command still runs) or, in the opt-in ask or deny mode, asks the user about (or refuses) irreversible operations before they run.",
   "hooks": {
     "PreToolUse": [
       {

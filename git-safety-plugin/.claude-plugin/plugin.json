@@ -1,7 +1,7 @@
 {
   "name": "git-safety",
-  "version": "0.7.3",
-  "description": "Local git-workflow safety for Claude Code: stage explicit paths, re-check the tree before commit and push, never discard a dirty tree, author and push identity, and the hazards of several sessions or a file syncer sharing one working tree. One PreToolUse hook spots risky git commands (reset --hard, clean -f, force push, remote deletes, branch -D, history rewrites). By default it reminds Claude after the command runs; the opt-in ask mode makes you confirm irreversible operations before they run.",
+  "version": "0.8.0",
+  "description": "Local git-workflow safety for Claude Code: stage explicit paths, re-check the tree before commit and push, never discard a dirty tree, author and push identity, and the hazards of several sessions or a file syncer sharing one working tree. One PreToolUse hook spots risky git commands (reset --hard, clean -f, force push, remote deletes, branch -D, history rewrites). By default it reminds Claude and never blocks; the opt-in ask or deny mode makes you confirm, or refuses, irreversible operations before they run.",
   "author": {
     "name": "TaqaTechno",
     "email": "info@taqatechno.com",
@@ -31,7 +31,7 @@
     "guard_mode": {
       "type": "string",
       "title": "Guard mode",
-      "description": "advise (default): remind Claude after a risky git command runs. ask: you confirm irreversible git operations before they run. off: hook does nothing. The GIT_SAFETY_MODE environment variable overrides this.",
+      "description": "How the plugin's hooks treat risky actions: advise (default; a note, the action goes ahead), ask (prompt first), deny (refuse), off. The GIT_SAFETY_MODE environment variable overrides this.",
       "default": "advise"
     }
   }

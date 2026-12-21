@@ -94,6 +94,12 @@ def test_mode_resolution():
     assert rga.effective_mode({}, {"mode": "ask"}) == "ask"
     assert rga.effective_mode({"GIT_SAFETY_MODE": "ask"}, {"mode": "off"}) == "ask"
     assert rga.effective_mode({}, {"mode": "off"}) == "advise"
+    # deny is opt-in; enforce is its alias; a project file raises at most to ask
+    assert rga.effective_mode({"GIT_SAFETY_MODE": "deny"}, {}) == "deny"
+    assert rga.effective_mode({"GIT_SAFETY_MODE": "enforce"}, {}) == "deny"
+    assert rga.effective_mode({"GIT_SAFETY_MODE": "ask"}, {"mode": "deny"}) == "ask"
+    assert rga.effective_mode({}, {"mode": "block"}) == "ask"
+    assert rga.effective_mode({"GIT_SAFETY_MODE": "deny"}, {"mode": "ask"}) == "deny"
 
 
 @pytest.mark.parametrize("command", [
@@ -159,6 +165,20 @@ def test_advise_mode_never_emits_a_decision(no_repo):
     assert "permissionDecision" not in out
     assert out["additionalContext"].startswith("[git-safety]")
     assert "force push" in out["additionalContext"].lower()
+
+
+def test_deny_mode_refuses_irreversible_shapes(no_repo):
+    proc = run_hook(bash("git reset --hard", no_repo), clean_env(GIT_SAFETY_MODE="deny"))
+    assert proc.returncode == 0
+    out = json.loads(proc.stdout)["hookSpecificOutput"]
+    assert out["permissionDecision"] == "deny"
+    assert "[git-safety]" in out["permissionDecisionReason"]
+
+
+def test_deny_mode_only_advises_for_reversible_shapes(no_repo):
+    proc = run_hook(bash("git add -A", no_repo), clean_env(GIT_SAFETY_MODE="deny"))
+    out = json.loads(proc.stdout)["hookSpecificOutput"]
+    assert "permissionDecision" not in out
 
 
 def test_off_mode_is_silent(no_repo):

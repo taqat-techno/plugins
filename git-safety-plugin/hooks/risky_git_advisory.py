@@ -2,18 +2,21 @@
 """git-safety PreToolUse hook for the Bash and PowerShell tools.
 
 Looks at the shell command Claude is about to run and, when it contains a risky git
-operation, does one of two things depending on the mode:
+operation, acts according to the mode:
 
   advise (default)  hand Claude a short reminder as PreToolUse additionalContext.
                     Claude Code delivers that context together with the tool result,
                     so the command has ALREADY RUN when Claude reads it. Advise mode
                     shapes the next step; it cannot prevent anything.
-  ask               for irreversible operations (reset --hard, clean -f, force push,
-                    remote branch/tag delete, branch -D, checkout -f, history rewrites,
-                    reflog/gc pruning ...) return permissionDecision "ask", so the user
-                    confirms before the command runs. Other risky shapes still get the
-                    advise-mode reminder. This is the only mode that prevents.
+  ask               (opt-in) for irreversible operations (reset --hard, clean -f, force
+                    push, remote branch/tag delete, branch -D, checkout -f, history
+                    rewrites, reflog/gc pruning ...) return permissionDecision "ask", so
+                    the user confirms before the command runs. Other risky shapes still
+                    get the advise-mode reminder.
+  deny              (opt-in) as ask, but the irreversible operation is refused.
   off               do nothing.
+
+Decisions go through hooklib.gate(); the default never stops the agent.
 
 Mode, strictest wins:
   * user setting:   env GIT_SAFETY_MODE, else the plugin option `guard_mode`
@@ -21,7 +24,7 @@ Mode, strictest wins:
                     else "advise";
   * project file:   .claude/git-safety.local.json in the repository, keys
                     {"mode": "ask", "protected_branches": ["main", "release/*"]}.
-                    A project file can only RAISE strictness (advise -> ask), never
+                    A project file can only RAISE strictness (advise -> ask -> deny), never
                     lower it, because the model can write files in the repository.
 
 Detection works on the command that will run, not on text inside it: the command is
@@ -58,7 +61,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor"))
 import hooklib  # noqa: E402
 
-MODES = ("off", "advise", "ask")
+MODES = ("off", "advise", "ask", "deny")  # ordered by strictness
 PROJECT_FILE = os.path.join(".claude", "git-safety.local.json")
 
 HIGH, MEDIUM, LOW = 3, 2, 1
@@ -437,9 +440,7 @@ def detect(command: str, protected: list[str] | None = None, current_branch: str
 
 def _norm_mode(value) -> str | None:
     value = str(value or "").strip().lower()
-    if value in ("advisory", "advice", "warn"):
-        value = "advise"
-    return value if value in MODES else None
+    return hooklib.norm_mode("advise" if value == "advice" else value)
 
 
 def find_repo_root(cwd: str | None) -> str | None:
@@ -480,6 +481,10 @@ def effective_mode(env: dict, project: dict) -> str:
     user = _norm_mode(env.get("GIT_SAFETY_MODE")) or _norm_mode(env.get("CLAUDE_PLUGIN_OPTION_GUARD_MODE")) \
         or "advise"
     proj = _norm_mode(project.get("mode"))
+    # A project file (which the model can write) raises the mode at most to ask, as before 0.8.0;
+    # only the user's own setting can choose deny.
+    if proj == "deny":
+        proj = "ask"
     if proj and MODES.index(proj) > MODES.index(user):
         return proj
     return user
@@ -497,7 +502,7 @@ def protected_branches(project: dict) -> list[str]:
 
 def decide(command: str, mode: str, protected: list[str] | None = None,
            branch: str | None = None) -> tuple[str, str] | None:
-    """Return ("ask"|"context", text) or None."""
+    """Return ("ask"|"deny"|"context", text) or None."""
     if mode == "off":
         return None
     rules = detect(command, protected, branch)
@@ -506,8 +511,8 @@ def decide(command: str, mode: str, protected: list[str] | None = None,
     lines = [MSG[r][2] for r in rules[:3]]
     text = "[git-safety] " + " ".join(lines)
     irreversible = [r for r in rules if MSG[r][1]]
-    if mode == "ask" and irreversible:
-        return "ask", text
+    if mode in ("ask", "deny") and irreversible:
+        return mode, text
     return "context", text
 
 
@@ -527,10 +532,10 @@ def main() -> int:
     if result is None:
         return 0
     kind, text = result
-    if kind == "ask":
-        hooklib.ask(text + " Approve only if this is intended.")
-    else:
+    if kind == "context":
         hooklib.context("PreToolUse", text)
+    else:
+        hooklib.gate(text, mode=kind)
     return 0
 
 
