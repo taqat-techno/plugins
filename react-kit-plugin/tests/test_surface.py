@@ -140,6 +140,11 @@ class BuildTraps(unittest.TestCase):
         self.assertIn("Get-NetTCPConnection", self.TEXT)
         self.assertIn("lsof", self.TEXT)
 
+    def test_kill_check_reports_instead_of_waiting(self):
+        flat = " ".join(self.TEXT.split())
+        self.assertNotIn("wait for a yes", flat)
+        self.assertIn("stop it only when the user asked for that process to be stopped", flat)
+
 
 class Manifest(unittest.TestCase):
     DATA = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))

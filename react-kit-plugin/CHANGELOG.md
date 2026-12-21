@@ -2,6 +2,16 @@
 
 All notable changes to `react-kit-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [0.9.0] - 2026-12-21
+
+Advise by default: the plugin no longer stops for approval on actions you asked for.
+
+### Changed
+- `/react-kit:admin-scaffold` shows the file plan and then writes the files, instead of waiting for you to approve the plan. Intake questions that the codebase cannot answer (entity fields, access model, PII fields) are still asked, because they are your requirements, not a permission step. Role → permission bundles are written only for the roles you named; unassigned permission strings are listed in the report.
+- `/react-kit:admin-role-matrix --generate` writes in-repo policy rules and role → permission bundles and reports the diff, instead of waiting for approval. Removing an unused role/permission happens when you asked for it (otherwise it is listed); an "everyone" cell is written when your answers set it and flagged in the report.
+- `frontend-build-traps`: the agent still checks what owns a port before stopping a server (the ownership check stays). It stops this project's own dev/start server and reports it; a process it did not start is reported (PID, command line, working directory) and stopped only when you asked for that process to be stopped, instead of waiting for a yes.
+- `admin-route-auditor` (still read-only): obstacle wording is now "A missing tool or a refusal is a `Not done` line that names it."
+
 ## [0.8.3] - 2026-12-07
 
 ### Added

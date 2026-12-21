@@ -97,13 +97,13 @@ Where the access definition lives, per `accessModel`:
 | `accessModel` | File modified | What is added |
 |---|---|---|
 | `role-enum` | the permission matrix (`/admin-role-matrix` output) or the existing role map | entity row: role × operation |
-| `permission-strings` | the permission registry (`access.permissions` source) and, if present, `access.rolePermissionsSource` | the entity's permission strings; role bundles only if the user approves |
+| `permission-strings` | the permission registry (`access.permissions` source) and, if present, `access.rolePermissionsSource` | the entity's permission strings; role bundles only for the roles the user named (the plugin does not invent who holds a permission; list unassigned strings in the report) |
 | `module-levels` | the existing module/requirement map | entity → `{ module, minLevel }` per operation |
 | `policy-engine` | `access.policySource` when policies live in the repo (CASL rules, Casbin `policy.csv`) | rules for the new subject; if policies live in an external service, write nothing there — list the rules the user must add |
 
 Tailor the file layout to `framework` (Next.js App Router vs Pages Router vs Remix vs Vite). If it is `other`, ask.
 
-Wait for the user to approve the plan before writing any file.
+Show the plan, then write the files. The plan is information for the user to follow the work, not a stop.
 
 ## Step 4 — Write the files
 

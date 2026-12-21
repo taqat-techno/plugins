@@ -126,9 +126,9 @@ export const requirementFor = (resource: string, op: Operation) => ACCESS[resour
 | `module-levels` | `{ module: Module; minLevel: Level }` with `Level` ordered as `access.levels` | `update: { requires: { module: 'orders', minLevel: 'edit' } }` |
 | `policy-engine` | `{ action: Action; subject: Subject }` | `update: { requires: { action: 'update', subject: 'Order' } }` |
 
-For `policy-engine`, also write the rules into `access.policySource` **only** when policies live in the repo (CASL `defineAbilityFor`, Casbin `policy.csv`), and only after the user approves the diff. When policies live in an external service (OPA, Cerbos, permit), write `ACCESS_MATRIX.md` + `_access.ts` and list the rules the user must add there — never generate the remote policy as if it were applied.
+For `policy-engine`, also write the rules into `access.policySource` **only** when policies live in the repo (CASL `defineAbilityFor`, Casbin `policy.csv`), and report the diff you wrote. When policies live in an external service (OPA, Cerbos, permit), write `ACCESS_MATRIX.md` + `_access.ts` and list the rules the user must add there — never generate the remote policy as if it were applied.
 
-For `permission-strings` with `access.roles`, the role → permission bundles go to `access.rolePermissionsSource` in its existing format, after user approval.
+For `permission-strings` with `access.roles`, the role → permission bundles go to `access.rolePermissionsSource` in its existing format; report the diff you wrote.
 
 ### Output C — Navigation cross-reference (`navSource`)
 
@@ -186,8 +186,8 @@ DIFF — matrix vs code
 
 - Do NOT convert the project to a different access model. If the user wants that, it is a separate migration task.
 - Do NOT change a permission without surfacing the change to the user.
-- Do NOT remove a role, permission, module, or subject even if "unused in code" — confirm with the user first (it might be planned).
-- Do NOT add an "everyone" cell (all roles / a wildcard permission / every module / an unconditional rule) without asking — that is rarely correct for any operation other than `read`.
+- Do NOT remove a role, permission, module, or subject just because it is "unused in code" (it might be planned). Remove it when the user asked for that removal; otherwise list it in the report.
+- Do NOT add an "everyone" cell (all roles / a wildcard permission / every module / an unconditional rule) on your own — that is rarely correct for any operation other than `read`. Write one when the user's answers set it, and flag every non-`read` "everyone" cell in the report.
 - Do NOT auto-fix drift in `--diff`. Report; let the user choose code-or-matrix as truth.
 - Do NOT generate predicates that the codebase does not implement (a referenced predicate that does not exist is a deferred bug).
 - Do NOT write to an external policy service or present generated external policy as applied.
