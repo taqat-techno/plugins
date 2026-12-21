@@ -11,7 +11,7 @@ precondition; every NOT-TESTABLE needs a "what would unblock" line; every FAIL n
 |---|---|
 | **PASS** | Observed at runtime to behave as required; evidence captured |
 | **FAIL** | Observed at runtime to behave incorrectly; evidence captured + severity assigned |
-| **BLOCKED** | Could not run because a named precondition was not met (missing credential, safety gate, prod refusal) |
+| **BLOCKED** | Could not run because a named precondition was not met (missing credential, a refusal from a guard mode the user chose, a credential rail) |
 | **NOT-TESTABLE** | Out of scope to test here (role not configured, feature flagged off, depends on external system) |
 
 ---

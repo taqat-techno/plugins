@@ -1,13 +1,13 @@
 # qa-browser
 
-![Version](https://img.shields.io/badge/version-0.9.11-blue.svg)
+![Version](https://img.shields.io/badge/version-0.10.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 ## What it does
 
-qa-browser drives a browser MCP server ([chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) or [playwright-mcp](https://github.com/microsoft/playwright-mcp)) to log in as each role of a web app, walk its menus, modals and table actions, compare what the UI shows with what the API allows, and capture screenshot, console and network evidence. It reports every check as PASS / BLOCKED / NOT-TESTABLE / FAIL and compiles a UAT readiness report. Hooks block production hosts and ask before clicks on a do-not-click list.
+qa-browser drives a browser MCP server ([chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) or [playwright-mcp](https://github.com/microsoft/playwright-mcp)) to log in as each role of a web app, walk its menus, modals and table actions, compare what the UI shows with what the API allows, and capture screenshot, console and network evidence. It reports every check as PASS / BLOCKED / NOT-TESTABLE / FAIL and compiles a UAT readiness report. Hooks add a note when you navigate to a production or unlisted host or click an entry of your do-not-click list; they ask or refuse only if you choose that guard mode. The only hard refusals are credential leaks.
 
-It is for QA engineers and developers running acceptance-level checks against a staging, UAT or local deployment of any browser-accessible app (Next.js, React SPAs, Django admin, Laravel, Odoo, WordPress, ...). It does not assume a framework.
+It is for QA engineers and developers running acceptance-level checks against a staging, UAT, local or (when you ask for it) production deployment of any browser-accessible app (Next.js, React SPAs, Django admin, Laravel, Odoo, WordPress, ...). It does not assume a framework.
 
 ## Install
 
@@ -33,7 +33,7 @@ Then install one browser MCP server and restart Claude Code. Quick start:
 | Python 3.8+ as `python3`, `python` or `py -3` | Hooks and `scripts/` | `python3 --version` |
 | `sh` (Git Bash on Windows) | The hook launcher | `sh -c 'echo ok'` |
 | git (optional) | Tracked / ignored checks on the config and `qa-evidence/` | `git --version` |
-| A reachable non-production target and test accounts | What is tested | `/qa-browser:target check` sends one HEAD request |
+| A reachable target and test accounts | What is tested | `/qa-browser:target check` sends one HEAD request |
 
 ### What each MCP server can do
 
@@ -53,10 +53,10 @@ Then install one browser MCP server and restart Claude Code. Quick start:
 | `/qa-browser:target` | Set, show, check or clear `.qa-browser.local.json` | `check` (read-only) |
 | `/qa-browser:smoke [role]` | Smoke test one role: log in, walk the visible menu, capture evidence | first configured role |
 | `/qa-browser:roles` | Smoke every configured role plus the cross-role consistency check | all roles |
-| `/qa-browser:route [path]` | Dual-gate (UI + API) access check of one route across roles; GET / HEAD / OPTIONS only unless `--probe-writes` on a disposable target | lists recorded routes and asks |
-| `/qa-browser:report` | Compile the UAT readiness report from `qa-evidence/`; refuses while the redaction scan finds secrets | latest date and env |
+| `/qa-browser:route [path]` | Dual-gate (UI + API) access check of one route across roles; GET / HEAD / OPTIONS only unless `--probe-writes` | lists recorded routes and asks |
+| `/qa-browser:report` | Compile the UAT readiness report from `qa-evidence/`; redacts what the secret scan finds before writing | latest date and env |
 
-`/qa-browser:qa-target`, `qa-smoke`, `qa-roles`, `qa-route` and `qa-report` still work as deprecated aliases and are removed in 0.10.0.
+`/qa-browser:qa-target`, `qa-smoke`, `qa-roles`, `qa-route` and `qa-report` still work as deprecated aliases and are removed in 0.11.0.
 
 ## Skills
 
@@ -74,7 +74,7 @@ All skills are model-invoked (`user-invocable: false`).
 | `role-smoke-tests` | Smoke-testing per role |
 | `route-access-matrix` | Checking that roles are denied restricted routes at UI and API |
 | `runtime-reality-check` | Confirming the target is up and on the expected build before testing |
-| `safe-destructive-testing` | Before any action that could change data |
+| `safe-destructive-testing` | Running an action that changes data, and recording what it changed |
 | `uat-readiness-report` | Composing the final report and sign-off recommendation |
 | `verify-identity-and-rbac` | Proving who is logged in and whether a permission change took effect |
 
@@ -87,29 +87,38 @@ All skills are model-invoked (`user-invocable: false`).
 
 ## Hooks
 
-| Script | Event / matcher | What it does | Can block |
-|---|---|---|---|
-| `hooks/session_start_target_check.py` | SessionStart `startup` | When `.qa-browser.local.json` exists: warns if it is tracked by git, not git-ignored, unparseable, holds inline credential values, or targets a production host; warns if `qa-evidence/` exists and is not git-ignored. Silent otherwise. | No (advisory) |
-| `hooks/pre_navigate_prod_gate.py` | PreToolUse: `navigate`, `navigate_page`, `new_page`, `browser_navigate`, `browser_tabs`, `preview_start`, `browser_batch` (each nested action), and script tools (`browser_evaluate`, `browser_run_code(_unsafe)`, `evaluate_script`, `javascript_tool`) when the script navigates or sends a request (`fetch`, `XMLHttpRequest.open`, `navigator.sendBeacon`, `WebSocket`/`EventSource`/`Request`, Playwright `request.*`) | Host-based production gate, table below. Also denies all gated navigation while a git-tracked config holds inline credentials. | Yes |
-| `hooks/pre_navigate_prod_gate.py` (shell) | PreToolUse `Bash` / `PowerShell`, only when a `.qa-browser.local.json` exists | Blocks `curl` / `wget` / httpie (`http`, `https`) / `xh` / `aria2c` / `Invoke-WebRequest` / `Invoke-RestMethod` aimed at a production host (other hosts pass silently). Denies a command that names a role credential variable outside the allow-list. | Yes |
-| `hooks/pre_click_skiplist.py` | PreToolUse: `browser_click`, `click` | Asks the user when a click's `target` equals a `doNotClick` selector or its element description contains a `doNotClickText` entry | Asks |
+| Script | Event / matcher | What it does | Default mode | Can block |
+|---|---|---|---|---|
+| `hooks/session_start_target_check.py` | SessionStart `startup` | When `.qa-browser.local.json` exists: warns if it is tracked by git, not git-ignored, unparseable, holds inline credential values, or targets a production host; warns if `qa-evidence/` exists and is not git-ignored. Silent otherwise. | Advisory | No |
+| `hooks/pre_navigate_prod_gate.py` | PreToolUse: `navigate`, `navigate_page`, `new_page`, `browser_navigate`, `browser_tabs`, `preview_start`, `browser_batch` (each nested action), and script tools (`browser_evaluate`, `browser_run_code(_unsafe)`, `evaluate_script`, `javascript_tool`) when the script navigates or sends a request (`fetch`, `XMLHttpRequest.open`, `navigator.sendBeacon`, `WebSocket`/`EventSource`/`Request`, Playwright `request.*`) | Host-based production gate, table below. Damage rail: denies all gated navigation while a git-tracked config holds inline credentials. | `advise` | Only the rail, or the `ask` / `deny` mode you chose |
+| `hooks/pre_navigate_prod_gate.py` (shell) | PreToolUse `Bash` / `PowerShell`, only when a `.qa-browser.local.json` exists | Adds a production note to `curl` / `wget` / httpie (`http`, `https`) / `xh` / `aria2c` / `Invoke-WebRequest` / `Invoke-RestMethod` aimed at a production host (other hosts pass silently). Damage rail: denies a command that names a role credential variable outside the allow-list. | `advise` | Only the rail, or the `ask` / `deny` mode you chose |
+| `hooks/pre_click_skiplist.py` | PreToolUse: `browser_click`, `click` | Adds a note when a click's `target` equals a `doNotClick` selector or its element description contains a `doNotClickText` entry | `advise` | Only in the `ask` / `deny` mode you chose |
 
-All hooks use the portable launcher (`python3`, `python`, `py -3`), share `hooks/_vendor/hooklib.py`, and fail open on bad input. One exception: in a project that has `.qa-browser.local.json`, a production gate that crashes, times out or cannot start asks you instead of letting the action through.
+All hooks use the portable launcher (`python3`, `python`, `py -3`), share `hooks/_vendor/hooklib.py`, and fail open: bad input, a crash, a timeout or a missing interpreter ends in exit 0 with no output. No hook stops Claude unless you set `guard_mode` to `ask` or `deny`; the two credential rails refuse in every mode.
 
 **Production host gate.** Decided on the URL's hostname only, never the path (`/products` is not "prod"):
 
-| Host | Result |
+| Host | Class |
 |---|---|
-| In `productionHosts` or the `production_hosts` plugin option (exact or subdomain), or a hostname label / `-`-part equals a `productionMarkers` entry (default `prod`, `production`) | Blocked (exit 2) |
-| localhost, 127.0.0.1, ::1, `*.localhost`, `*.test`, the `targetUrl` host, `allowedHosts` | Allowed |
-| Any other host while `targetUrl` or `allowedHosts` is set | You are asked |
-| Any other host, no target configured | Allowed |
-| A URL whose host cannot be determined (`https://`, `http://[bad`) | You are asked (fails closed) |
-| A page script whose request or navigation URL is built at run time (a variable, `${host}`) | You are asked when production hosts are configured; allowed otherwise |
+| In `productionHosts` or the `production_hosts` plugin option (exact or subdomain), or a hostname label / `-`-part equals a `productionMarkers` entry (default `prod`, `production`) | Production |
+| localhost, 127.0.0.1, ::1, `*.localhost`, `*.test`, the `targetUrl` host, `allowedHosts` | Silent |
+| Any other host while `targetUrl` or `allowedHosts` is set | Unlisted |
+| Any other host, no target configured | Silent |
+| A URL whose host cannot be determined (`https://`, `http://[bad`) | Unlisted |
+| A page script whose request or navigation URL is built at run time (a variable, `${host}`) | Unlisted when production hosts are configured; silent otherwise |
+
+What a Production or Unlisted result does depends on the guard mode:
+
+| Mode | Effect |
+|---|---|
+| `advise` (default) | A note for Claude names the host and the rule; the action goes ahead and Claude reports what it changed |
+| `ask` | You are asked before the action runs |
+| `deny` | The action is refused |
+| `off` | Nothing |
 
 URLs are normalised the way browsers do before the host is read: whitespace trimmed, backslashes treated as `/`, `https:/host`, `https:\host` and `https:host` read as `https://host`, `//host` scheme-relative, `user@` and the port dropped, the host percent-decoded, lower-cased, IDN-encoded to punycode and stripped of trailing dots, and numeric IPv4 forms canonicalised. `view-source:` and `blob:` are unwrapped; a `javascript:` URL is decided by the URLs inside it.
 
-Link clicks and form submits that navigate are not gated; the `safe-destructive-testing` skill covers them. **Override:** none in-session. To test production on purpose, quit and relaunch Claude Code with `QA_BROWSER_ALLOW_PRODUCTION=1`; blocks become allows with an audit note to Claude.
+Link clicks and form submits that navigate are not gated; the `safe-destructive-testing` skill covers how they are reported. The mode is read from `QA_BROWSER_GUARD_MODE`, then the legacy `QA_BROWSER_ALLOW_PRODUCTION=1` (means `off`), then the `guard_mode` option. A hook reads the environment Claude Code was launched with, so set a variable before launching it.
 
 ## Configuration
 
@@ -117,14 +126,16 @@ Link clicks and form submits that navigate are not gated; the `safe-destructive-
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `production_hosts` | string | empty | Comma-separated hosts blocked in every project |
+| `guard_mode` | string | `advise` | How the hooks treat production hosts, unlisted hosts and skiplisted clicks: `advise` (a note, the action goes ahead), `ask` (prompt first), `deny` (refuse), `off`. Never affects the credential rails |
+| `production_hosts` | string | empty | Comma-separated hosts treated as production in every project (they drive the production note) |
 | `credential_env_allowlist` | string | empty | Comma-separated env var names roles may use as `passwordEnv` / `totpEnv` besides `QA_*` names |
 
 **Environment variables:**
 
 | Variable | Meaning |
 |---|---|
-| `QA_BROWSER_ALLOW_PRODUCTION=1` | Set before launching Claude Code to lift the production block |
+| `QA_BROWSER_GUARD_MODE` | `advise` / `ask` / `deny` / `off`; beats the `guard_mode` option. Set before launching Claude Code |
+| `QA_BROWSER_ALLOW_PRODUCTION=1` | Legacy; means guard mode `off` unless `QA_BROWSER_GUARD_MODE` is set |
 | `QA_<ROLE>_PASSWORD`, `QA_<ROLE>_TOTP` (names are yours) | Role passwords and TOTP seeds, referenced from the config by name |
 
 **Per-project file** `.qa-browser.local.json` (git-ignored; found in `$CLAUDE_PROJECT_DIR` or the cwd and its parents):
@@ -148,7 +159,7 @@ Link clicks and form submits that navigate are not gated; the `safe-destructive-
 
 **Credential variables are allow-listed.** `passwordEnv` / `totpEnv` must start with `QA_` or be listed in `credential_env_allowlist`. A shared or cloned config that names `GITHUB_TOKEN` (or any other secret) is refused: the Bash gate denies reading it, `totp.py` exits 2, and the SessionStart hook warns. Credentials are typed only into a page on the exact `targetUrl` host, never into an `allowedHosts` host or a redirect target.
 
-The file holds no credential values. Each role either reuses a session the user logged in by hand (`storageState`, preferred) or names env vars set before launch. `"disposable": true` is required for write-verb probes and confirm-and-commit walkthroughs. Files from 0.8 and earlier with inline `password` / `totp` values still load, with a warning.
+The file holds no credential values. Each role either reuses a session the user logged in by hand (`storageState`, preferred) or names env vars set before launch. `"disposable": true` records that the target's data may be changed freely; reports note when a write ran against a target not marked disposable. Files from 0.8 and earlier with inline `password` / `totp` values still load, with a warning.
 
 ## Scripts
 
@@ -174,11 +185,11 @@ The file holds no credential values. Each role either reuses a session the user 
 
 ## Limitations
 
-- The production gate sees navigation, batch, preview and script tools plus shell HTTP clients; a link click or form submit that leaves the target host is guarded by skill guidance, not code.
-- Script and shell inspection is pattern-based: heavily obfuscated JavaScript, or HTTP sent from another language (`python -c`, `node -e`), is not resolved. Unresolvable script URLs prompt only when production hosts are configured.
+- The production gate sees navigation, batch, preview and script tools plus shell HTTP clients; a link click or form submit that leaves the target host is not seen by any hook.
+- Script and shell inspection is pattern-based: heavily obfuscated JavaScript, or HTTP sent from another language (`python -c`, `node -e`), is not resolved. Unresolvable script URLs count as unlisted only when production hosts are configured.
 - The click skiplist hook cannot see chrome-devtools-mcp or Claude in Chrome clicks.
 - Redaction is shape-based: a secret with no recognisable key or form is not caught, and images are not scanned.
-- Write-verb route probes can still change data on a misconfigured server; they run only on targets you mark disposable, after you confirm the request list.
+- Write-verb route probes (`--probe-writes`) change data on the target; the report lists every request sent and what it changed.
 - Acceptance-level UI QA only: not a replacement for unit or API test suites. For building admin panels see the optional `react-kit` plugin; for QA runbooks, `docs-wiki`.
 
 ## License

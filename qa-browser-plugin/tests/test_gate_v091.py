@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """0.9.1 gate hardening (re-audit RA-QAB-01..04), offline.
 
-  * RA-QAB-01 browser-style URL normalisation; undeterminable host -> ask
+  * RA-QAB-01 browser-style URL normalisation; undeterminable host -> unlisted
   * RA-QAB-02 browser_batch (nested actions) and preview_start are gated
-  * RA-QAB-03 fetch / XHR / sendBeacon gated; run-time URLs ask when production
-    hosts are configured; Bash curl / wget / httpie to production hosts blocked
-  * RA-QAB-04 credential env names allow-listed (QA_* or the option)
+  * RA-QAB-03 fetch / XHR / sendBeacon gated; run-time URLs count as unlisted when
+    production hosts are configured; Bash curl / wget / httpie to production hosts
+    get the production note
+  * RA-QAB-04 credential env names allow-listed (QA_* or the option); reading another
+    one is a damage rail (deny in every mode)
+
+In the default advise mode "production" and "unlisted" are notes (additionalContext);
+the classification is read from the note text.
 
     python -m pytest -q -p no:cacheprovider tests/test_gate_v091.py
 """
@@ -27,6 +32,7 @@ TOTP = PLUGIN_ROOT / "scripts" / "totp.py"
 HOOKS_JSON = PLUGIN_ROOT / "hooks" / "hooks.json"
 CONFIG = ".qa-browser.local.json"
 OVERRIDE_ENV = "QA_BROWSER_ALLOW_PRODUCTION"
+MODE_ENV = "QA_BROWSER_GUARD_MODE"
 
 PW = "mcp__plugin_playwright_playwright__"
 CB = "mcp__Claude_Browser__"
@@ -39,7 +45,7 @@ sys.dont_write_bytecode = True
 
 def _env(extra=None):
     env = {k: v for k, v in os.environ.items()
-           if k not in (OVERRIDE_ENV, "CLAUDE_PROJECT_DIR")
+           if k not in (OVERRIDE_ENV, MODE_ENV, "CLAUDE_PROJECT_DIR")
            and not k.upper().startswith("CLAUDE_PLUGIN_OPTION_")}
     env.update(extra or {})
     return env
@@ -64,16 +70,22 @@ def decision(out: str):
 
 
 def verdict(result) -> str:
-    code, out, _ = result
-    if code == 2:
-        return "block"
-    return decision(out) or "allow"
+    """allow / production / unlisted (advise notes), or a permissionDecision."""
+    code, out, err = result
+    assert code == 0, (code, err)
+    if not out.strip():
+        return "allow"
+    hso = json.loads(out)["hookSpecificOutput"]
+    if "permissionDecision" in hso:
+        return hso["permissionDecision"]
+    ctx = hso["additionalContext"]
+    return "production" if "PRODUCTION host" in ctx else "unlisted" if "Unlisted host" in ctx else ctx
 
 
 class UrlNormalisation(unittest.TestCase):
-    """RA-QAB-01: every browser-equivalent spelling of a production URL is blocked."""
+    """RA-QAB-01: every browser-equivalent spelling of a production URL is recognised."""
 
-    def test_browser_equivalent_forms_blocked(self):
+    def test_browser_equivalent_forms_recognised(self):
         for url in ("https:\\\\app.example.com/x", "https:/app.example.com/x",
                     "https:app.example.com", "https:///app.example.com",
                     "//app.example.com/x", "\\\\app.example.com/x",
@@ -85,24 +97,24 @@ class UrlNormalisation(unittest.TestCase):
                     "blob:https://app.example.com/uuid",
                     "javascript:location='https://app.example.com'"):
             with self.subTest(url=url):
-                self.assertEqual(verdict(run({"url": url}, config=PROD)), "block")
+                self.assertEqual(verdict(run({"url": url}, config=PROD)), "production")
 
     def test_idn_hosts_compared_as_punycode(self):
         cfg = dict(PROD, productionHosts=["bücher.example"])
-        self.assertEqual(verdict(run({"url": "https://xn--bcher-kva.example/"}, config=cfg)), "block")
-        self.assertEqual(verdict(run({"url": "https://BÜCHER.example/"}, config=cfg)), "block")
-        # a homograph (Cyrillic a) is a different host: not production, but unknown -> ask
-        self.assertEqual(verdict(run({"url": "https://аpp.example.com/"}, config=PROD)), "ask")
+        self.assertEqual(verdict(run({"url": "https://xn--bcher-kva.example/"}, config=cfg)), "production")
+        self.assertEqual(verdict(run({"url": "https://BÜCHER.example/"}, config=cfg)), "production")
+        # a homograph (Cyrillic a) is a different host: not production, but unlisted
+        self.assertEqual(verdict(run({"url": "https://аpp.example.com/"}, config=PROD)), "unlisted")
 
     def test_entries_normalised_like_urls(self):
         cfg = dict(PROD, productionHosts=["APP.Example.com."])
-        self.assertEqual(verdict(run({"url": "https://app.example.com"}, config=cfg)), "block")
+        self.assertEqual(verdict(run({"url": "https://app.example.com"}, config=cfg)), "production")
 
-    def test_undeterminable_host_asks(self):
+    def test_undeterminable_host_is_unlisted(self):
         for url in ("https://", "https:///", "http://[bad", "https://a b.example.com",
                     "https://exa..mple.com"):
             with self.subTest(url=url):
-                self.assertEqual(verdict(run({"url": url})), "ask")
+                self.assertEqual(verdict(run({"url": url})), "unlisted")
 
     def test_hostless_and_safe_urls_still_allowed(self):
         for url in ("about:blank", "data:text/html,hi", "/relative", "?q=1", "#top",
@@ -111,8 +123,8 @@ class UrlNormalisation(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertEqual(verdict(run({"url": url}, config=PROD)), "allow")
 
-    def test_unknown_host_still_asks_not_blocks(self):
-        self.assertEqual(verdict(run({"url": "https:\\\\other.example.org"}, config=PROD)), "ask")
+    def test_unknown_host_is_unlisted_not_production(self):
+        self.assertEqual(verdict(run({"url": "https:\\\\other.example.org"}, config=PROD)), "unlisted")
 
 
 class BatchAndPreview(unittest.TestCase):
@@ -139,17 +151,17 @@ class BatchAndPreview(unittest.TestCase):
     def batch(self, *actions):
         return {"actions": [{"name": n, "input": i} for n, i in actions]}
 
-    def test_nested_navigate_blocked(self):
+    def test_nested_navigate_is_production(self):
         b = self.batch(("computer", {"action": "screenshot"}),
                        ("navigate", {"url": "https:/app.example.com/admin"}))
-        self.assertEqual(verdict(run(b, tool=CB + "browser_batch", config=PROD)), "block")
-        self.assertEqual(verdict(run(b, tool=CIC + "browser_batch", config=PROD)), "block")
+        self.assertEqual(verdict(run(b, tool=CB + "browser_batch", config=PROD)), "production")
+        self.assertEqual(verdict(run(b, tool=CIC + "browser_batch", config=PROD)), "production")
 
-    def test_nested_script_blocked_and_unknown_asks(self):
+    def test_nested_script_production_and_unknown_unlisted(self):
         b = self.batch(("javascript_tool", {"text": "fetch('https://app.example.com/api')"}))
-        self.assertEqual(verdict(run(b, tool=CB + "browser_batch", config=PROD)), "block")
+        self.assertEqual(verdict(run(b, tool=CB + "browser_batch", config=PROD)), "production")
         b = self.batch(("navigate", {"url": "https://other.example.org"}))
-        self.assertEqual(verdict(run(b, tool=CB + "browser_batch", config=PROD)), "ask")
+        self.assertEqual(verdict(run(b, tool=CB + "browser_batch", config=PROD)), "unlisted")
 
     def test_benign_batch_allowed(self):
         b = self.batch(("navigate", {"url": "https://shop.example.com/cart"}),
@@ -160,13 +172,13 @@ class BatchAndPreview(unittest.TestCase):
 
     def test_preview_start_url_and_launch_json(self):
         self.assertEqual(verdict(run({"url": "https://app.example.com"}, tool=CB + "preview_start",
-                                     config=PROD)), "block")
+                                     config=PROD)), "production")
         launch = json.dumps({"version": "0.0.1", "configurations": [
             {"name": "prod-attach", "url": "https://app.example.com"},
             {"name": "web", "runtimeExecutable": "npm", "port": 3000}]})
         files = {".claude/launch.json": launch}
         self.assertEqual(verdict(run({"name": "prod-attach"}, tool=CB + "preview_start",
-                                     config=PROD, files=files)), "block")
+                                     config=PROD, files=files)), "production")
         self.assertEqual(run({"name": "web"}, tool=CB + "preview_start", config=PROD,
                              files=files), (0, "", ""))
         self.assertEqual(run({"name": "missing"}, tool=CB + "preview_start", config=PROD,
@@ -179,7 +191,7 @@ class ScriptRequests(unittest.TestCase):
     def ev(self, js, config=PROD):
         return verdict(run({"function": js}, tool=PW + "browser_evaluate", config=config))
 
-    def test_network_constructs_to_production_blocked(self):
+    def test_network_constructs_to_production_recognised(self):
         for js in ("() => fetch('https://app.example.com/api', {method: 'DELETE'})",
                    "() => { const x = new XMLHttpRequest(); x.open('POST', 'https://app.example.com/u'); x.send(); }",
                    "() => navigator.sendBeacon('https://app.example.com/b', 'x')",
@@ -188,28 +200,28 @@ class ScriptRequests(unittest.TestCase):
                    "() => { location.href = 'https://' + 'app.example.com'; }",
                    "() => fetch('https:\\\\\\\\app.example.com/x')"):
             with self.subTest(js=js):
-                self.assertEqual(self.ev(js), "block")
+                self.assertEqual(self.ev(js), "production")
 
-    def test_playwright_request_context_blocked(self):
+    def test_playwright_request_context_recognised(self):
         code = "await page.request.delete('https://app.example.com/api/1');"
         self.assertEqual(verdict(run({"code": code}, tool=PW + "browser_run_code_unsafe",
-                                     config=PROD)), "block")
+                                     config=PROD)), "production")
 
-    def test_runtime_built_url_asks_when_production_configured(self):
+    def test_runtime_built_url_unlisted_when_production_configured(self):
         for js in ("() => fetch(base + '/api')",
                    "() => { location.href = 'https://' + host; }",
                    "() => navigator.sendBeacon(`https://${h}/x`)",
                    "() => window.open(url)"):
             with self.subTest(js=js):
-                self.assertEqual(self.ev(js), "ask")
+                self.assertEqual(self.ev(js), "unlisted")
                 self.assertEqual(self.ev(js, config={"targetUrl": "https://shop.example.com"}),
                                  "allow")
                 self.assertEqual(self.ev(js, config={}), "allow")
 
-    def test_option_production_hosts_make_runtime_urls_ask(self):
+    def test_option_production_hosts_make_runtime_urls_unlisted(self):
         r = run({"function": "() => fetch(api)"}, tool=PW + "browser_evaluate", config={},
                 env={"CLAUDE_PLUGIN_OPTION_PRODUCTION_HOSTS": "app.example.com"})
-        self.assertEqual(verdict(r), "ask")
+        self.assertEqual(verdict(r), "unlisted")
 
     def test_benign_scripts_allowed(self):
         for js in ("() => fetch('/api/me').then(r => r.status)",
@@ -227,7 +239,7 @@ class BashGate(unittest.TestCase):
     def bash(self, command, config=PROD, env=None):
         return run({"command": command}, tool="Bash", config=config, env=env)
 
-    def test_http_clients_to_production_blocked(self):
+    def test_http_clients_to_production_recognised(self):
         for cmd in ("curl -s https://app.example.com/api",
                     "curl app.example.com/health",
                     "curl -X DELETE -H 'Authorization: Bearer x' 'https:\\\\app.example.com/u/1'",
@@ -237,19 +249,17 @@ class BashGate(unittest.TestCase):
                     "Invoke-WebRequest -Uri https://app.example.com/ -Method Post",
                     "curl https://api.prod.example.net/"):
             with self.subTest(cmd=cmd):
-                code, _, err = self.bash(cmd)
-                self.assertEqual(code, 2)
-                self.assertIn("BLOCKED", err)
+                self.assertEqual(verdict(self.bash(cmd)), "production")
+                self.assertEqual(verdict(self.bash(cmd, env={MODE_ENV: "deny"})), "deny")
 
     def test_powershell_tool_gated(self):
         r = run({"command": "Invoke-RestMethod -Uri https://app.example.com/api -Method Delete"},
                 tool="PowerShell", config=PROD)
-        self.assertEqual(r[0], 2)
+        self.assertEqual(verdict(r), "production")
 
-    def test_override_allows_with_audit(self):
-        code, out, _ = self.bash("curl https://app.example.com/", env={OVERRIDE_ENV: "1"})
-        self.assertEqual(code, 0)
-        self.assertIn("ALLOWED", json.loads(out)["hookSpecificOutput"]["additionalContext"])
+    def test_legacy_override_means_off(self):
+        self.assertEqual(self.bash("curl https://app.example.com/", env={OVERRIDE_ENV: "1"}),
+                         (0, "", ""))
 
     def test_non_production_and_non_http_commands_allowed(self):
         for cmd in ("curl https://shop.example.com/api", "curl https://other.example.org/",
@@ -265,6 +275,12 @@ class BashGate(unittest.TestCase):
         cfg = dict(PROD, roles={"admin": {"username": "u", "passwordEnv": "GITHUB_TOKEN"}})
         code, out, _ = self.bash("printenv GITHUB_TOKEN", config=cfg)
         self.assertEqual((code, decision(out)), (0, "deny"))
+        # a damage rail: no guard mode or legacy override turns it off
+        for env in ({MODE_ENV: "off"}, {MODE_ENV: "advise"}, {OVERRIDE_ENV: "1"},
+                    {"CLAUDE_PLUGIN_OPTION_GUARD_MODE": "off"}):
+            with self.subTest(env=env):
+                self.assertEqual(decision(self.bash("printenv GITHUB_TOKEN", config=cfg,
+                                                    env=env)[1]), "deny")
         # an allow-listed or QA_ name is read normally
         cfg_ok = dict(PROD, roles={"admin": {"username": "u", "passwordEnv": "QA_ADMIN_PASSWORD",
                                              "totpEnv": "STAGING_TOTP"}})

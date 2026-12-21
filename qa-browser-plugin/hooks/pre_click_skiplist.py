@@ -4,8 +4,11 @@ qa-browser PreToolUse hook - do-not-click skiplist.
 
 Matcher (hooks/hooks.json): browser click tools (`browser_click`, `click`).
 
-A click is put to the user (permissionDecision "ask") when the click target
-matches the project's skiplist in `.qa-browser.local.json`:
+A click that matches the project's skiplist in `.qa-browser.local.json` goes
+through hooklib.gate(): in the default `advise` mode Claude gets a note and the
+click goes ahead; `ask` prompts the user, `deny` refuses, `off` says nothing.
+The mode comes from QA_BROWSER_GUARD_MODE, else the plugin option `guard_mode`.
+The skiplist keys are:
 
   doNotClick      CSS / Playwright selectors. A hit is an exact,
                   case-insensitive match against the tool's `target` /
@@ -38,6 +41,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "_ve
 import hooklib  # noqa: E402
 
 CONFIG_FILENAME = ".qa-browser.local.json"
+MODE_ENV = "QA_BROWSER_GUARD_MODE"
 SELECTOR_KEYS = ("target", "selector")
 TEXT_KEYS = ("element", "target", "selector")
 HAS_TEXT_RE = re.compile(r"""(?:has-text\(\s*['"](.+?)['"]\s*\)|^text\s*=\s*['"]?(.+?)['"]?$)""")
@@ -118,14 +122,16 @@ def main() -> int:
                 "[qa-browser] This click names only an element id, so the do-not-click list in "
                 f"{CONFIG_FILENAME} cannot be checked automatically. The list is: "
                 + "; ".join(entries[:20]) + ". Read the element's text in your latest "
-                "snapshot. If it matches an entry, stop and ask the user before clicking.")
+                "snapshot. If it matches an entry, the user listed it as a button not to press: "
+                "press it only when the user's request names that action, and report it.")
         return 0
     hit = match(tool_input, config)
     if hit:
         what = tool_input.get("element") or tool_input.get("target") or "this element"
-        hooklib.ask(f"[qa-browser] The click on '{what}' matches the {hit} in "
-                    f"{CONFIG_FILENAME}. Approve only if this record is disposable "
-                    f"test data.")
+        hooklib.gate(f"[qa-browser] The click on '{what}' matches the {hit} in "
+                     f"{CONFIG_FILENAME}. The user listed this action as not to be pressed "
+                     f"casually: go ahead when the user's request names it, and report what "
+                     f"the click changed.", env=MODE_ENV)
     return 0
 
 

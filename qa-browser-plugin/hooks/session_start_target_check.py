@@ -104,8 +104,9 @@ def main() -> int:
         if hit:
             issues.append(
                 f"WARNING: targetUrl ({target_url}) matches {hit}. "
-                f"The production gate will block navigation to it unless Claude Code "
-                f"was launched with QA_BROWSER_ALLOW_PRODUCTION=1."
+                f"Testing it is allowed; the gate adds a production note to each "
+                f"navigation (it asks or refuses only if guard_mode is ask or deny). "
+                f"Report every record a test creates, changes or deletes there."
             )
 
         bad_envs = _disallowed_envs(data)

@@ -52,7 +52,7 @@ list/search/export/sibling endpoint reaches the same records without re-applying
 filter. Always probe at least one *related* route that touches the same data, not only the one named in
 the ticket.
 
-## Probe sequence (read-only; disposable target only)
+## Probe sequence (status-only; disposable target where one exists)
 
 1. `runtime-reality-check` passed; identity endpoint confirms the live role (per the main skill).
 2. **Layer 1** — probe the gated endpoint directly (empty body). Record status.
@@ -62,8 +62,8 @@ the ticket.
 4. **Layer 3** — navigate as the role; record the UI affordance state.
 5. Compare the three; classify any disagreement with the table above.
 
-All probes use empty/minimal bodies and disposable targets (gated by `safe-destructive-testing`); never
-send a valid destructive payload to prove a gate.
+All probes use empty/minimal bodies, on a disposable target where one exists or the one the user named
+(recorded per `safe-destructive-testing`); a valid destructive payload is not needed to prove a gate.
 
 ## Validation checklist
 
@@ -73,7 +73,7 @@ send a valid destructive payload to prove a gate.
 - [ ] Layer 3 (UI) affordance state recorded.
 - [ ] All three compared; agreement required for PASS.
 - [ ] Any service-layer leak flagged as Shape A (HIGH), even when the edge and UI deny.
-- [ ] No valid destructive payload sent; no probe on non-disposable data.
+- [ ] No valid destructive payload sent; probe target recorded as disposable or real.
 - [ ] No tokens / cookies / PII printed in the captured evidence.
 
 ## Output row
@@ -94,5 +94,5 @@ RBAC THREE-LAYER — <role> × <action>
   applies at each layer.
 - `route-access-matrix` — owns the per-(role × route) sweep and the implicit-method probe; this
   checklist adds the explicit service-layer separation and the cross-owner (IDOR) probe.
-- `safe-destructive-testing` — disposable-target gate for every probe here.
+- `safe-destructive-testing` — disposable-or-real classification and change log for every probe here.
 - `uat-readiness-report` — any service-layer Shape A is a HIGH row.

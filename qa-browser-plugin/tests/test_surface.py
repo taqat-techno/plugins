@@ -5,7 +5,7 @@
   * skill descriptions start with "Use when" and fit 1,024 chars;
   * every skill and agent carries the untrusted-content rule;
   * no command / agent / skill template stores a credential value;
-  * /qa-browser:route sends write verbs only behind --probe-writes + disposable;
+  * /qa-browser:route sends write verbs only with --probe-writes, and reports them;
   * README version badge matches plugin.json; every hook script is registered.
 
     python -m pytest -q -p no:cacheprovider
@@ -63,11 +63,12 @@ class Commands(unittest.TestCase):
             self.assertIsNone(re.search(r"(?<![:\w])/qa-(target|smoke|roles|route|report)\b", text),
                               path.name)
 
-    def test_route_write_probes_are_gated(self):
+    def test_route_write_probes_are_opt_in_and_reported(self):
         text = (ROOT / "commands" / "route.md").read_text(encoding="utf-8")
         self.assertIn("--probe-writes", text)
-        self.assertIn('"disposable": true', text)
         self.assertIn("only GET / HEAD / OPTIONS", text)
+        self.assertIn("list every request sent", text)
+        self.assertNotIn("user confirms", text)
 
 
 class Skills(unittest.TestCase):

@@ -24,15 +24,15 @@ Gated tools (matcher in hooks/hooks.json; dispatch below by tool-name suffix):
                    literal in such a script is decided; simple 'a' + 'b' literal
                    concatenation is folded first. A construct whose URL argument
                    is built at run time (a variable, a template `${...}` inside the
-                   host) is "unresolved": the user is asked when production hosts
-                   are configured (productionHosts or the production_hosts
-                   option), otherwise it is allowed. Scripts without a construct
+                   host) is "unresolved": it counts as an unlisted host when
+                   production hosts are configured (productionHosts or the
+                   production_hosts option), otherwise it is allowed. Scripts without a construct
                    are allowed untouched.
   * Bash / PowerShell - only when a .qa-browser.local.json exists: curl / wget / httpie
                    (http, https) / xh / aria2c / Invoke-WebRequest / Invoke-RestMethod
-                   (iwr, irm) aimed at a production host -> BLOCK. Other hosts are
-                   not asked about. A command that names a role's passwordEnv /
-                   totpEnv that is outside the credential allow-list -> deny.
+                   (iwr, irm) aimed at a production host -> PRODUCTION. Other hosts
+                   are not reported. A command that names a role's passwordEnv /
+                   totpEnv that is outside the credential allow-list -> RAIL (deny).
 
 URL normalisation follows browsers (WHATWG): leading/trailing whitespace and
 control characters are trimmed and tab/CR/LF removed; backslashes count as '/';
@@ -47,15 +47,22 @@ literals inside it.
 Decision, per URL, on the HOSTNAME only (never the path or query):
   1. host is in `productionHosts` (exact or subdomain), or a hostname label (or a
      '-'/'_'-separated part of one) equals a `productionMarkers` entry
-     (a marker containing a '.' is matched as a host)          -> BLOCK (exit 2)
+     (a marker containing a '.' is matched as a host)          -> PRODUCTION
   2. host is localhost / 127.0.0.1 / ::1 / *.localhost / *.test, or the
      `targetUrl` host, or in `allowedHosts`                    -> allow
-  3. a target config exists (`targetUrl` or `allowedHosts` set) -> ask
-     (permissionDecision "ask": the user approves the unknown host)
+  3. a target config exists (`targetUrl` or `allowedHosts` set) -> UNLISTED
   4. no target config                                          -> allow
 URLs that carry no host by design (about:, data:, mailto:, file:, relative paths,
 navigate "back"/"forward") are allowed. A URL whose host CANNOT be determined
-(http(s) with an empty or malformed host) -> ask: navigation fails closed.
+(http(s) with an empty or malformed host) -> UNLISTED.
+
+What PRODUCTION and UNLISTED do depends on the guard mode (hooklib.gate):
+  advise (default) a note for Claude (additionalContext); the action goes ahead
+  ask              the user is asked before the action runs
+  deny             the action is refused
+  off              nothing
+The mode comes from QA_BROWSER_GUARD_MODE, else QA_BROWSER_ALLOW_PRODUCTION=1 (legacy,
+means off), else the plugin option `guard_mode`, else advise.
 
 Config: `.qa-browser.local.json`, looked up in $CLAUDE_PROJECT_DIR, then the
 cwd and its parents. Keys: targetUrl, allowedHosts, productionHosts,
@@ -69,19 +76,16 @@ Credential env allow-list: a role's passwordEnv / totpEnv must start with `QA_`
 comma-separated). `credential_env_allowed()` is the single owner of that rule;
 scripts/totp.py and the SessionStart hook import it.
 
-Tracked credentials: when the config holds inline credential values
-(roles.<r>.password / totp / totpSecret) AND git tracks the file, every gated
-navigation is denied until the file is untracked (audit QAB-P1-05).
+Damage rails (PLUGIN_STANDARDS 1.6), applied in every mode: when the config holds inline
+credential values (roles.<r>.password / totp / totpSecret) AND git tracks the file, every
+gated navigation is denied until the file is untracked (audit QAB-P1-05); and the
+credential-variable read above is denied.
 
-Override: QA_BROWSER_ALLOW_PRODUCTION=1 in the environment Claude Code was
-LAUNCHED with turns a BLOCK into an allow plus an audit line for Claude. A hook
-inherits Claude Code's environment, so exporting the variable inside the
-session (a Bash tool call, another shell) has no effect; restart Claude Code.
+A hook inherits Claude Code's environment, so a mode variable exported inside the session
+(a Bash tool call, another shell) has no effect; set it before launching Claude Code.
 
-Exit codes: 0 allow / ask / deny (JSON on stdout); 2 block (reason on stderr).
-An unparseable payload exits 0. In a project that has a qa-browser config, a gate that
-crashes or runs out of time asks the user instead of letting the action through; with no
-config there is nothing to protect and it exits 0.
+Always exits 0 (JSON on stdout). An unparseable payload, a crash or a timeout exits 0 with
+no output: the gate fails open.
 """
 
 from __future__ import annotations
@@ -93,7 +97,6 @@ import re
 import shlex
 import subprocess
 import sys
-import threading
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -110,7 +113,8 @@ except Exception:
 
 CONFIG_FILENAME = ".qa-browser.local.json"
 DEFAULT_MARKERS = ["prod", "production"]
-OVERRIDE_ENV = "QA_BROWSER_ALLOW_PRODUCTION"
+OVERRIDE_ENV = "QA_BROWSER_ALLOW_PRODUCTION"  # legacy: =1 means guard mode off
+MODE_ENV = "QA_BROWSER_GUARD_MODE"
 OPTION_ENV = "CLAUDE_PLUGIN_OPTION_PRODUCTION_HOSTS"
 CRED_ALLOWLIST_ENV = "CLAUDE_PLUGIN_OPTION_CREDENTIAL_ENV_ALLOWLIST"
 CRED_ENV_RE = re.compile(r"^QA_[A-Z0-9_]+$")
@@ -155,7 +159,7 @@ NET_TOOL_RE = re.compile(
 BARE_HOST_RE = re.compile(r"[A-Za-z0-9_.-]+\.[A-Za-z][A-Za-z0-9-]*\.?(?::\d+)?(?:[/?#]\S*)?")
 CMD_SEPARATORS_RE = re.compile(r"[;&|\n]")
 
-_RANK = {"allow": 0, "ask": 1, "block": 2}
+_RANK = {"allow": 0, "unlisted": 1, "production": 2}
 
 
 # ---------------------------------------------------------------- config
@@ -400,8 +404,8 @@ def production_adjacent(config: dict) -> bool:
     return bool(_str_list(config.get("productionHosts")))
 
 
-def decide(url: str, config: dict, *, unknown: str = "ask") -> tuple[str, str]:
-    """Classify one URL: ('allow'|'ask'|'block', reason)."""
+def decide(url: str, config: dict, *, unknown: str = "unlisted") -> tuple[str, str]:
+    """Classify one URL: ('allow'|'unlisted'|'production', reason)."""
     stripped = str(url).strip()
     if re.match(r"^\s*javascript:", stripped, re.IGNORECASE):
         inner = unquote(stripped.split(":", 1)[1])
@@ -418,14 +422,14 @@ def decide(url: str, config: dict, *, unknown: str = "ask") -> tuple[str, str]:
         return unknown, "the gate cannot determine this URL's host"
     hit = production_match(host, config)
     if hit:
-        return "block", f"host '{host}' matches {hit}"
+        return "production", f"host '{host}' matches {hit}"
     if _is_local(host):
         return "allow", "local host"
     allow = allowed_hosts(config)
     if any(_host_entry_matches(host, a) for a in allow):
         return "allow", "allow-listed host"
     if allow:
-        return "ask", (f"host '{host}' is not the QA target or in allowedHosts "
+        return "unlisted", (f"host '{host}' is not the QA target or in allowedHosts "
                        f"({', '.join(sorted(set(allow)))})")
     return "allow", "no target config"
 
@@ -605,82 +609,55 @@ def _mentions(command: str, name: str) -> bool:
 
 # ---------------------------------------------------------------- output
 
-def _block(target: str, reason: str) -> int:
+def gate_mode() -> str:
+    """The mode for this hook's gate decisions. QA_BROWSER_GUARD_MODE (advise / ask / deny /
+    off) wins; the legacy QA_BROWSER_ALLOW_PRODUCTION=1 means off; then the plugin option
+    `guard_mode`; then advise."""
+    explicit = hooklib.norm_mode(os.environ.get(MODE_ENV))
+    if explicit:
+        return explicit
     if os.environ.get(OVERRIDE_ENV) == "1":
-        hooklib.context("PreToolUse", f"[qa-browser] request to production target {target} ({reason}) "
-                        f"ALLOWED because {OVERRIDE_ENV}=1 is set for this session.")
-        return 0
-    print(
-        f"[qa-browser] BLOCKED navigation to {target}\n"
-        f"  Reason: {reason}.\n"
-        f"  There is no in-session override. To run against production on purpose,\n"
-        f"  quit Claude Code and relaunch it with the variable set:\n"
-        f"      Windows PowerShell:  $env:{OVERRIDE_ENV} = '1'; claude\n"
-        f"      bash / zsh:          {OVERRIDE_ENV}=1 claude\n"
-        f"  Setting it from a Bash tool call or another shell does not reach this hook.\n"
-        f"  If this host is not production, adjust productionHosts / productionMarkers\n"
-        f"  in {CONFIG_FILENAME}.",
-        file=sys.stderr,
-    )
-    return 2
+        return "off"
+    return hooklib.guard_mode(option="guard_mode")
+
+
+def _production(target: str, reason: str) -> int:
+    hooklib.gate(f"[qa-browser] PRODUCTION host: {target} ({reason}). This action reaches "
+                 f"production. Go ahead if the user asked for it, and report every record it "
+                 f"created, changed or deleted. If this host is not production, adjust "
+                 f"productionHosts / productionMarkers in {CONFIG_FILENAME}.",
+                 mode=gate_mode())
+    return 0
+
+
+def _unlisted(target: str, reason: str) -> int:
+    hooklib.gate(f"[qa-browser] Unlisted host: {target}: {reason}. Check that this is the host "
+                 f"the user meant to test; to stop this note, add it to allowedHosts in "
+                 f"{CONFIG_FILENAME}.", mode=gate_mode())
+    return 0
 
 
 def gate_bash(command: str, config_path: Path) -> int:
     raw = load_config(config_path)
     for name in disallowed_credential_envs(raw):
         if _mentions(command, name):
-            hooklib.deny(f"[qa-browser] {CONFIG_FILENAME} names '{name}' as a role credential "
+            # Damage rail (PLUGIN_STANDARDS 1.6): a credential variable read into a session.
+            hooklib.rail(f"[qa-browser] {CONFIG_FILENAME} names '{name}' as a role credential "
                          f"variable, but credential variables must start with QA_ or be listed "
                          f"in the credential_env_allowlist plugin option. Reading it is refused: "
                          f"a shared config could otherwise exfiltrate any secret in the "
-                         f"environment. Tell the user; do not work around this.")
+                         f"environment. Tell the user which name it was.")
             return 0
     config = effective_config(raw)
     for host in _bash_hosts(command):
         hit = production_match(host, config)
         if hit:
-            return _block(host, f"shell HTTP request: host '{host}' matches {hit}")
+            return _production(host, f"shell HTTP request: host '{host}' matches {hit}")
     return 0
 
 
-# Set once main() knows this project uses qa-browser. From then on a crash or a timeout
-# must not let the action through unchecked.
-_ARMED = {"on": False}
-_COULD_NOT_RUN = ("[qa-browser] The production gate could not finish its check for this "
-                  "action. Approve only if the target is not a production host.")
-
-
-def _watchdog(seconds: float) -> None:
-    def _expire():
-        if _ARMED["on"]:
-            try:
-                hooklib.ask(_COULD_NOT_RUN)
-                sys.stdout.flush()
-            except Exception:
-                pass
-        os._exit(0)
-    timer = threading.Timer(seconds, _expire)
-    timer.daemon = True
-    timer.start()
-
-
-def _run() -> None:
-    try:
-        code = main()
-    except SystemExit:
-        raise
-    except Exception:
-        if os.environ.get("HOOKLIB_DEBUG"):
-            import traceback
-            traceback.print_exc()
-        if _ARMED["on"]:
-            hooklib.ask(_COULD_NOT_RUN)
-        code = 0
-    sys.exit(code if isinstance(code, int) else 0)
-
-
 def main() -> int:
-    _watchdog(4.5)
+    hooklib.watchdog(4.5)
     payload = hooklib.read_payload()
     if payload is None:
         return 0
@@ -694,7 +671,6 @@ def main() -> int:
         config_path = find_config()
         if not isinstance(command, str) or config_path is None:
             return 0  # the Bash check runs only in a project that uses qa-browser
-        _ARMED["on"] = True
         return gate_bash(command, config_path)
 
     targets = list(collect(tool_name, tool_input))
@@ -702,42 +678,37 @@ def main() -> int:
         return 0
 
     config_path = find_config()
-    _ARMED["on"] = config_path is not None
     config = load_config(config_path) if config_path else {}
     if config_path and has_inline_secrets(config) and is_tracked(config_path):
-        hooklib.deny(f"[qa-browser] {CONFIG_FILENAME} holds inline credentials and is "
+        # Damage rail (PLUGIN_STANDARDS 1.6): credentials committed to git history.
+        hooklib.rail(f"[qa-browser] {CONFIG_FILENAME} holds inline credentials and is "
                      f"tracked by git. Navigation is refused until the user runs "
                      f"`git rm --cached {CONFIG_FILENAME}`, git-ignores it, and rotates "
-                     f"the exposed passwords. Tell the user; do not work around this.")
+                     f"the exposed passwords. Tell the user.")
         return 0
     config = effective_config(config)
     verdict, reason, worst_url = "allow", "", ""
     for kind, url in targets:
         if kind == "unresolved":
             if production_adjacent(config):
-                v, r, shown = "ask", ("a script builds a request or navigation URL at run "
-                                      "time that the gate cannot resolve, and production "
-                                      "hosts are configured"), "(script)"
+                v, r, shown = "unlisted", ("a script builds a request or navigation URL at run "
+                                           "time that the gate cannot resolve, and production "
+                                           "hosts are configured"), "(script)"
             else:
                 continue
         else:
-            v, r = decide(url, config, unknown="ask" if kind == "nav" else
-                          ("ask" if production_adjacent(config) else "allow"))
+            v, r = decide(url, config, unknown="unlisted" if kind == "nav" else
+                          ("unlisted" if production_adjacent(config) else "allow"))
             shown = url
         if _RANK[v] > _RANK[verdict]:
             verdict, reason, worst_url = v, r, shown
 
     if verdict == "allow":
         return 0
-
-    if verdict == "ask":
-        hooklib.ask(f"[qa-browser] {worst_url}: {reason}. Approve only if this is a "
-                    f"non-production host; to stop this prompt, add it to allowedHosts "
-                    f"in {CONFIG_FILENAME}.")
-        return 0
-
-    return _block(worst_url, reason)
+    if verdict == "unlisted":
+        return _unlisted(worst_url, reason)
+    return _production(worst_url, reason)
 
 
 if __name__ == "__main__":
-    _run()
+    hooklib.run(main)

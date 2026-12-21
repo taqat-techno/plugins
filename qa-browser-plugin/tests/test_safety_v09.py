@@ -2,11 +2,13 @@
 """0.9.0 safety behaviour, offline.
 
   * production gate: user-level `production_hosts` option; tracked config with
-    inline credentials denies navigation; env-referenced config does not;
+    inline credentials denies navigation (a damage rail, every mode); env-referenced
+    config does not;
   * SessionStart: inline-credential warning, qa-evidence/ not ignored, pattern-
     ignored config is clean, CLAUDE_PROJECT_DIR is honoured;
-  * click skiplist hook: selector / text / has-text matches ask, chrome-devtools
-    uid clicks and missing config are silent, garbage fails open.
+  * click skiplist hook: selector / text / has-text matches add a note by default
+    (ask / deny only in those guard modes), chrome-devtools uid clicks hand over the
+    list, missing config is silent, garbage fails open.
 
     python -m pytest -q -p no:cacheprovider
 """
@@ -35,7 +37,8 @@ CD = "mcp__plugin_chrome-devtools-mcp_chrome-devtools__"
 
 def clean_env(**extra):
     env = {k: v for k, v in os.environ.items()
-           if k not in ("CLAUDE_PROJECT_DIR", "QA_BROWSER_ALLOW_PRODUCTION")
+           if k not in ("CLAUDE_PROJECT_DIR", "QA_BROWSER_ALLOW_PRODUCTION",
+                        "QA_BROWSER_GUARD_MODE")
            and not k.upper().startswith("CLAUDE_PLUGIN_OPTION_")}
     env.update(extra)
     return env
@@ -64,15 +67,18 @@ NAV = {"tool_name": PW + "browser_navigate", "tool_input": {"url": "https://stag
 
 
 class GateOption(unittest.TestCase):
-    def test_user_level_production_hosts_block(self):
+    def test_user_level_production_hosts_count_as_production(self):
         with tempfile.TemporaryDirectory() as d:
             payload = {"tool_name": PW + "browser_navigate",
                        "tool_input": {"url": "https://shop.example.com/"}}
             self.assertEqual(hook(GATE, d, payload), (0, "", ""))
-            code, _, err = hook(GATE, d, payload,
+            code, out, _ = hook(GATE, d, payload,
                                 CLAUDE_PLUGIN_OPTION_PRODUCTION_HOSTS="www.example.org, shop.example.com")
-        self.assertEqual(code, 2)
-        self.assertIn("productionHosts", err)
+        self.assertEqual(code, 0)
+        h = hso(out)
+        self.assertNotIn("permissionDecision", h)
+        self.assertIn("PRODUCTION host", h["additionalContext"])
+        self.assertIn("productionHosts", h["additionalContext"])
 
 
 @unittest.skipIf(GIT is None, "git not on PATH")
@@ -92,6 +98,14 @@ class GateTrackedConfig(unittest.TestCase):
         self.assertEqual(h["permissionDecision"], "deny")
         self.assertIn("tracked by git", h["permissionDecisionReason"])
         self.assertNotIn("example-only", out + err)
+
+    def test_tracked_inline_credentials_rail_ignores_the_guard_mode(self):
+        for env in ({"QA_BROWSER_GUARD_MODE": "off"}, {"QA_BROWSER_ALLOW_PRODUCTION": "1"},
+                    {"CLAUDE_PLUGIN_OPTION_GUARD_MODE": "off"}):
+            with self.subTest(env=env), tempfile.TemporaryDirectory() as d:
+                self._repo(d, INLINE, track=True)
+                code, out, _ = hook(GATE, d, NAV, **env)
+                self.assertEqual((code, hso(out)["permissionDecision"]), (0, "deny"))
 
     def test_untracked_inline_credentials_allowed(self):
         with tempfile.TemporaryDirectory() as d:
@@ -156,29 +170,40 @@ class ClickSkiplist(unittest.TestCase):
     CFG = {"doNotClick": ["button:has-text('Refund')", "#purge-all"],
            "doNotClickText": ["Delete account"]}
 
-    def run_click(self, tool_input, tool=PW + "browser_click", cfg=CFG, raw=None):
+    def run_click(self, tool_input, tool=PW + "browser_click", cfg=CFG, raw=None, **env):
         with tempfile.TemporaryDirectory() as d:
             if cfg is not None:
                 Path(d, CONFIG).write_text(json.dumps(cfg), encoding="utf-8")
             payload = raw if raw is not None else {"tool_name": tool, "tool_input": tool_input}
-            return hook(CLICK, d, payload)
+            return hook(CLICK, d, payload, **env)
 
-    def assert_ask(self, result, needle):
+    def assert_note(self, result, needle):
+        """Default mode advise: a note naming the entry, and no permission decision."""
         code, out, err = result
         self.assertEqual((code, err), (0, ""))
         h = hso(out)
-        self.assertEqual(h["permissionDecision"], "ask")
-        self.assertIn(needle, h["permissionDecisionReason"])
+        self.assertNotIn("permissionDecision", h)
+        self.assertIn(needle, h["additionalContext"])
+
+    def test_skiplist_opt_in_modes(self):
+        click = {"element": "Delete account button", "target": "e14"}
+        for mode in ("ask", "deny"):
+            with self.subTest(mode=mode):
+                code, out, _ = self.run_click(click, QA_BROWSER_GUARD_MODE=mode)
+                self.assertEqual(hso(out)["permissionDecision"], mode)
+        code, out, _ = self.run_click(click, CLAUDE_PLUGIN_OPTION_GUARD_MODE="ask")
+        self.assertEqual(hso(out)["permissionDecision"], "ask")
+        self.assertEqual(self.run_click(click, QA_BROWSER_GUARD_MODE="off"), (0, "", ""))
 
     def test_text_entry_matches_element_description(self):
-        self.assert_ask(self.run_click({"element": "Delete account button", "target": "e14"}),
+        self.assert_note(self.run_click({"element": "Delete account button", "target": "e14"}),
                         "Delete account")
 
     def test_has_text_selector_yields_text_pattern(self):
-        self.assert_ask(self.run_click({"element": "Refund order #12", "target": "e3"}), "Refund")
+        self.assert_note(self.run_click({"element": "Refund order #12", "target": "e3"}), "Refund")
 
     def test_selector_exact_match(self):
-        self.assert_ask(self.run_click({"element": "red button", "target": "#PURGE-ALL"}),
+        self.assert_note(self.run_click({"element": "red button", "target": "#PURGE-ALL"}),
                         "#purge-all")
 
     def test_harmless_click_silent(self):

@@ -12,12 +12,12 @@ You are running role smoke tests for every configured role and producing one con
 
 ## Step 0 — Gate
 
-1. Run `/qa-browser:target check`. Abort on any failure.
+1. Run `/qa-browser:target check`. Stop only when there is no config or no target URL; report its warnings in the header.
 2. Verify at least one browser MCP is loaded.
 3. Verify the role set:
    - Default: every role in the credentials map.
    - With `--only`: comma-separated subset. Reject roles not in the credentials map.
-4. Verify the target URL does not match a production marker (unless explicit override).
+4. Note whether the target URL is a production host; if so, put `TARGET: PRODUCTION` in the report header.
 
 ## Step 1 — Reality check (once)
 
@@ -120,10 +120,10 @@ NEXT
 - `--wait-seconds N` — override post-navigate wait window. Default 5.
 - `--include-perf` — capture TTFB / DCL / last paint per route.
 
-Production override: there is no flag. Claude Code must be launched with `QA_BROWSER_ALLOW_PRODUCTION=1` (README, "Hooks").
+Production: no flag is needed. The gate adds a production note in its default `advise` mode; it asks or refuses only if the user set `guard_mode` to `ask` or `deny` (README, "Hooks").
 
 ## Safety
 
-- Same safety gates as `/qa-browser:smoke`.
-- Fresh browser context per role is mandatory. The command refuses to share state across roles even if asked.
-- Refuses production hosts (same gate as `/qa-browser:smoke`).
+- Same rules as `/qa-browser:smoke`.
+- Use a fresh browser context per role: state shared across roles makes every later role's result meaningless. If the user asks to share it anyway, do so and mark each affected row `shared-state` so the report does not count it as role evidence.
+- On a production target, the report header says so.

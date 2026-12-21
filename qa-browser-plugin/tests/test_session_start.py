@@ -66,7 +66,7 @@ class SessionStartHook(unittest.TestCase):
         self.assertEqual(data["systemMessage"], hso["additionalContext"])
 
     @unittest.skipIf(GIT is None, "git not on PATH")
-    def test_production_target_message_names_the_real_override(self):
+    def test_production_target_message_describes_the_advisory_gate(self):
         with tempfile.TemporaryDirectory() as cwd:
             git(cwd, "init", "-q")
             Path(cwd, ".gitignore").write_text(CONFIG + "\n", encoding="utf-8")
@@ -76,7 +76,8 @@ class SessionStartHook(unittest.TestCase):
             code, out, err = run(cwd)
         self.assertEqual((code, err), (0, ""))
         ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("QA_BROWSER_ALLOW_PRODUCTION=1", ctx)
+        self.assertIn("production note", ctx)
+        self.assertNotIn("will block", ctx)
         self.assertNotIn("--allow-production", ctx)
 
     @unittest.skipIf(GIT is None, "git not on PATH")

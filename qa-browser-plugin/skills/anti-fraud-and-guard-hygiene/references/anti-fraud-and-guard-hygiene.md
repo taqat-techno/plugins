@@ -48,7 +48,7 @@ The cheapest definitive proof that **binding** is missing:
        -> effectively NO binding (B's value is predictable / A's is replayable) -> DECORATIVE.
    - Differ by an opaque value that the server rejects when A presents B's value -> binding present;
        continue to the signature + expiry checks.
-5. Cross-present (disposable only): have A present B's decoded value to the consuming endpoint.
+5. Cross-present (disposable identities where they exist): have A present B's decoded value to the consuming endpoint.
        Accepted -> confirmed NO binding (FINDING).
 ```
 
@@ -57,7 +57,7 @@ fraud. A screenshot is then a master key.
 
 ### The replay probe (expiry / single-use)
 
-On a disposable target:
+On a disposable target where one exists (record the target per `safe-destructive-testing`):
 
 ```
 1. Capture an artifact value once; present it to the consuming endpoint -> note status.
@@ -177,7 +177,7 @@ A trusted origin signal MUST be present AND MUST match.
 Neither Origin nor Referer present  ->  REJECT  (do not assume same-origin).
 ```
 
-Probe (disposable target only; empty/minimal body; read the status, do not rely on the mutation):
+Probe (disposable target where one exists; empty/minimal body; read the status, do not rely on the mutation):
 
 ```
 POST <mutating endpoint>  Origin: <same-site>        body: empty  -> expect allow-to-business-logic (400/409/200)
