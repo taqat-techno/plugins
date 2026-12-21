@@ -1,6 +1,6 @@
 # ui-ux-mechanics
 
-UI/UX design plus Figma MCP execution mechanics: screen design, wireframing, design review, design systems and WCAG 2.2 accessibility auditing for web, mobile and desktop, and safe Figma MCP workflows (user approval before any write, write-access probing, metadata lossiness, auto-layout and variant mechanics, prototype-safe edits).
+UI/UX design plus Figma MCP execution mechanics: screen design, wireframing, design review, design systems and WCAG 2.2 accessibility auditing for web, mobile and desktop, and safe Figma MCP workflows (target stated before the first write, write-access probing, metadata lossiness, auto-layout and variant mechanics, prototype-safe edits).
 
 | | |
 |---|---|

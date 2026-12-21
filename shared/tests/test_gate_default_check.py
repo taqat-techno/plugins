@@ -70,6 +70,7 @@ def test_gate_without_an_advise_default_option_is_flagged(vm, tmp_path):
     for config in (None, {"guard_mode": {"type": "string", "default": "ask"}},
                    {"other": {"type": "string", "default": "advise"}}):
         vm.warns.clear()
+        vm.errors.clear()
         d = _plugin(tmp_path / str(len(str(config))), script="hooklib.gate('x')\n", user_config=config)
         vm.check_gate_default([d])
         assert any("guard_mode" in m for m in _findings(vm)), config
@@ -82,6 +83,7 @@ def test_inline_permission_decision_in_hooks_json(vm, tmp_path):
     vm.check_gate_default([d])
     assert len(_findings(vm)) == 1 and "hooks.json" in _findings(vm)[0]
     vm.warns.clear()
+    vm.errors.clear()
     hooks["description"] = "gate-exempt: hooks.json (fallback for a missing interpreter)"
     (d / "hooks" / "hooks.json").write_text(json.dumps(hooks), encoding="utf-8")
     vm.check_gate_default([d])

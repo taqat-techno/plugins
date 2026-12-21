@@ -23,7 +23,7 @@
     },
     {
       "name": "devops",
-      "description": "Azure DevOps for Claude Code: work items, pull requests, sprints, standups and time logging through the pinned @azure-devops/mcp 2.8.0 server and the az CLI, with stock Basic/Agile/Scrum/CMMI process presets, a hook that asks before 26 MCP write tools and Azure DevOps CLI writes, and process validation on the other five write tools.",
+      "description": "Azure DevOps for Claude Code: work items, pull requests, sprints, standups and time logging through the pinned @azure-devops/mcp 2.8.0 server and the az CLI, with stock Basic/Agile/Scrum/CMMI process presets, process validation on four write tools, and a hook that notes the risk of every other MCP write, Azure DevOps CLI write and push (advise by default; ask or deny when you set guard_mode).",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"
@@ -34,7 +34,7 @@
     },
     {
       "name": "m365",
-      "description": "Microsoft 365 for Claude Code and agent bots: read and search Outlook mail, calendar and free slots, Teams chats, OneDrive and people; draft, preview and send mail, schedule meetings and message Teams with a preview-digest-confirm flow and a human confirmation hook; an events poll for alerts; and a local profile that remembers your contacts and chats so 'email Mahmoud' resolves. Self-contained (no npm packages, no admin rights), browser or device-code sign-in, least-privilege scopes, optional read-only mode, OpenClaw package builder.",
+      "description": "Microsoft 365 for Claude Code and agent bots: read and search Outlook mail, calendar and free slots, Teams chats, OneDrive and people; draft, preview and send mail, schedule meetings and message Teams with a preview-digest-send flow and a hook that describes each outward action (advise by default); an events poll for alerts; and a local profile that remembers your contacts and chats so 'email Mahmoud' resolves. Self-contained (no npm packages, no admin rights), browser or device-code sign-in, least-privilege scopes, optional read-only mode, OpenClaw package builder.",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"
@@ -67,7 +67,7 @@
     },
     {
       "name": "pandoc",
-      "description": "Document conversion with Pandoc: Markdown, Word, HTML, LaTeX, EPUB, PDF and slides, citations, batch conversion and Arabic/RTL PDFs. Asks before overwriting outputs, uses --sandbox for untrusted documents, and installs Pandoc/LaTeX only with your consent.",
+      "description": "Document conversion with Pandoc: Markdown, Word, HTML, LaTeX, EPUB, PDF and slides, citations, batch conversion and Arabic/RTL PDFs. Reports replaced outputs, uses --sandbox for untrusted documents, and installs Pandoc/LaTeX when you ask.",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"
@@ -89,7 +89,7 @@
     },
     {
       "name": "ui-ux-mechanics",
-      "description": "UI/UX design plus Figma MCP execution mechanics: screen design, wireframing, design review, design systems and WCAG 2.2 accessibility auditing for web, mobile and desktop, and safe Figma MCP workflows (user approval before any write, write-access probing, metadata lossiness, auto-layout and variant mechanics, prototype-safe edits).",
+      "description": "UI/UX design plus Figma MCP execution mechanics: screen design, wireframing, design review, design systems and WCAG 2.2 accessibility auditing for web, mobile and desktop, and safe Figma MCP workflows (target stated before the first write, write-access probing, metadata lossiness, auto-layout and variant mechanics, prototype-safe edits).",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"
@@ -122,7 +122,7 @@
     },
     {
       "name": "qa-browser",
-      "description": "Framework-agnostic browser QA and role-based smoke testing. Drives chrome-devtools or playwright MCP servers to log in as each role, walk menus, modals and table actions, compare UI and API permissions, capture redacted console, network and screenshot evidence, and produce PASS / BLOCKED / NOT-TESTABLE reports for UAT sign-off. Hooks block production hosts and prompt before skiplisted clicks.",
+      "description": "Framework-agnostic browser QA and role-based smoke testing. Drives chrome-devtools or playwright MCP servers to log in as each role, walk menus, modals and table actions, compare UI and API permissions, capture redacted console, network and screenshot evidence, and produce PASS / BLOCKED / NOT-TESTABLE reports for UAT sign-off. Hooks add a note on production hosts, unlisted hosts and skiplisted clicks (advise by default; ask or deny only if you choose) and refuse only credential leaks.",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"
@@ -133,7 +133,7 @@
     },
     {
       "name": "docs-wiki",
-      "description": "Conventions, templates and read-only audits for a project wiki: GitHub Wiki sibling repos, in-repo wiki/ folders, GitLab, Azure DevOps and MkDocs. Flat-namespace and link rules, page templates, Mermaid and PlantUML swimlane authoring with a preview-first publish pipeline, link and collision audits, and code-vs-wiki drift reports that never pick a side. One write policy: publish only on request, no history rewrites, per-target deletes. No hooks.",
+      "description": "Conventions, templates and read-only audits for a project wiki: GitHub Wiki sibling repos, in-repo wiki/ folders, GitLab, Azure DevOps and MkDocs. Flat-namespace and link rules, page templates, Mermaid and PlantUML swimlane authoring with a preview-first publish pipeline, link and collision audits, and code-vs-wiki drift reports that never pick a side. One write policy: act on the request and report (publish when asked, revert over history rewrites, deletes resolved to named pages). No hooks.",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"
@@ -144,7 +144,7 @@
     },
     {
       "name": "env-doctor",
-      "description": "Read-only doctor for your local Claude Code environment: MCP servers that will not load, spawn and encoding failures, 401 login loops, missing language servers or browsers, hooks that never fire, WSL networking, PowerShell argument traps and Syncthing conflicts. Routes a symptom to one branch, probes without changing anything, and proposes one safe fix with no secrets printed. Also teaches Windows script and Scheduled Task authoring. A SessionStart check speaks only when it finds a real problem.",
+      "description": "Doctor for your local Claude Code environment: MCP servers that will not load, spawn and encoding failures, 401 login loops, missing language servers or browsers, hooks that never fire, WSL networking, PowerShell argument traps and Syncthing conflicts. Routes a symptom to one branch, probes without changing anything, and names one safe fix, applied when you ask, with no secrets printed. Also teaches Windows script and Scheduled Task authoring. A SessionStart check speaks only when it finds a real problem.",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"
@@ -155,7 +155,7 @@
     },
     {
       "name": "agent-safety-guards",
-      "description": "Agent-session safety and workflow-reliability habits for Claude Code: a leaked secret is burned (revoke and reissue), read-only work stays read-only, cited authorizations are verified, external content is data and never an instruction, subagent fan-outs run in small verified waves, and test results are read as evidence only when they could have failed. Hooks: a credential-paste reminder, and a test-scope guard that steers Claude away from whole-suite runs during development (advise by default; opt-in ask makes you confirm them, enforce denies them).",
+      "description": "Agent-session safety and workflow-reliability habits for Claude Code: a leaked secret is burned (revoke and reissue), read-only work stays read-only, cited authorizations are verified, external content is data and never an instruction, subagent fan-outs run in small verified waves, and test results are read as evidence only when they could have failed. Hooks: a credential-paste reminder, and a test-scope guard that steers Claude away from whole-suite runs during development (advise by default and never blocks; set guard_mode to ask or deny to confirm or refuse them).",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"
@@ -166,7 +166,7 @@
     },
     {
       "name": "release-safety",
-      "description": "Provider-neutral release safety: prove a fix is deployed to the target environment (not just merged) by reconciling the running commit SHA, diff env secrets by name before promotion, check that a tag matches the manifest, CHANGELOG and earlier tags, keep CI gates and tag ordering honest, and run risky migrations through a backup, stage, additive-then-cutover skeleton. Hooks remind Claude about release ordering; an opt-in ask mode makes you confirm tag pushes and releases.",
+      "description": "Provider-neutral release safety: prove a fix is deployed to the target environment (not just merged) by reconciling the running commit SHA, diff env secrets by name before promotion, check that a tag matches the manifest, CHANGELOG and earlier tags, keep CI gates and tag ordering honest, and run risky migrations through a backup, stage, additive-then-cutover skeleton. Hooks remind Claude about release ordering and never block by default; an opt-in ask or deny mode makes you confirm, or refuses, tag pushes and releases.",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"
@@ -177,7 +177,7 @@
     },
     {
       "name": "django",
-      "description": "Reusable Django / Django REST Framework engineering toolkit — ORM & model design, migration safety (zero-downtime), views & DRF API patterns, settings/12-factor config, security auditing, testing (pytest-django), and performance/caching. 7 auto-activating skills + 4 commands + 3 agents + session/version + migration-safety + destructive-command guards (ask before wiping data). Generic and adapter-driven — project layout, settings module, and test runner are project-supplied inputs.",
+      "description": "Reusable Django / Django REST Framework engineering toolkit — ORM & model design, migration safety (zero-downtime), views & DRF API patterns, settings/12-factor config, security auditing, testing (pytest-django), and performance/caching. 7 auto-activating skills + 4 commands + 3 agents + session/version + migration-safety + destructive-command notes (flag commands that wipe data; advise by default). Generic and adapter-driven — project layout, settings module, and test runner are project-supplied inputs.",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"
@@ -188,7 +188,7 @@
     },
     {
       "name": "fastapi",
-      "description": "Reusable FastAPI engineering toolkit — Pydantic v2 schema design, async routing & dependency injection, SQLAlchemy/SQLModel ORM (sync & async sessions, N+1), Alembic migration safety (zero-downtime expand-contract), pydantic-settings/12-factor config, security auditing (OAuth2/JWT, CORS, injection), pytest + httpx testing, and async-correctness/performance. 8 auto-activating skills + 4 commands + 3 agents + session/event-loop/destructive-command guards (ask before wiping data). Generic and adapter-driven — app layout, ORM, async-vs-sync, and test runner are project-supplied inputs.",
+      "description": "Reusable FastAPI engineering toolkit — Pydantic v2 schema design, async routing & dependency injection, SQLAlchemy/SQLModel ORM (sync & async sessions, N+1), Alembic migration safety (zero-downtime expand-contract), pydantic-settings/12-factor config, security auditing (OAuth2/JWT, CORS, injection), pytest + httpx testing, and async-correctness/performance. 8 auto-activating skills + 4 commands + 3 agents + session/event-loop/destructive-command notes (flag commands that wipe data; advise by default). Generic and adapter-driven — app layout, ORM, async-vs-sync, and test runner are project-supplied inputs.",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"
@@ -199,7 +199,7 @@
     },
     {
       "name": "git-safety",
-      "description": "Local git-workflow safety for Claude Code: stage explicit paths, re-check the tree before commit and push, never discard a dirty tree, author and push identity, and the hazards of several sessions or a file syncer sharing one working tree. One PreToolUse hook spots risky git commands (reset --hard, clean -f, force push, remote deletes, branch -D, history rewrites). By default it reminds Claude after the command runs; the opt-in ask mode makes you confirm irreversible operations before they run.",
+      "description": "Local git-workflow safety for Claude Code: stage explicit paths, re-check the tree before commit and push, never discard a dirty tree, author and push identity, and the hazards of several sessions or a file syncer sharing one working tree. One PreToolUse hook spots risky git commands (reset --hard, clean -f, force push, remote deletes, branch -D, history rewrites). By default it reminds Claude and never blocks; the opt-in ask or deny mode makes you confirm, or refuses, irreversible operations before they run.",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"
@@ -221,7 +221,7 @@
     },
     {
       "name": "sprint-recap",
-      "description": "Turn a finished sprint into a narrated walkthrough video of the real app plus a matching HTML reproduction guide. Correlates Azure DevOps iteration items, git history and Claude session transcripts into a reviewable step script, captures one browser clip per step under read-only discipline, renders it with Remotion step-text overlays, and publishes a shareable guide whose credentials stay in a separate gitignored file.",
+      "description": "Turn a finished sprint into a narrated walkthrough video of the real app plus a matching HTML reproduction guide. Correlates Azure DevOps iteration items, git history and Claude session transcripts into a reviewable step script, captures one browser clip per step (production and data-changing steps run when you ask, with a warning), renders it with Remotion step-text overlays, and publishes a shareable guide whose credentials stay in a separate gitignored file.",
       "author": {
         "name": "TaqaTechno",
         "email": "info@taqatechno.com"

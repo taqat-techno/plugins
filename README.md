@@ -15,24 +15,24 @@ Listed in marketplace order. Versions are the value in each plugin's `.claude-pl
 
 | # | Plugin | Version | Category | Description | Documentation |
 |---|--------|---------|----------|-------------|---------------|
-| 1 | **odoo** | `4.8.6` | development | Unified Odoo development toolkit — upgrade, frontend themes, testing, security auditing, i18n/PO, reports, Docker infrastructure, server lifecycle, OWL app scaffolding, solution design (standard → OCA → custom), Odoo.sh, a live-instance data MCP, a local-services MCP and an Odoo.sh SSH MCP across Odoo 14–19. | [README](./odoo-plugin/README.md) |
-| 2 | **devops** | `8.6.2` | productivity | Azure DevOps HYBRID integration — work items, PRs, pipelines, repos, wiki via CLI + MCP, persistent profile, role-based state machine, plus a provider-neutral remote-write gate and CI-hardening checklist. | [README](./devops-plugin/README.md) |
-| 3 | **notification** | `1.2.1` | productivity | Native desktop notifications when a session needs you — questions, permission prompts, task completions, turn completion, API failures. Hooks only, zero tokens at runtime, never blocks Claude, silent no-op on WSL and headless hosts. | [README](./notification-plugin/README.md) |
-| 4 | **pandoc** | `3.0.3` | productivity | Universal document conversion powered by Pandoc — 50+ input and 60+ output formats, citations, Arabic/RTL support. | [README](./pandoc-plugin/README.md) |
-| 5 | **remotion** | `3.0.3` | development | Create professional videos with smooth voice narration using Remotion — continuous audio pipeline, free edge-tts voices, video from text prompts. | [README](./remotion-plugin/README.md) |
-| 6 | **ui-ux-mechanics** | `4.0.4` | design | UI/UX design + Figma-MCP execution mechanics — screen design, wireframing, design review, design systems, WCAG 2.1 AA accessibility auditing, plus safe Figma MCP write workflows. | [README](./ui-ux-mechanics-plugin/README.md) |
-| 7 | **rag** | `0.22.2` | productivity | Operational console **and** retrieval guide for the ragtools local RAG product — install, configure, diagnose, repair, upgrade, run, and scope every search correctly. Does NOT re-implement search. | [README](./rag-plugin/README.md) |
-| 8 | **react-kit** | `0.8.3` | development | Reusable React / Next.js patterns — architecture, admin panels, dashboards, CRUD/forms, role-aware UI, loading/error/empty/access states, data-fetching error handling, RTL/LTR, React-19 migration, and analyzer/lint finding triage. | [README](./react-kit-plugin/README.md) |
-| 9 | **qa-browser** | `0.9.11` | productivity | Framework-agnostic browser QA + role-based smoke tests, layered over chrome-devtools / playwright MCP. Live identity/RBAC proof, host-scoped headers, disposable-data safety, production-URL gate. | [README](./qa-browser-plugin/README.md) |
-| 10 | **docs-wiki** | `0.11.4` | productivity | Generic toolkit for creating, organising, editing, validating, and auditing a project Wiki. Source-of-truth doctrine, page templates, flat-namespace + link conventions, code-vs-wiki drift. | [README](./docs-wiki-plugin/README.md) |
-| 11 | **env-doctor** | `0.11.7` | productivity | Diagnose (never blindly mutate) the local Claude Code / dev environment — MCP wiring, Windows/WSL networking, slow services in WSL, login/401, LSP/Node spawn, Python encoding, Playwright browser setup; gated cleanup of old databases and WSL disk bloat (`/env-doctor:clean`); long jobs run in the background; a background mechanic reports machine pressure while a local service runs. | [README](./env-doctor-plugin/README.md) |
-| 12 | **agent-safety-guards** | `0.10.3` | productivity | Generic agent-session safety + multi-agent workflow-reliability guardrails — credential-compromise response, read-only immutability, authorization verification, no-fabrication discipline, reliable fan-out. | [README](./agent-safety-guards-plugin/README.md) |
-| 13 | **release-safety** | `0.6.4` | productivity | Provider-neutral release / deployment / migration safety — verify a fix is actually deployed (not just merged), diff environment secrets before promotion, detect migration drift, run risky cutovers safely, keep CI signals honest. | [README](./release-safety-plugin/README.md) |
-| 14 | **django** | `0.6.5` | development | Reusable Django / DRF engineering toolkit — ORM & model design, zero-downtime migration safety, views & DRF API patterns, 12-factor config, security auditing, pytest-django testing, performance/caching. | [README](./django-plugin/README.md) |
-| 15 | **fastapi** | `0.6.5` | development | Reusable FastAPI engineering toolkit — Pydantic v2 schemas, async routing & DI, SQLAlchemy/SQLModel data layer, Alembic migration safety, pydantic-settings config, security auditing, pytest + httpx testing, async correctness. | [README](./fastapi-plugin/README.md) |
-| 16 | **git-safety** | `0.7.3` | productivity | Generic local git-workflow safety guardrails — stage explicit paths, re-check the tree before commit/push, never silent-switch or discard when dirty, per-repo identity, plus shared-checkout safety. Advisory only. | [README](./git-safety-plugin/README.md) |
-| 17 | **worktree** | `2.1.6` | development | Make git worktrees a first-class workspace — list, create, switch, and safely clean parallel worktrees, with the active worktree in the status line. Git stays the source of truth; registers **zero hooks**. | [README](./worktree-plugin/README.md) |
-| 18 | **sprint-recap** | `0.5.4` | productivity | Turn a finished sprint into a narrated walkthrough video of the real app plus a matching HTML reproduction guide — correlates Azure DevOps iteration items, git history and session transcripts into an approved step script, captures one browser clip per step read-only, renders it with Remotion overlays. | [README](./sprint-recap-plugin/README.md) |
+| 1 | **odoo** | `5.0.0` | development | Unified Odoo development toolkit — upgrade, frontend themes, testing, security auditing, i18n/PO, reports, Docker infrastructure, server lifecycle, OWL app scaffolding, solution design (standard → OCA → custom), Odoo.sh, a live-instance data MCP, a local-services MCP and an Odoo.sh SSH MCP across Odoo 14–19. | [README](./odoo-plugin/README.md) |
+| 2 | **devops** | `9.0.0` | productivity | Azure DevOps HYBRID integration — work items, PRs, pipelines, repos, wiki via CLI + MCP, persistent profile, role-based state machine, plus provider-neutral remote-write rules and a CI-hardening checklist; hooks note write risks (advise by default). | [README](./devops-plugin/README.md) |
+| 3 | **notification** | `1.2.2` | productivity | Native desktop notifications when a session needs you — questions, permission prompts, task completions, turn completion, API failures. Hooks only, zero tokens at runtime, never blocks Claude, silent no-op on WSL and headless hosts. | [README](./notification-plugin/README.md) |
+| 4 | **pandoc** | `4.0.0` | productivity | Universal document conversion powered by Pandoc — 50+ input and 60+ output formats, citations, Arabic/RTL support. | [README](./pandoc-plugin/README.md) |
+| 5 | **remotion** | `4.0.0` | development | Create professional videos with smooth voice narration using Remotion — continuous audio pipeline, free edge-tts voices, video from text prompts. | [README](./remotion-plugin/README.md) |
+| 6 | **ui-ux-mechanics** | `5.0.0` | design | UI/UX design + Figma-MCP execution mechanics — screen design, wireframing, design review, design systems, WCAG 2.1 AA accessibility auditing, plus safe Figma MCP write workflows. | [README](./ui-ux-mechanics-plugin/README.md) |
+| 7 | **rag** | `0.23.0` | productivity | Operational console **and** retrieval guide for the ragtools local RAG product — install, configure, diagnose, repair, upgrade, run, and scope every search correctly. Does NOT re-implement search. | [README](./rag-plugin/README.md) |
+| 8 | **react-kit** | `0.9.0` | development | Reusable React / Next.js patterns — architecture, admin panels, dashboards, CRUD/forms, role-aware UI, loading/error/empty/access states, data-fetching error handling, RTL/LTR, React-19 migration, and analyzer/lint finding triage. | [README](./react-kit-plugin/README.md) |
+| 9 | **qa-browser** | `0.10.0` | productivity | Framework-agnostic browser QA + role-based smoke tests, layered over chrome-devtools / playwright MCP. Live identity/RBAC proof, host-scoped headers, disposable-data labelling, production-host notes. | [README](./qa-browser-plugin/README.md) |
+| 10 | **docs-wiki** | `0.12.0` | productivity | Generic toolkit for creating, organising, editing, validating, and auditing a project Wiki. Source-of-truth doctrine, page templates, flat-namespace + link conventions, code-vs-wiki drift. | [README](./docs-wiki-plugin/README.md) |
+| 11 | **env-doctor** | `0.12.0` | productivity | Diagnose (read-only probes, fixes when you ask) the local Claude Code / dev environment — MCP wiring, Windows/WSL networking, slow services in WSL, login/401, LSP/Node spawn, Python encoding, Playwright browser setup; plan-then-apply cleanup of old databases and WSL disk bloat (`/env-doctor:clean`); long jobs run in the background; a background mechanic reports machine pressure while a local service runs. | [README](./env-doctor-plugin/README.md) |
+| 12 | **agent-safety-guards** | `0.11.0` | productivity | Generic agent-session safety + multi-agent workflow-reliability guardrails — credential-compromise response, read-only immutability, authorization verification, no-fabrication discipline, reliable fan-out. | [README](./agent-safety-guards-plugin/README.md) |
+| 13 | **release-safety** | `0.7.0` | productivity | Provider-neutral release / deployment / migration safety — verify a fix is actually deployed (not just merged), diff environment secrets before promotion, detect migration drift, run risky cutovers safely, keep CI signals honest. | [README](./release-safety-plugin/README.md) |
+| 14 | **django** | `0.7.0` | development | Reusable Django / DRF engineering toolkit — ORM & model design, zero-downtime migration safety, views & DRF API patterns, 12-factor config, security auditing, pytest-django testing, performance/caching. | [README](./django-plugin/README.md) |
+| 15 | **fastapi** | `0.7.0` | development | Reusable FastAPI engineering toolkit — Pydantic v2 schemas, async routing & DI, SQLAlchemy/SQLModel data layer, Alembic migration safety, pydantic-settings config, security auditing, pytest + httpx testing, async correctness. | [README](./fastapi-plugin/README.md) |
+| 16 | **git-safety** | `0.8.0` | productivity | Generic local git-workflow safety guardrails — stage explicit paths, re-check the tree before commit/push, never silent-switch or discard when dirty, per-repo identity, plus shared-checkout safety. Advisory only. | [README](./git-safety-plugin/README.md) |
+| 17 | **worktree** | `3.0.0` | development | Make git worktrees a first-class workspace — list, create, switch, and safely clean parallel worktrees, with the active worktree in the status line. Git stays the source of truth; registers **zero hooks**. | [README](./worktree-plugin/README.md) |
+| 18 | **sprint-recap** | `0.6.0` | productivity | Turn a finished sprint into a narrated walkthrough video of the real app plus a matching HTML reproduction guide — correlates Azure DevOps iteration items, git history and session transcripts into a step script, captures one browser clip per step, renders it with Remotion overlays. | [README](./sprint-recap-plugin/README.md) |
 
 ---
 
@@ -114,7 +114,7 @@ The single consolidated Odoo plugin covering **eight capabilities**: upgrade (v1
 
 > 📖 [**Full documentation → `devops-plugin/README.md`**](./devops-plugin/README.md)
 
-Comprehensive Azure DevOps integration via a **HYBRID** architecture: CLI for high-volume work and MCP server for natural-language queries. Enforces a role-based state machine with mandatory work-item hierarchy, auto-sprint assignment, and state-transition permissions. Also ships a **provider-neutral remote-write gate** (`rules/git-remote-write-gate.md`) and a **CI-hardening checklist** (`devops/CI_HARDENING.md`); GitHub PR/commit ergonomics are delegated to the official `code-review` / `commit-commands` plugins.
+Comprehensive Azure DevOps integration via a **HYBRID** architecture: CLI for high-volume work and MCP server for natural-language queries. Enforces a role-based state machine with mandatory work-item hierarchy, auto-sprint assignment, and state-transition rules (noted by a hook; advise by default, `guard_mode` = `ask`/`deny` to confirm or refuse). Its `work-item-ops` and `pr-reviewer` agents make the writes they are asked for. Also ships **provider-neutral remote-write rules** (`rules/git-remote-write-gate.md`: identity check, then act and report) and a **CI-hardening checklist** (`devops/CI_HARDENING.md`); GitHub PR/commit ergonomics are delegated to the official `code-review` / `commit-commands` plugins.
 
 **Key commands:** `/init`, `/create`, `/workday`, `/standup`, `/sprint`, `/log-time`, `/timesheet`, `/cli-run`, `/task-monitor`. **Agents:** `work-item-ops`, `sprint-planner`, `pr-reviewer`.
 
@@ -152,7 +152,7 @@ Attention notifications are sticky where the OS allows it (Windows toast `remind
 
 Document conversion powered by [Pandoc](https://pandoc.org/) — 50+ input and 60+ output formats with intelligent automation (PDF, Word, HTML, EPUB, presentations, citations, Arabic/RTL). Describe what you want in natural language; no flags to memorize.
 
-**Commands:** `/pandoc:convert`, `/pandoc:setup`, `/pandoc:status`, `/pandoc:formats`. Installs are shown and confirmed, never auto-accepted.
+**Commands:** `/pandoc:convert`, `/pandoc:setup`, `/pandoc:status`, `/pandoc:formats`. Installs run non-interactively when you ask `/pandoc:setup` to install.
 
 ---
 
@@ -204,9 +204,9 @@ Reusable engineering patterns for React / Next.js apps — application & compone
 
 Framework-agnostic browser QA and role-based smoke testing, **layered over** the official `playwright` / `chrome-devtools-mcp` engines (it does not reimplement browser automation). Logs in as each role, walks modals and table actions, verifies UI-vs-API permissions, captures console / network / screenshot evidence, and produces a PASS / BLOCKED / NOT-TESTABLE table for UAT signoff.
 
-**Commands:** `/qa-browser:target`, `/qa-browser:smoke`, `/qa-browser:roles`, `/qa-browser:route`, `/qa-browser:report`. **Hooks:** host-based production gate on every navigation tool, click skiplist, credential-tracking warning. **Agents:** `qa-evidence-collector`, `qa-failure-classifier`.
+**Commands:** `/qa-browser:target`, `/qa-browser:smoke`, `/qa-browser:roles`, `/qa-browser:route`, `/qa-browser:report`. **Hooks:** production-host note on every navigation tool and shell HTTP call, click-skiplist note (both advise by default; `guard_mode` = `ask`/`deny` to confirm or refuse), and two credential rails that always refuse. **Agents:** `qa-evidence-collector`, `qa-failure-classifier`.
 
-**Safety:** production-URL gate (case-insensitive host match), disposable-data + external-side-effect scope-out, cancel-first destructive pattern, credential redaction.
+**Safety:** production-host notes (case-insensitive host match), disposable-or-real labelling and a change log for every record touched, cancel-first destructive pattern, credential redaction.
 
 ---
 
@@ -214,7 +214,7 @@ Framework-agnostic browser QA and role-based smoke testing, **layered over** the
 
 > 📖 [**Full documentation → `docs-wiki-plugin/README.md`**](./docs-wiki-plugin/README.md)
 
-Generic toolkit for creating, organising, editing, validating, and auditing a project Wiki. Owns flat-namespace + filename-uniqueness + internal-link conventions, Mermaid and PlantUML authoring, broken-link sweeps, code-vs-wiki drift, and a push-approval gate. Adapts to GitHub Wiki / GitLab / Azure DevOps / MkDocs.
+Generic toolkit for creating, organising, editing, validating, and auditing a project Wiki. Owns flat-namespace + filename-uniqueness + internal-link conventions, Mermaid and PlantUML authoring, broken-link sweeps, code-vs-wiki drift, and safe-publish practice (revert, never rewrite published history). Adapts to GitHub Wiki / GitLab / Azure DevOps / MkDocs.
 
 **Commands:** `/docs-wiki:init`, `/docs-wiki:audit`, `/docs-wiki:update`, `/docs-wiki:new`, `/docs-wiki:drift`, `/docs-wiki:sync-audit`, `/docs-wiki:swimlane`. **Agents:** `wiki-link-auditor`, `wiki-cleanup-validator`, `wiki-drift-reporter`. **Templates:** SOP, runbook, role-guide, user-manual, workflow, release-handover, onboarding, architecture, decision record.
 
@@ -226,7 +226,7 @@ Generic toolkit for creating, organising, editing, validating, and auditing a pr
 
 > 📖 [**Full documentation → `env-doctor-plugin/README.md`**](./env-doctor-plugin/README.md)
 
-Generic doctor for the local **Claude Code / dev environment**. It **diagnoses, never blindly mutates** — routes a symptom to the right branch, runs read-only probes, classifies the failure, and proposes one safe next action. Branches: MCP not loading, Windows/WSL networking (DNS/VPN/HCS), login/401 loops, LSP / Node-CLI spawn, Python output encoding, and Playwright / browser-MCP setup. It is the canonical environment-troubleshooting home other plugins reference.
+Generic doctor for the local **Claude Code / dev environment**. It **diagnoses with read-only probes** — routes a symptom to the right branch, classifies the failure, and names one safe next action, which it applies when you ask. Branches: MCP not loading, Windows/WSL networking (DNS/VPN/HCS), login/401 loops, LSP / Node-CLI spawn, Python output encoding, and Playwright / browser-MCP setup. It is the canonical environment-troubleshooting home other plugins reference.
 
 **Command:** `/env-doctor:diagnose` (works with no arguments). **Agent:** `env-probe-reporter` (read-only). **Hook:** SessionStart check that stays silent unless it finds a broken `.mcp.json` or sync-ignore problem.
 
@@ -242,7 +242,7 @@ Generic guardrails for agent sessions and multi-agent fan-out. Covers credential
 
 **7 skills**, no commands. Includes `test-scope`: test the change, not the system (T0 static, T1 targeted, T2 affected modules; the full suite only when the user asks or in CI).
 
-**Hooks:** a non-fatal `UserPromptSubmit` credential advisory (never blocks, never echoes the value), and the test-scope guard. The guard records edited files asynchronously. When a whole-suite test run starts, it attaches guidance naming the changed files and a scoped command. `TEST_SCOPE_GUARD=enforce` denies the run instead, `off` disables the hook, and `FULL_SUITE=1` in the command always passes.
+**Hooks:** a non-fatal `UserPromptSubmit` credential advisory (never blocks, never echoes the value), and the test-scope guard. The guard records edited files asynchronously. When a whole-suite test run starts, it attaches guidance naming the changed files and a scoped command. It never blocks by default; `guard_mode` (or `TEST_SCOPE_GUARD`) = `ask` or `deny` confirms or refuses the run, `off` disables the hook, and `FULL_SUITE=1` in the command always passes.
 
 ---
 
@@ -262,7 +262,7 @@ Provider-neutral safety for the moment code leaves your machine. Verify a fix is
 
 Reusable Django and Django REST Framework patterns — ORM & model design, migration safety (zero-downtime expand-contract), views & DRF API design, settings/12-factor configuration, security auditing, pytest-django testing, and performance/caching.
 
-**7 auto-activating skills + 4 commands + 3 agents** (`django-security-auditor`, `migration-safety-analyzer`, `orm-query-optimizer`) **+ hooks** for version/layout detection at session start, risky-migration and hardcoded-secret advisories, and a guard that asks before destructive database commands, only inside Django projects. Generic and adapter-driven.
+**7 auto-activating skills + 4 commands + 3 agents** (`django-security-auditor`, `migration-safety-analyzer`, `orm-query-optimizer`) **+ hooks** for version/layout detection at session start, risky-migration and hardcoded-secret advisories, and a note on destructive database commands, only inside Django projects (advise by default; `guard_mode` = `ask`/`deny` to confirm or refuse). Generic and adapter-driven.
 
 ---
 
@@ -272,7 +272,7 @@ Reusable Django and Django REST Framework patterns — ORM & model design, migra
 
 Reusable FastAPI patterns — Pydantic v2 schema design, async routing & dependency injection, SQLAlchemy/SQLModel data layer (N+1 and async-session traps), Alembic migration safety, pydantic-settings configuration, security auditing (OAuth2/JWT, CORS, injection), pytest + httpx testing, and async correctness/performance.
 
-**8 auto-activating skills + 4 commands + 3 agents** (`fastapi-security-auditor`, `alembic-migration-analyzer`, `async-query-optimizer`) **+ hooks** for version/layout detection, event-loop-blocking and wildcard-CORS advisories, and a guard that asks before destructive database commands, only inside FastAPI projects.
+**8 auto-activating skills + 4 commands + 3 agents** (`fastapi-security-auditor`, `alembic-migration-analyzer`, `async-query-optimizer`) **+ hooks** for version/layout detection, event-loop-blocking and wildcard-CORS advisories, and a note on destructive database commands, only inside FastAPI projects (advise by default; `guard_mode` = `ask`/`deny` to confirm or refuse).
 
 ---
 
@@ -282,7 +282,7 @@ Reusable FastAPI patterns — Pydantic v2 schema design, async routing & depende
 
 The safety layer that git integrations, commit helpers, and PR-review plugins leave out. Stage explicit paths (never `git add -A`); re-check the working tree before commit/push; never silent-switch or discard with a dirty tree; know that `git rm --cached` deletes a shared file team-wide on merge; keep per-repo author and remote push identity straight. Plus **shared-checkout safety** for when more than one agent, session, or syncer shares one working tree.
 
-**2 skills.** **Hook:** a `PreToolUse` check on Bash and PowerShell that recognises risky git operations (reset --hard, clean, force-push, branch -D, ...). Advisory by default; set `guard_mode` to `ask` to confirm irreversible operations before they run.
+**2 skills.** **Hook:** a `PreToolUse` check on Bash and PowerShell that recognises risky git operations (reset --hard, clean, force-push, branch -D, ...). Advisory by default and never blocks; set `guard_mode` to `ask` or `deny` to confirm or refuse irreversible operations before they run.
 
 ---
 
@@ -302,11 +302,11 @@ List, create, switch, and safely clean parallel git worktrees, with the active w
 
 Turn a finished sprint into two review artifacts that cannot drift apart: an MP4 walkthrough of the **real application** with step text burned in, and an HTML guide that lets a reviewer reproduce every step by hand. Evidence from Azure DevOps iteration items, git history, and Claude session transcripts is correlated on work-item ID into `steps.yaml` — the single contract whose `caption` is written once and consumed three times (on-screen text, written instruction, narration line).
 
-Runs in resumable stages — `collect` → `script` → `capture` → `render` → `publish` — with a **human approval gate** on the step script before anything touches a browser. Drives the Playwright Python library and the Remotion CLI directly (no MCP dependency); `collect`, `render`, and `publish` run on a bare Python 3.9+, and only `capture` needs a third-party package.
+Runs in resumable stages — `collect` → `script` → `capture` → `render` → `publish` — showing the drafted step script before capture starts. Drives the Playwright Python library and the Remotion CLI directly (no MCP dependency); `collect`, `render`, and `publish` run on a bare Python 3.9+, and only `capture` needs a third-party package.
 
 **Commands:** `/sprint-recap:run`, `/sprint-recap:target`. **5 skills:** `sprint-step-script`, `sprint-evidence-correlation`, `sprint-capture-clips`, `sprint-video-overlays`, `sprint-repro-guide`.
 
-**Safety:** credentials live in a gitignored `.sprint-recap.local.json` and are never printed unmasked; a `SessionStart` advisory checks that config hygiene; a `PreToolUse` gate on Bash **blocks** git from staging the plaintext credential artifacts this plugin generates. Capture is read-only, with production-URL and destructive-action gates, and uncaptured steps get an honest status badge rather than a fabricated one.
+**Safety:** credentials live in a gitignored `.sprint-recap.local.json` and are never printed unmasked; a `SessionStart` advisory checks that config hygiene; a `PreToolUse` gate on Bash **blocks** git from staging the plaintext credential artifacts this plugin generates. Production targets and data-changing steps run when you ask, with a printed warning and a `destructive` flag in the capture log; uncaptured steps get an honest status badge rather than a fabricated one.
 
 ---
 

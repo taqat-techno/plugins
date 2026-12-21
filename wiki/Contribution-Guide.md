@@ -45,7 +45,7 @@ Full details in [[Plugin Development Guide|Plugin-Development-Guide]] and [[Arch
 - **State-aware commands.** Commands start with a state-detection preamble; they refuse gracefully on bad states.
 - **Binding decisions** in `<plugin>/docs/decisions.md` for load-bearing choices, with "Reverse only if:" exit criteria.
 - **Hooks enforce, don't reason.** Command-type only, JSON output, fail silent on error.
-- **Typed confirmation gates** for every destructive step.
+- **Advise by default.** Hooks note risks and never stop the agent unless the user set `guard_mode`; only the listed damage rails refuse (`shared/PLUGIN_STANDARDS.md` 1.6).
 - **Cross-platform parity.** Windows + macOS + Linux branches explicit where behavior differs.
 - **Local-first.** No network egress unless explicit and opt-in.
 

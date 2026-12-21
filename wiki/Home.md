@@ -52,7 +52,7 @@ The marketplace targets a single power-user workflow: real client projects at TA
 | **fastapi** | FastAPI toolkit - Pydantic v2, async routing, SQLAlchemy, Alembic, security, tests | [README](../../fastapi-plugin/README.md) |
 | **git-safety** | Local git-workflow guardrails, including shared-checkout safety. Advisory only | [README](../../git-safety-plugin/README.md) |
 | **worktree** | Git worktrees as first-class workspaces, with status-line integration. Zero hooks | [README](../../worktree-plugin/README.md) |
-| **sprint-recap** | Sprint review video of the real app + a matching HTML reproduction guide, from one approved step script | [README](../../sprint-recap-plugin/README.md) |
+| **sprint-recap** | Sprint review video of the real app + a matching HTML reproduction guide, from one reviewable step script | [README](../../sprint-recap-plugin/README.md) |
 
 Full inventory with versions and component counts: [[Plugin Catalog\|Plugin-Catalog]].
 

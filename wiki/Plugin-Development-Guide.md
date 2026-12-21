@@ -167,7 +167,7 @@ Hooks are JSON registrations in `hooks/hooks.json` + sibling scripts in `hooks/`
 2. **Output JSON, not plain text.** Use `hookSpecificOutput.additionalContext` for SessionStart / UserPromptSubmit.
 3. **Fail fast.** Wrap logic in try/except; on error, silent-pass (exit 0 with no output). Never block the session over a hook bug.
 4. **Respect timeouts.** Command hooks: 600s default (but target <1s). Prompt hooks: 30s default. Don't trust the defaults — set explicit timeouts in `hooks.json`.
-5. **Ask, never silently deny.** Per `rag-plugin` D-007 — hooks that block should return `permissionDecision: "ask"` with a clear reason. `deny` is reserved for provably-destructive-never-legitimate cases.
+5. **Advise by default.** Hooks decide through `hooklib.gate()`, which adds a note unless the user set `guard_mode` to `ask` or `deny`. `hooklib.rail()` refuses in every mode and is only for the damage rails listed in `shared/PLUGIN_STANDARDS.md` 1.6. `validate_marketplace.py` (`gate-default`) flags any other blocking path.
 6. **Don't spawn Python for simple checks.** A hook that fires on every `Write` / `Edit` costs interpreter startup time. Use bash for speed or pre-compiled tools. Python is fine for one-shot SessionStart hooks with real logic.
 7. **Windows cross-platform.** `os.execvp` has different stdio-pipe semantics on Windows. Scripts must not assume POSIX behavior. Test on both platforms.
 

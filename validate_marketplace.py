@@ -482,9 +482,8 @@ def check_hot_path(dirs: list[Path]) -> None:
                                          f"{'/'.join(tools)} call; add the shell keyword gate")
 
 
-# Phase 1 of the advise-by-default change turns this to True, once no plugin is left on the
-# warning list. Until then the warnings are the worklist.
-GATE_STRICT = False
+# Every plugin advises by default since 2026-12-21, so a new blocking path is an error.
+GATE_STRICT = True
 
 _STOP_LINE = re.compile(r"hooklib\.(?:ask|deny)\(|[\"']permissionDecision[\"']|sys\.exit\(\s*2\s*\)|\breturn 2\b")
 _GATE_CALL = re.compile(r"hooklib\.gate\(")

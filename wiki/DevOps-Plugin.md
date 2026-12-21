@@ -1,6 +1,6 @@
 # devops
 
-Azure DevOps for Claude Code: work items, pull requests, sprints, standups and time logging through the pinned @azure-devops/mcp 2.8.0 server and the az CLI, with stock Basic/Agile/Scrum/CMMI process presets and a confirmation gate on every write.
+Azure DevOps for Claude Code: work items, pull requests, sprints, standups and time logging through the pinned @azure-devops/mcp 2.8.0 server and the az CLI (browser sign-in, az login or PAT; optional read-only mode), with stock Basic/Agile/Scrum/CMMI process presets, process validation on four write tools, and a risk note on the 27 other MCP write tools, Azure DevOps CLI writes and pushes to Azure DevOps (advise by default; ask or deny when you set guard_mode).
 
 | | |
 |---|---|

@@ -122,7 +122,7 @@ Distilled from the repo's history, three audit reports (`HOOK_AUDIT_REPORT.md`, 
 6a. **Measured value, not asserted value (HR-20).** All three validators measure structure and stay green on a plugin whose skill loads, validates, and never wins the routing decision. A plugin shipping `skills/` or `agents/` ships `evals/` with a must-fire and a must-not-fire case and releases on a recorded `claude plugin eval` delta greater than zero; a plugin with no routing surface records the N/A as a `D-NNN` instead.
 7. **Cross-platform parity.** Windows is the primary dev environment, but every command has macOS and Linux branches. `os.execvp` stdio semantics, `cp1252` codec, CRLF vs LF, `where` vs `which`, `%LOCALAPPDATA%` are first-class concerns.
 8. **Local-first posture.** No network egress unless explicit and opt-in. Telemetry is local-only JSONL; the user can always `cat` it. No plugin phones home.
-9. **Typed confirmation for every destructive step.** `DELETE` / actual PID / project ID verbatim — never `yes/no` for destruction.
+9. **Act, then report.** Plugins carry out what the user asked and report it; hooks advise by default (`guard_mode` = `ask`/`deny` opts in to prompts), and only the listed damage rails refuse.
 10. **Permission-first for pushes.** `taqat-techno/*` repos use the `a-lakosha` gh account; push is always on explicit user approval, then account switches back.
 
 ## Documentation discipline
