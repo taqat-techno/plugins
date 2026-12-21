@@ -540,6 +540,61 @@ def check_gate_default(dirs: list[Path]) -> None:
                                        "`guard_mode` option with default \"advise\"")
 
 
+# Ask-first wording in instruction text (PLUGIN_STANDARDS 2.5, house rule HR-21). Each pattern
+# names the habit; the person in it ("the user", "the developer") keeps text about the user's own
+# application (a confirmation dialog in an admin panel) out of the net.
+_WHO = r"(?:user|developer|owner|human)"
+_GATE_TEXT = [
+    ("ask-first", re.compile(r"\bask (?:the " + _WHO + r" )?(?:first|before)\b(?! (?:whether|which|who|what)\b)", re.I)),
+    ("confirm-before", re.compile(r"\b(?:ask (?:the " + _WHO + r" )?(?:for confirmation|to confirm)|confirm with the "
+                                  + _WHO + r") before\b", re.I)),
+    ("wait-for-yes", re.compile(r"\bwait (?:for|until) (?:an? |the " + _WHO + r"'?s? )?(?:explicit |clear )?"
+                                r"(?:yes|approval|go-ahead)\b|\bwait for the " + _WHO + r" to (?:confirm|approve|say)", re.I)),
+    ("only-after", re.compile(r"\bonly after (?:the " + _WHO + r" )?(?:approves|approved|says yes|confirms|confirmed)\b", re.I)),
+    ("typed-word", re.compile(r"\btype[sd]? [`'\"]?(?:DELETE|REMOVE|REBUILD|CLEAN|CLEAR)[`'\"]? (?:verbatim|to confirm|exactly)", re.I)),
+    ("never-without", re.compile(r"\bnever [a-z ,/]{1,40}?without (?:the " + _WHO + r"'?s? )?(?:explicit )?"
+                                 r"(?:approval|confirmation|consent|a yes)\b", re.I)),
+    ("needs-approval", re.compile(r"\b(?:needs?|requires?) (?:the |an? )?" + _WHO + r"'?s? (?:explicit |verbatim )?"
+                                  r"(?:approval|confirmation|yes|go-ahead)\b", re.I)),
+    ("propose-write", re.compile(r"\bpropos(?:e|es|ed|ing) (?:the |a |each )?writes?\b", re.I)),
+]
+# A line that names the user's opt-in mode or a damage rail, negates the habit, or records its
+# removal is not a gate. `<!-- gate-text-ok: <reason> -->` marks any other intentional line.
+_GATE_TEXT_OK = re.compile(r"guard_mode|GUARD_MODE|ask mode|`ask`|damage rail|hooklib\.rail|gate-text-ok|"
+                           r"\bno longer\b|\b(?:not|never|don't|do not|without) (?:to )?(?:wait|ask)", re.I)
+_GATE_TEXT_SKIP_DIRS = {"tests", "evals", "docs", "_vendor", "node_modules", "baseline_v0.17.0"}
+# CHANGELOG/decisions record history; README describes the user's settings; agent_skill.md ships
+# in read-only bot packages for hosts with no hooks (house rule HR-21 allows those).
+_GATE_TEXT_SKIP_FILES = {"CHANGELOG.md", "README.md", "decisions.md", "agent_skill.md"}
+
+
+def check_gate_text(dirs: list[Path]) -> None:
+    """Instruction text says act, then report (PLUGIN_STANDARDS 2.5; HR-21).
+
+    WARN only: wording is fuzzy, so this flags candidates for a human to read. It scans the
+    Markdown a model follows (skills and their references, commands, rules, agents) for
+    ask-first habits: "ask before", "wait for a clear yes", "only after the user approves",
+    "type DELETE to confirm", "never ... without approval", "needs the user's approval",
+    "propose writes". A genuine ambiguity question or a line about the user's own application
+    is fine: reword it, or end it with `<!-- gate-text-ok: <reason> -->`.
+    """
+    for d in dirs:
+        for f in sorted(d.rglob("*.md")):
+            rel = f.relative_to(d)
+            if _GATE_TEXT_SKIP_DIRS & set(rel.parts) or f.name in _GATE_TEXT_SKIP_FILES:
+                continue
+            for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if _GATE_TEXT_OK.search(line):
+                    continue
+                for name, pattern in _GATE_TEXT:
+                    m = pattern.search(line)
+                    if m:
+                        warn("gate-text", f"{d.name}/{rel.as_posix()}:{n} reads as an approval step "
+                                          f"({name}: {m.group(0)!r}); say act, then report, or mark "
+                                          "the line <!-- gate-text-ok: <reason> -->")
+                        break
+
+
 def check_agent_report(dirs: list[Path]) -> None:
     """Every sub-agent ends its report with run notes (PLUGIN_STANDARDS: agents).
 
@@ -570,6 +625,7 @@ CHECKS = [
     ("hot-path",    "sync Bash/PowerShell tool hooks are registered once, with a shell keyword gate"),
     ("agent-report", "every sub-agent reports workarounds and gaps in a RUN NOTES block"),
     ("gate-default", "hooks advise by default; only hooklib.gate()/rail() or a marked line can stop the agent"),
+    ("gate-text",   "instruction text says act, then report; ask-first wording is a warning"),
 ]
 
 
@@ -608,6 +664,7 @@ def main() -> int:
     check_hot_path(dirs)
     check_agent_report(dirs)
     check_gate_default(dirs)
+    check_gate_text(dirs)
 
     skills = sum(len(list((d / "skills").glob("*/SKILL.md"))) for d in dirs if (d / "skills").is_dir())
 

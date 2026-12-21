@@ -111,7 +111,7 @@ as a stall.
 Worker-to-worker messaging is allowed for exactly two things:
 
 1. **A safety check before touching shared ground** — *"you own this worktree;
-   may I add to it?"* Ask before writing, not after.
+   may I add to it?"* Ask before writing, not after. <!-- gate-text-ok: one worker session asks another that owns the files; not a user approval -->
 2. **Broadcasting a reusable finding or harness** other lanes will hit.
 
 Never for assignment changes, scheduling, or integration decisions. Those go

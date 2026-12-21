@@ -5,6 +5,11 @@ All notable changes to the Git Worktree Workspaces plugin.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [3.0.1] - 2026-12-21
+
+### Fixed
+- `references/roles.md`: the worker-to-worker "ask before writing" check is marked `gate-text-ok` (one worker session asks the lane that owns the files; it is not a user approval).
+
 ## [3.0.0] - 2026-12-21
 
 Advise by default: the plugin no longer stops the agent for approval. Skills act on what

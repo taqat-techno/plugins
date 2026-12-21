@@ -147,7 +147,11 @@ finding. CI enforces the rules marked **(CI)**.
    report what it did, not to stop for approval. A plan or preview is shown when it helps
    the user follow the work, not as a gate. Ask only when the request is genuinely
    ambiguous (which database, which recipient), never to get permission for an action the
-   user already asked for.
+   user already asked for. `validate_marketplace.py` (`gate-text`, a warning) flags ask-first
+   wording such as "ask before", "wait for a clear yes", "only after the user approves",
+   "type DELETE to confirm" or "propose writes" in skills, references, commands, rules and
+   agents. Reword the line, or end an intentional one with
+   `<!-- gate-text-ok: <reason> -->`.
 6. **Conditional cross-references.** Write "if the `env-doctor` plugin is installed, use …"
    and never assume another plugin exists. A real hard requirement goes in plugin.json
    `dependencies`. [ECO-12]

@@ -17,7 +17,7 @@ Listed in marketplace order. Component counts are the real contents of each plug
 | 7 | **remotion** | `4.0.0` | development | 4 | 0 | 1 | 0 | — | 1 + 1 | [[Remotion Plugin\|Remotion-Plugin]] · [README](../../remotion-plugin/README.md) |
 | 8 | **ui-ux-mechanics** | `5.0.0` | design | 1 | 2 | 3 | 0 | — | 3 + 3 | [[Ui Ux Mechanics Plugin\|Ui-Ux-Mechanics-Plugin]] · [README](../../ui-ux-mechanics-plugin/README.md) |
 | 9 | **rag** | `0.23.0` | productivity | 9 | 1 | 4 | 2 | yes | 4 + 5 | [[Rag Plugin\|Rag-Plugin]] · [README](../../rag-plugin/README.md) |
-| 10 | **react-kit** | `0.9.0` | development | 3 | 1 | 16 | 0 | — | 16 + 16 | [README](../../react-kit-plugin/README.md) |
+| 10 | **react-kit** | `0.9.1` | development | 3 | 1 | 16 | 0 | — | 16 + 16 | [README](../../react-kit-plugin/README.md) |
 | 11 | **qa-browser** | `0.10.0` | productivity | 5 | 2 | 13 | 4 | — | 13 + 13 | [README](../../qa-browser-plugin/README.md) |
 | 12 | **docs-wiki** | `0.12.0` | productivity | 7 | 3 | 10 | 0 | — | 10 + 7 | [README](../../docs-wiki-plugin/README.md) |
 | 13 | **env-doctor** | `0.12.0` | productivity | 2 | 1 | 5 | 6 | — | 6 + 5 | [README](../../env-doctor-plugin/README.md) |
@@ -26,7 +26,7 @@ Listed in marketplace order. Component counts are the real contents of each plug
 | 16 | **django** | `0.7.0` | development | 4 | 3 | 7 | 3 | — | 7 + 8 | [README](../../django-plugin/README.md) |
 | 17 | **fastapi** | `0.7.0` | development | 4 | 3 | 8 | 3 | — | 8 + 9 | [README](../../fastapi-plugin/README.md) |
 | 18 | **git-safety** | `0.8.0` | productivity | 0 | 0 | 2 | 1 | — | 3 + 2 | [README](../../git-safety-plugin/README.md) |
-| 19 | **worktree** | `3.0.0` | development | 0 | 0 | 13 | 0 | — | 3 + 1 | [README](../../worktree-plugin/README.md) |
+| 19 | **worktree** | `3.0.1` | development | 0 | 0 | 13 | 0 | — | 3 + 1 | [README](../../worktree-plugin/README.md) |
 | 20 | **sprint-recap** | `0.6.0` | productivity | 2 | 0 | 5 | 2 | — | 5 + 2 | [README](../../sprint-recap-plugin/README.md) |
 
 **Totals:** 79 commands · 24 agents · 127 skills · 46 hook handlers · 5 bundled MCP servers · 231 eval cases (124 must-fire + 107 must-not-fire).
