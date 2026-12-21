@@ -3,6 +3,37 @@
 All notable changes to the `agent-safety-guards` plugin are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-12-21
+
+Advise by default: nothing in this plugin stops Claude unless you chose that. See
+`docs/decisions.md` D-006.
+
+### Changed
+- **Renamed option: `test_scope_guard` is now `guard_mode`** (the name every TAQAT plugin uses
+  for its hooks). The old option is no longer read; set `guard_mode` in `/config` again if you
+  had changed it. The `TEST_SCOPE_GUARD` environment variable is unchanged and still wins.
+- The test-scope guard reports through `hooklib.gate()`. Modes are `advise` (default, a note,
+  the run goes ahead), `ask`, `deny` and `off`. `enforce` is still accepted, as an alias of
+  `deny`.
+- One reason text for every mode. It no longer prints the `FULL_SUITE=1` prefix (PLUGIN_STANDARDS
+  1.6); the prefix still passes in every mode, and the `test-scope` skill says when to use it.
+  The deny-mode text no longer says "Policy"; advise-mode text no longer says "(advise mode)".
+- Skills act, then report. `agent-safety`: no more "ask the user to confirm the grant", "state
+  what was denied and ask the user to grant it" or "unnamed => unapproved"; a missing tool or a
+  harness refusal is a `Not done` line; a plan's verification output goes in the report instead
+  of a pause point; the read-only rule applies when the user asked for a read-only task.
+  `agent-safety` primitive 11, `workflow-reliability` and `test-result-evidence` use the
+  PLUGIN_STANDARDS 2.4 wording for external content. `test-scope`: the full suite is a cost
+  rule ("when the user asked or in CI"), and the text about getting past a denial is gone.
+
+### Fixed
+- An unrecognised mode value (`TEST_SCOPE_GUARD=banana`) meant `enforce` and denied every
+  whole-suite run. It now means `advise`, and an unrecognised environment value falls through
+  to the option.
+
+### Removed
+- Plugin option `test_scope_guard` (replaced by `guard_mode`).
+
 ## [0.10.3] - 2026-12-07
 
 ### Fixed

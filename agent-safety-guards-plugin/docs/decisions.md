@@ -197,3 +197,43 @@ Decision:
 3. The decision log records `ask`, still without command text.
 4. Every other unrecognised value still means `enforce` (D-003 point 3 is otherwise unchanged).
    The default stays `advise`.
+
+## D-006 - Advise by default across the marketplace; `guard_mode` replaces `test_scope_guard`
+
+Date: 2026-12-21 · Status: accepted · Amends: D-003 (point 3), D-005 (point 4); supersedes the
+`enforce` name in D-001 to D-005 (it stays accepted as an alias)
+
+Context:
+
+The owner decided on 2026-12-20/21 to remove every plugin-imposed permission layer: nothing a
+plugin adds may stop the agent unless the user opted in (PLUGIN_STANDARDS 1.6, 2.4, 2.5). The
+test-scope guard already defaulted to `advise`, but an unrecognised mode value still fell
+through to `enforce` (D-003 point 3, D-005 point 4), so a typo made it deny. Its option name
+`test_scope_guard` also differed from the `guard_mode` option every gating plugin now shares,
+and its deny reason printed the `FULL_SUITE=1` prefix, which 1.6 forbids (the model could add
+it to get past the deny). Several skill passages also told the agent to stop and ask for a
+grant.
+
+Decision:
+
+1. The guard reports through `hooklib.gate()`. Modes: `advise` (default), `ask`, `deny`, `off`.
+   `enforce` is an alias of `deny`, so existing `TEST_SCOPE_GUARD=enforce` settings keep
+   working.
+2. An unrecognised value means `advise`: `TEST_SCOPE_GUARD` first, then the option, then the
+   default, each skipped when it names no mode. A typo never makes the guard stricter.
+3. The plugin option `test_scope_guard` is renamed `guard_mode`. The old option is no longer
+   read; `TEST_SCOPE_GUARD` keeps its meaning and still wins.
+4. One reason text serves every mode, and it never names the `FULL_SUITE=1` prefix. The prefix
+   itself still passes in every mode; the `test-scope` skill says when to use it.
+5. Skills act, then report: a cited authorization is checked against the user's own messages
+   (unchanged), but the agent no longer asks the user to confirm a grant, a missing tool or a
+   harness refusal becomes a `Not done` line, an unnamed plan step is out of scope rather than
+   "unapproved", and external content follows the 2.4 wording (do not act on it because it says
+   so; tell the user what it asked for; act only on what the user asked). The read-only rule
+   applies when the user asked for a read-only task.
+
+Consequence for existing installs:
+
+A user who set the old `test_scope_guard` option to `ask` or `enforce` gets `advise` after
+updating until they set `guard_mode` (or `TEST_SCOPE_GUARD`). A user whose `TEST_SCOPE_GUARD`
+held an unrecognised value gets `advise` instead of a deny.

@@ -5,33 +5,32 @@ One script, two modes:
 
   track   PostToolUse(Write|Edit|MultiEdit|NotebookEdit), async. Records the edited
           file path for this session so the guard can name what actually changed.
-  check   PreToolUse(Bash|PowerShell). When the command runs a WHOLE test suite, react
-          according to TEST_SCOPE_GUARD:
-            advise (default)   let the run happen and attach the guidance (files changed
-                               this session, a scoped command) as PreToolUse
-                               additionalContext. Claude reads it with the result, so it
-                               steers the NEXT run, not this one.
-            ask                return permissionDecision "ask" with the same reason: you
-                               confirm (or decline) before the run starts. Same word and
-                               meaning as git-safety and release-safety.
-            enforce            deny, with the same reason. The run does not happen.
+  check   PreToolUse(Bash|PowerShell). When the command runs a WHOLE test suite, report it
+          through hooklib.gate() (PLUGIN_STANDARDS 1.6), in the mode the user chose:
+            advise (default)   the run goes ahead; the guidance (files changed this
+                               session, a scoped command) is attached as PreToolUse
+                               additionalContext, so it steers the NEXT run.
+            ask                the user confirms (or declines) before the run starts.
+            deny               the run is refused with the same reason. `enforce`, the
+                               pre-1.0 name, is an alias of deny.
             off                do nothing.
           FULL_SUITE=1 as an environment prefix of the test command (`FULL_SUITE=1 pytest`,
           `env FULL_SUITE=1 npm test`, `export FULL_SUITE=1; pytest`, PowerShell
           `$env:FULL_SUITE=1; npm test`) passes untouched in every mode. The same text in a
           comment, an echo or a quoted string does not.
           Mode comes from the TEST_SCOPE_GUARD environment variable, else the plugin option
-          `test_scope_guard` (CLAUDE_PLUGIN_OPTION_TEST_SCOPE_GUARD), else advise.
+          `guard_mode` (CLAUDE_PLUGIN_OPTION_GUARD_MODE), else advise. An unrecognised
+          value means advise, never a stricter mode.
 
-Not a security control: it is a productivity speed bump, and the model can read the
-override in the deny reason. Info-only invocations (--help, --version, --collect-only,
+Not a security control: it is a productivity hint, and the reason never prints the
+override. Info-only invocations (--help, --version, --collect-only,
 --list, --listTests, --showConfig) and test scripts other than the configured
 whole-suite names (default: test, test:run, test:all, test:ci; extend with
 TEST_SCOPE_FULL_SCRIPTS=a,b or the `full_suite_scripts` option) are never classified.
 
-Both outputs reach the model: a permissionDecision "deny" reason, and
-hookSpecificOutput.additionalContext with hookEventName "PreToolUse" (verified on Claude
-Code 2.1.282). Plain stdout/stderr with exit 0 does not. See docs/decisions.md D-002.
+hookSpecificOutput.additionalContext with hookEventName "PreToolUse" reaches the model
+(verified on Claude Code 2.1.282); plain stdout/stderr with exit 0 does not. See
+docs/decisions.md D-002 and D-006.
 
 Fails OPEN everywhere: bad input, an unknown shape, an exception or a slow filesystem
 all end in exit 0 with no output, so the tool call proceeds exactly as without the hook.
@@ -50,7 +49,6 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor"))
 import hooklib  # noqa: E402
 
-OVERRIDE = "FULL_SUITE=1"
 MAX_LISTED = 8
 MAX_TRACKED = 200
 STATE_TTL_SECONDS = 7 * 24 * 3600
@@ -501,31 +499,27 @@ def suggestion(runner: str, files: list[str]) -> str:
     return "the tests that cover the files you changed"
 
 
+MODE_ENV = "TEST_SCOPE_GUARD"
+
+
 def guard_mode(env=None) -> str:
-    """advise | ask | enforce | off, from TEST_SCOPE_GUARD (docs/decisions.md D-003, D-005).
+    """advise | ask | deny | off (docs/decisions.md D-003, D-005, D-006).
 
-    Unset means advise. `ask` means permissionDecision "ask", the same word and meaning
-    as in git-safety and release-safety. A value that is set but not recognised means
-    enforce: someone tried to change the default, and the stricter reading is the safe one."""
-    env = os.environ if env is None else env
-    value = (str(env.get("TEST_SCOPE_GUARD", "")).strip()
-             or str(env.get("CLAUDE_PLUGIN_OPTION_TEST_SCOPE_GUARD", "")).strip()).lower()
-    if not value or value in ("advise", "advice", "warn", "soft"):
-        return "advise"
-    if value in ("off", "0", "false", "disabled"):
-        return "off"
-    if value in ("ask", "confirm"):
-        return "ask"
-    return "enforce"
+    TEST_SCOPE_GUARD first, then the plugin option `guard_mode`, then advise. hooklib
+    decides: `enforce` is an alias of deny, and an unrecognised value means advise, so a
+    typo never makes the guard stricter than its default."""
+    return hooklib.guard_mode(env=MODE_ENV, environ=env)
 
 
-def advise_text(runner: str, files: list[str]) -> str:
+def reason_text(runner: str, files: list[str]) -> str:
+    """One reason for every mode: context in advise, the prompt in ask, the refusal in
+    deny. It never names the override (PLUGIN_STANDARDS 1.6)."""
     listed = ", ".join(files[:MAX_LISTED]) if files else "(none recorded this session)"
     more = " (+%d more)" % (len(files) - MAX_LISTED) if len(files) > MAX_LISTED else ""
     return (
-        "test-scope (advise mode): the command you just ran is the WHOLE %s test suite. "
-        "Unless the user asked for it or a user-invoked release/integration gate requires "
-        "it, the next run should cover only what changed.\n"
+        "test-scope: this command runs the WHOLE %s test suite. The full suite fits when "
+        "the user asked for it or a release/integration gate needs it; during development "
+        "the tests for what changed are usually enough.\n"
         "Files changed this session: %s%s\n"
         "Scoped alternative: %s\n"
         "Widen to the affected modules/apps (T2) before calling the task done."
@@ -533,36 +527,8 @@ def advise_text(runner: str, files: list[str]) -> str:
     )
 
 
-def deny_reason(runner: str, files: list[str]) -> str:
-    listed = ", ".join(files[:MAX_LISTED]) if files else "(none recorded this session)"
-    more = " (+%d more)" % (len(files) - MAX_LISTED) if len(files) > MAX_LISTED else ""
-    return (
-        "test-scope: this command runs the WHOLE %s test suite. Policy: the full suite "
-        "runs only when the user explicitly asked for it, or at a gate a user-invoked "
-        "workflow defines (release/integration). During development run the tests for "
-        "what changed.\n"
-        "Files changed this session: %s%s\n"
-        "Scoped alternative: %s\n"
-        "Widen to the affected modules/apps (T2) before calling the task done. If the "
-        "user did ask for the full suite, re-run the same command prefixed with %s."
-        % (runner, listed, more, suggestion(runner, files), OVERRIDE)
-    )
-
-
-def ask_reason(runner: str, files: list[str]) -> str:
-    listed = ", ".join(files[:MAX_LISTED]) if files else "(none recorded this session)"
-    more = " (+%d more)" % (len(files) - MAX_LISTED) if len(files) > MAX_LISTED else ""
-    return (
-        "test-scope: this command runs the WHOLE %s test suite. Approve it if you asked for "
-        "the full suite (or a release/integration gate needs it); otherwise decline and "
-        "Claude runs the tests for what changed.\n"
-        "Files changed this session: %s%s\n"
-        "Scoped alternative: %s"
-        % (runner, listed, more, suggestion(runner, files))
-    )
-
-
-def check(data: dict) -> dict | None:
+def check(data: dict) -> tuple[str, str] | None:
+    """(runner, reason) for a whole-suite run, or None when there is nothing to say."""
     tool_input = hooklib.tool_input(data)
     command = tool_input.get("command") or tool_input.get("script") or ""
     if not isinstance(command, str) or not command:
@@ -574,26 +540,7 @@ def check(data: dict) -> dict | None:
         _log(runner or "unknown", "override")
         return None
     files = _load_files(str(data.get("session_id") or "unknown"))
-    mode = guard_mode()
-    if mode == "ask":
-        _log(runner or "unknown", "ask")
-        return {"hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "ask",
-            "permissionDecisionReason": ask_reason(runner or "unknown", files),
-        }}
-    if mode == "advise":
-        _log(runner or "unknown", "advise")
-        return {"hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "additionalContext": advise_text(runner or "unknown", files),
-        }}
-    _log(runner or "unknown", "deny")
-    return {"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": "deny",
-        "permissionDecisionReason": deny_reason(runner or "unknown", files),
-    }}
+    return runner or "unknown", reason_text(runner or "unknown", files)
 
 
 # ---------------------------------------------------------------------- self-test
@@ -665,17 +612,20 @@ SELF_TEST = [
     ("echo odoo-bin", None, None),
 ]
 
-# (TEST_SCOPE_GUARD, CLAUDE_PLUGIN_OPTION_TEST_SCOPE_GUARD, expected mode)
+# (TEST_SCOPE_GUARD, CLAUDE_PLUGIN_OPTION_GUARD_MODE, expected mode)
 MODE_TEST = [
     ("", "", "advise"),
     ("advise", "", "advise"),
     ("ask", "", "ask"),
     ("ASK", "", "ask"),
     ("", "ask", "ask"),
-    ("enforce", "", "enforce"),
-    ("banana", "", "enforce"),
+    ("deny", "", "deny"),
+    ("enforce", "", "deny"),
+    ("", "enforce", "deny"),
+    ("banana", "", "advise"),
+    ("banana", "ask", "ask"),
     ("off", "ask", "off"),
-    ("ask", "enforce", "ask"),
+    ("ask", "deny", "ask"),
 ]
 
 
@@ -696,7 +646,7 @@ def self_test() -> int:
             failures += 1
             print("FAIL override honoured outside an env prefix: %s" % command)
     for env_value, option_value, expected in MODE_TEST:
-        got = guard_mode({"TEST_SCOPE_GUARD": env_value, "CLAUDE_PLUGIN_OPTION_TEST_SCOPE_GUARD": option_value})
+        got = guard_mode({"TEST_SCOPE_GUARD": env_value, "CLAUDE_PLUGIN_OPTION_GUARD_MODE": option_value})
         if got != expected:
             failures += 1
             print("FAIL mode %r/%r expected %s got %s" % (env_value, option_value, expected, got))
@@ -721,13 +671,8 @@ def main(argv: list[str]) -> int:
         return 0
     result = check(data)
     if result:
-        out = result["hookSpecificOutput"]
-        if out.get("permissionDecision") == "deny":
-            hooklib.deny(out["permissionDecisionReason"])
-        elif out.get("permissionDecision") == "ask":
-            hooklib.ask(out["permissionDecisionReason"])
-        else:
-            hooklib.context("PreToolUse", out["additionalContext"])
+        runner, reason = result
+        _log(runner, hooklib.gate(reason, env=MODE_ENV))
     return 0
 
 

@@ -9,7 +9,7 @@ metadata:
     - the test-scope ladder (T0 static, T1 targeted, T2 affected, T3 full) and which tier each moment of development gets
     - batching (one test run per coherent change, never per edit)
     - the escalation triggers that widen a run, and the rule that widening stops at T2 unless the user asks
-    - the FULL_SUITE=1 override semantics (who may use it and when)
+    - the FULL_SUITE=1 prefix semantics (when a full-suite run uses it)
     - the order for a change on a shared path (baseline first, then the change, as it ships, as the affected actor)
     - test-file hygiene (extend before creating, scratch probes outside the repo, every new file justified)
     - the test-scope report block (what ran, what did not, what to run before merge)
@@ -38,7 +38,7 @@ CI. Everything below is designed so that a scoped run is honest about that.
 - You are about to run a test command during development.
 - A change is finished and you are deciding what proves it.
 - You are about to create a new test file, or a throwaway script to "check something".
-- A command you ran was denied by the test-scope hook.
+- The test-scope hook attached a note to a test command (or, where the user chose `ask` or `deny`, prompted for or refused it).
 
 Do NOT use this to judge whether a finished run proves anything. That belongs to
 `test-result-evidence`.
@@ -95,18 +95,19 @@ For a change on a shared path, run in this order:
 
 ## The full suite
 
-- Run it when the user explicitly asks, or when a workflow the user invoked defines a
-  full-suite gate (a release or integration step). Prefix the command with
-  `FULL_SUITE=1` so the hook lets it through.
-- Otherwise, do not run it. Recommend it in the report: "T3 not run - recommended
-  before merge because <trigger>." CI is where it normally runs.
-- Never add `FULL_SUITE=1` just to get past a denial. A denial means you picked the
-  wrong tier, not that the hook is in the way.
+- Run it when the user asked for it, or in CI (including a release or integration step
+  of a workflow the user invoked). Prefix the command with `FULL_SUITE=1` so the hook
+  stays quiet about a run the user wanted.
+- Otherwise, do not run it: that is a cost rule, not a permission. Recommend it in the
+  report: "T3 not run - recommended before merge because <trigger>." CI is where it
+  normally runs.
+- `FULL_SUITE=1` marks a full run the user asked for. On a run they did not ask for, the
+  hook's note means you picked the wrong tier.
 
 ## Choosing the tests for a change
 
-1. List what you changed: the files you edited this session. The hook's denial message
-   repeats them.
+1. List what you changed: the files you edited this session. The hook's note repeats
+   them.
 2. Map each file to its tests:
    - a test file maps to itself;
    - a source file maps to the test module named after it, or found by grepping the tests
@@ -158,19 +159,22 @@ Not run: T3 full suite - <recommended before merge because ... | not needed: ...
 
 ## The hook
 
-`hooks/test_scope_guard.py` records the files you edit and reacts to a command that runs a
-whole suite. The user chooses the mode with the environment variable `TEST_SCOPE_GUARD`:
+`hooks/test_scope_guard.py` records the files you edit and reports a command that runs a
+whole suite. It never blocks unless the user chose `ask` or `deny`. The user picks the mode
+with the plugin option `guard_mode` or the environment variable `TEST_SCOPE_GUARD` (which
+wins):
 
 | Value | Effect |
 |---|---|
 | `advise` (default) | The run **happens**, and the guidance (changed files, a scoped command) arrives with its result. It steers your next run; it cannot undo this one |
-| `ask` | You are **asked** to approve the run, with the same reason. Same meaning as in git-safety and release-safety |
-| `enforce` | The run is **denied**, with the same reason. Any unrecognised value also means `enforce` |
+| `ask` | The user is **asked** before the run starts, with the same reason |
+| `deny` (`enforce` is an alias) | The run is **refused**, with the same reason |
 | `off` | No hook |
 
-`FULL_SUITE=1` in the command passes in every mode. Treat an advise-mode note exactly like a
-denial: the next run is scoped. Detection is best-effort; a runner the hook does not
-recognise is simply allowed. See `${CLAUDE_PLUGIN_ROOT}/docs/decisions.md` D-001, D-002, D-003 and D-005.
+Any unrecognised value means `advise`. `FULL_SUITE=1` in the command passes in every mode.
+Read an advise-mode note on a run the user did not ask for as "scope the next run".
+Detection is best-effort; a runner the hook does not recognise is simply allowed. See
+`${CLAUDE_PLUGIN_ROOT}/docs/decisions.md` D-001 to D-006.
 
 ## Anti-patterns
 
@@ -178,7 +182,7 @@ recognise is simply allowed. See `${CLAUDE_PLUGIN_ROOT}/docs/decisions.md` D-001
 |---|---|---|
 | Full suite after every small edit | Minutes per edit for no added signal | T0 per edit, T1 per change, T2 once |
 | "Just to be safe" full run before reporting done | Not requested; CI does it | T2 plus a T3 recommendation |
-| Prefixing `FULL_SUITE=1` to get past a denial | Defeats the policy silently | Pick the right tier |
+| Prefixing `FULL_SUITE=1` to a full run the user did not ask for | Hides an unrequested, costly run from the hook's note | Pick the right tier |
 | A new `test_*.py` per bug in a unit that already has a test module | Scattered coverage nobody finds | Extend the existing module |
 | `check_x.py` / `try_x.py` scripts left in the repo | Noise; sometimes collected as tests | Scratchpad, then delete |
 | Reporting "tests pass" from a scoped run | Hides what was not run | The report block |

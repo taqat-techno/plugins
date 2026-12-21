@@ -10,8 +10,8 @@ when a prompt contains a credential, and a test-scope guard that steers Claude a
 running the whole test suite after every small change.
 
 It is for anyone who runs Claude Code on real projects, especially with subagents or long
-workflows. Nothing here changes your files, git, auth or state. The only hook that can stop
-a command is the test-scope guard, and only when you opt in to `ask` or `enforce`.
+workflows. Nothing here changes your files, git, auth or state. No hook stops a command
+unless you set `guard_mode` to `ask` or `deny`; by default both hooks only add a note.
 
 ## Install
 
@@ -54,11 +54,13 @@ conditionally ("if agent-safety-guards is installed") and keep a one-line versio
 
 ## Hooks
 
-| Hook | Event / matcher | What it does | Can block? |
-|---|---|---|---|
-| `hooks/credential_paste_advisory.py` | `UserPromptSubmit` | When the prompt contains a credential-shaped string, gives Claude a fixed reminder (revoke and reissue) as `additionalContext` | No |
-| `hooks/test_scope_guard.py track` | `PostToolUse` on `Write\|Edit\|MultiEdit\|NotebookEdit`, async | Records the path of each edited file for this session | No |
-| `hooks/test_scope_guard.py check` | `PreToolUse` on `Bash\|PowerShell` | Spots a whole-suite test run and attaches the changed files and a scoped command (`advise`), asks you to confirm it (`ask`), or denies it (`enforce`) | Only in `ask` (you decide) or `enforce` (denied) mode |
+| Hook | Event / matcher | What it does | Default mode | Can block? |
+|---|---|---|---|---|
+| `hooks/credential_paste_advisory.py` | `UserPromptSubmit` | When the prompt contains a credential-shaped string, gives Claude a fixed reminder (revoke and reissue) as `additionalContext` | advisory only | Never |
+| `hooks/test_scope_guard.py track` | `PostToolUse` on `Write\|Edit\|MultiEdit\|NotebookEdit`, async | Records the path of each edited file for this session | records only | Never |
+| `hooks/test_scope_guard.py check` | `PreToolUse` on `Bash\|PowerShell` | Spots a whole-suite test run and attaches the changed files and a scoped command; the run goes ahead | `advise` | Never, unless you set `guard_mode` to `ask` (you decide) or `deny` (refused) |
+
+This plugin has no damage rails: nothing in it refuses an action in every mode.
 
 **Credential advisory.** Shape-based: GitHub, GitLab, Slack, AWS and Google key formats,
 `sk-` style keys, JWTs, Bearer/Basic credentials, PEM private keys, `password=` / `api_key:`
@@ -81,28 +83,32 @@ When the user asked for the full suite, prefix the command with `FULL_SUITE=1`
 PowerShell `$env:FULL_SUITE=1; npm test`). The same text in a comment, `echo` or quoted string
 does not count.
 
-**This guard is a productivity speed bump, not a security control.** The deny reason names
-the override and Claude is expected to use it when you asked for a full run. In `advise`
-mode the guidance arrives with the tool result, so the run has already happened. In `ask`
-mode you see the same guidance and approve or decline the run yourself; `ask` means the same
-as in the git-safety and release-safety plugins.
+**This guard is a productivity hint, not a security control.** In `advise` mode (the
+default) the guidance arrives with the tool result, so the run has already happened. In
+`ask` mode you see the same guidance and approve or decline the run yourself; in `deny` mode
+the run is refused. The reason never prints the `FULL_SUITE=1` prefix; Claude uses it from
+the `test-scope` skill when you asked for a full run.
 
 ## Configuration
 
 | Setting | Where | Values | Default |
 |---|---|---|---|
-| `test_scope_guard` | plugin option (`/config`; reaches the hook as `CLAUDE_PLUGIN_OPTION_TEST_SCOPE_GUARD`) | `advise`, `ask`, `enforce`, `off` | `advise` |
+| `guard_mode` | plugin option (`/config`; reaches the hook as `CLAUDE_PLUGIN_OPTION_GUARD_MODE`) | `advise` (a note, the run goes ahead), `ask` (prompt first), `deny` (refuse), `off`; `enforce` is accepted as `deny`; any other value means `advise` | `advise` |
 | `full_suite_scripts` | plugin option (`CLAUDE_PLUGIN_OPTION_FULL_SUITE_SCRIPTS`) | extra npm script names that run the whole suite, comma-separated | empty |
-| `TEST_SCOPE_GUARD` | environment variable set before starting Claude Code; overrides the option | `advise`, `ask`, `enforce`, `off` (any other value means `enforce`) | unset |
+| `TEST_SCOPE_GUARD` | environment variable set before starting Claude Code; overrides the option | as `guard_mode` (an unrecognised value falls through to the option, then `advise`) | unset |
 | `TEST_SCOPE_FULL_SCRIPTS` | environment variable | as `full_suite_scripts` | unset |
 
 To set an environment variable for every session, add it to `~/.claude/settings.json`:
 
 ```json
-{ "env": { "TEST_SCOPE_GUARD": "enforce" } }
+{ "env": { "TEST_SCOPE_GUARD": "deny" } }
 ```
 
-Rationale for the defaults: `docs/decisions.md` D-001 to D-004.
+`guard_mode` is the option name the TAQAT plugins share for their hooks (PLUGIN_STANDARDS 1.6).
+It replaced this plugin's `test_scope_guard` option in 0.11.0; set it again in `/config` if
+you had changed the old one.
+
+Rationale for the defaults: `docs/decisions.md` D-001 to D-006.
 
 ## Platform support
 
@@ -128,7 +134,7 @@ Rationale for the defaults: `docs/decisions.md` D-001 to D-004.
 ## Limitations
 
 - Advise-mode output arrives after the command runs; only `ask` (your confirmation) and
-  `enforce` stop a run first.
+  `deny` stop a run first.
 - String classification misses runners it does not know and commands built at runtime; it
   fails open by design.
 - The credential advisory is shape-based: it cannot recognise a secret with no distinctive
