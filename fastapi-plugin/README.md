@@ -1,6 +1,6 @@
 # fastapi-plugin
 
-![Version](https://img.shields.io/badge/version-0.6.5-blue.svg)
+![Version](https://img.shields.io/badge/version-0.7.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Status](https://img.shields.io/badge/status-beta-yellow.svg)
 
@@ -31,8 +31,8 @@ It is for developers on any FastAPI codebase (sync or async; SQLAlchemy 2.0 or S
 
 | Command | What it does | Bare invocation |
 |---|---|---|
-| `/fastapi:migrate [--make\|--apply\|--plan\|--check]` | Alembic safety gate: autogenerate, read the revision (and what autogenerate missed), `--sql` preview, a real `downgrade()`, confirm the target database, then upgrade. Risky changes get an expand-contract plan. | `--check` (`alembic check`, `current`, `heads`) |
-| `/fastapi:scaffold [resource] [--crud\|--no-crud] [--async\|--sync]` | Scaffold a resource (ORM model, `Create`/`Read`/`Update` schemas, `APIRouter` CRUD, Alembic revision, tests). Plans the diff and waits for approval. | asks for the resource |
+| `/fastapi:migrate [--make\|--apply\|--plan\|--check]` | Alembic safety gate: autogenerate, read the revision (and what autogenerate missed), `--sql` preview, a real `downgrade()`, check the target database, then upgrade. Risky changes get an expand-contract plan. | `--check` (`alembic check`, `current`, `heads`) |
+| `/fastapi:scaffold [resource] [--crud\|--no-crud] [--async\|--sync]` | Scaffold a resource (ORM model, `Create`/`Read`/`Update` schemas, `APIRouter` CRUD, Alembic revision, tests). Shows the planned diff, then writes it. | asks for the resource |
 | `/fastapi:test [path\|--all] [--cov] [--failed] [--async] [-k EXPR]` | Runs the tests for what changed (T1, then T2) with the right client and overrides, and classifies failures. | tests the changed files |
 | `/fastapi:security [path] [--deps] [--fix]` | Code and config audit for auth/JWT, authorization, injection, CORS, secrets and CVEs; severity-rated findings with fixes. `--fix` applies only unambiguous low-risk fixes. Defensive only. | full audit, report only |
 
@@ -69,7 +69,7 @@ Read-only analyzers that return findings tables. Each has `tools: Read, Glob, Gr
 |---|---|---|---|
 | `session_start.py` | SessionStart (`startup`) | Finds a FastAPI project (a `fastapi` dependency, or an entrypoint such as `app/main.py` or `src/<pkg>/main.py` that constructs `FastAPI(...)`) in the session directory or up to two levels below, then adds one context line: FastAPI and Pydantic versions, ORM, async driver, Alembic. Prints nothing elsewhere. | No |
 | `pre_write_guard.py` | PreToolUse (`Write\|Edit\|MultiEdit`) | Advisory: a blocking call (`time.sleep`, `requests.*`, `urlopen`) inside an `async def` body (checked with `ast`, so a sync `def` is not flagged), a hardcoded secret literal in a config file (any case, with or without a type annotation, e.g. `secret_key: str = "..."`), `allow_origins=['*']` with `allow_credentials=True`, and an empty Alembic `downgrade()`. | No |
-| `pre_bash_guard.py` | PreToolUse (`Bash\|PowerShell`) | In a FastAPI project only, asks you to confirm `alembic downgrade base`, `dropdb`, `mysqladmin drop`, and `DROP DATABASE`, `DROP SCHEMA ... CASCADE` or `TRUNCATE` sent to a SQL client (argument, pipe, heredoc or `<<<` here-string). It sees through `sudo`, `env`, `nice`, `nohup`, `timeout`, `watch`, `eval`, `poetry`/`uv`/`pipenv`/`pdm run` (with their options), `docker`/`podman`/`docker compose` `run` and `exec`, `kubectl exec --`, `bash`/`sh`/`zsh -c` (also `-lc`, `-ec`), `ssh host '...'` and `heroku run`, and applies shell quote removal first (`down''grade` is `downgrade`). It parses the command, so quoted text, comments, `echo`, `grep` patterns, commit messages, `--help` and offline `--sql` runs never trigger it. Advisory on `alembic stamp`. | Asks you (`permissionDecision: "ask"`); it never denies |
+| `pre_bash_guard.py` | PreToolUse (`Bash\|PowerShell`) | In a FastAPI project only, flags `alembic downgrade base`, `dropdb`, `mysqladmin drop`, and `DROP DATABASE`, `DROP SCHEMA ... CASCADE` or `TRUNCATE` sent to a SQL client (argument, pipe, heredoc or `<<<` here-string). It sees through `sudo`, `env`, `nice`, `nohup`, `timeout`, `watch`, `eval`, `poetry`/`uv`/`pipenv`/`pdm run` (with their options), `docker`/`podman`/`docker compose` `run` and `exec`, `kubectl exec --`, `bash`/`sh`/`zsh -c` (also `-lc`, `-ec`), `ssh host '...'` and `heroku run`, and applies shell quote removal first (`down''grade` is `downgrade`). It parses the command, so quoted text, comments, `echo`, `grep` patterns, commit messages, `--help` and offline `--sql` runs never trigger it. Advisory on `alembic stamp`. | No. Default mode `advise`: a note in context, the command runs. It asks or refuses only if you set `guard_mode` to `ask` or `deny`. |
 
 A FastAPI project, for the bash guard, is a `fastapi` dependency in `pyproject.toml`, `requirements*.txt`, `requirements/*.txt`, `Pipfile`, `setup.cfg` or `setup.py`, found walking up from the working directory (or a `cd` target in the command), or up to two levels below `CLAUDE_PROJECT_DIR`. Hooks fail open: bad input, a missing Python or an internal error lets the tool call through.
 
@@ -77,9 +77,10 @@ A FastAPI project, for the bash guard, is a `fastapi` dependency in `pyproject.t
 
 | Setting | Where | Effect |
 |---|---|---|
-| `destructive_guard` (boolean, default `true`) | plugin option, set in `/config` or when enabling the plugin | `false` turns off the bash guard's confirmation prompts. Advisories stay on. |
-| `ALLOW_FASTAPI_DESTRUCTIVE=1` | environment of the Claude Code process, set before launching it | Same as `destructive_guard: false`. Kept for users of the 0.4 token. Writing the name inside a command no longer does anything. |
-| `.claude/fastapi.local.json` | project root, created by `/fastapi:scaffold` only if you agree | Caches detected non-secret inputs (`appEntrypoint`, `routersDir`, `orm`, `asyncStack`, `migrationTool`, `settingsModule`, `testClient`, `runPrefix`, `localPackages`, `authModel`, `dbBackend`). The schema is in `commands/scaffold.md`. The legacy `.fastapi-kit.local.json` is still read. Add either to `.gitignore`. |
+| `guard_mode` (string, default `advise`) | plugin option, set in `/config` or when enabling the plugin | How the bash guard treats a destructive command: `advise` (a note, the command runs), `ask` (you confirm first), `deny` (refused), `off`. An unrecognised value means `advise`. Replaces the removed `destructive_guard` option. The guard's other advisories appear in every mode. |
+| `FASTAPI_GUARD_MODE` | environment of the Claude Code process, set before launching it | Same values as `guard_mode`; beats the option. |
+| `ALLOW_FASTAPI_DESTRUCTIVE=1` | environment of the Claude Code process, set before launching it | Legacy: same as `guard_mode` `off`. Writing the name inside a command does nothing. |
+| `.claude/fastapi.local.json` | project root, created by `/fastapi:scaffold` | Caches detected non-secret inputs (`appEntrypoint`, `routersDir`, `orm`, `asyncStack`, `migrationTool`, `settingsModule`, `testClient`, `runPrefix`, `localPackages`, `authModel`, `dbBackend`). The schema is in `commands/scaffold.md`. The legacy `.fastapi-kit.local.json` is still read. Add either to `.gitignore`. |
 
 ## Platform support
 
@@ -104,7 +105,7 @@ A FastAPI project, for the bash guard, is a `fastapi` dependency in `pyproject.t
 - The bash guard sees only the command text. It cannot see SQL inside a file passed with `psql -f`, a script, an alias, a shell variable or arguments fed through `xargs`, and it does not stop `alembic downgrade <rev>` chains or `metadata.drop_all()` run from Python.
 - The async check runs on the text being written; an Edit hunk that does not contain its enclosing `async def` cannot be judged, and one that does not parse falls back to a file-level check.
 - The CORS check sees literal lists only; origins held in a variable are not checked.
-- The plugin never runs `alembic upgrade` or a destructive command on its own; the commands stop for review by design.
+- The plugin runs `alembic upgrade` only through `/fastapi:migrate --apply`, after reviewing the revision, and runs no destructive command on its own.
 - Security review is defensive: it describes vulnerabilities and fixes, never working exploits.
 - Optional companions: if `agent-safety-guards` is installed, its `test-scope` skill and hook add stricter test-tier rules; `/fastapi:test` works the same without it.
 

@@ -108,7 +108,7 @@ pytest selectors for each tier:
 | T0 | `python -m py_compile` on changed files; a schema/migration check when models changed |
 | T1 | `pytest tests/api/test_orders.py::test_create_rejects_negative` or `-k "orders and create"` |
 | T2 | the test package of each changed area (`pytest tests/api/orders/`), widened to the packages that import a changed model, dependency, settings or `conftest.py` |
-| T3 | Everything: **only when the user asks, or in CI** (with agent-safety-guards installed, its hook may want `FULL_SUITE=1` in the command). Postgres-parity runs belong in CI (see Backend parity) |
+| T3 | Everything: **only when the user asks, or in CI** (with agent-safety-guards installed, its hook notes a whole-suite run; `FULL_SUITE=1` in the command marks it as intended). Postgres-parity runs belong in CI (see Backend parity) |
 
 - After a red run: `pytest --lf --lfnf=none -x`, then the whole T1 set.
 - A path or `-k` that collects nothing reports "no tests ran" (exit 5). That is a failed

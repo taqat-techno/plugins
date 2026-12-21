@@ -3,8 +3,9 @@ Behavioral tests for the FastAPI plugin hooks.
 
 Each hook is invoked as a subprocess with a PreToolUse/SessionStart JSON payload on
 stdin (exactly as Claude Code calls it). We assert on the exit code and the JSON on
-stdout: `permissionDecision: "ask"` for destructive commands, `additionalContext`
-for advisories, and nothing at all when the hook has nothing to say.
+stdout: by default (guard mode advise) `additionalContext` that flags a destructive
+command and never decides; `permissionDecision` only in the opt-in ask/deny modes;
+`additionalContext` for advisories, and nothing at all when the hook has nothing to say.
 
 Environment variables that change the guard's mode are pinned in every run.
 
@@ -21,6 +22,7 @@ import pytest
 
 HOOKS_DIR = Path(__file__).resolve().parent.parent / "hooks"
 _MODE_VARS = ("CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_OPTION_DESTRUCTIVE_GUARD",
+              "CLAUDE_PLUGIN_OPTION_GUARD_MODE", "FASTAPI_GUARD_MODE",
               "ALLOW_FASTAPI_DESTRUCTIVE", "HOOKLIB_DEBUG")
 # Built from parts so that this file's own text never trips a live guard.
 DOWN_BASE = "downgrade " + "base"
@@ -50,6 +52,12 @@ def advice(out):
     assert h["hookEventName"] == "PreToolUse"
     assert "permissionDecision" not in h
     return h["additionalContext"]
+
+
+def flagged(out):
+    """True when the default (advise) mode flagged the command: context, no decision."""
+    text = advice(out)
+    return "irreversible" in text
 
 
 @pytest.fixture
@@ -206,11 +214,10 @@ SILENT_WRAPPED = [
 
 class TestBashGuard:
     @pytest.mark.parametrize("cmd", ASKED)
-    def test_destructive_asks_the_user(self, cmd, fastapi_project):
+    def test_destructive_is_flagged_by_default(self, cmd, fastapi_project):
         code, out, err = run_hook("pre_bash_guard.py", bash(cmd, fastapi_project))
-        assert code == 0, f"the guard asks, it never exits 2: {cmd}"
-        h = hso(out)
-        assert h.get("permissionDecision") == "ask", f"expected ask for: {cmd!r}"
+        assert code == 0, f"the guard never exits 2: {cmd}"
+        assert flagged(out), f"expected a flag for: {cmd!r}"
         assert err.strip() == ""
 
     @pytest.mark.parametrize("cmd", ASKED)
@@ -224,7 +231,7 @@ class TestBashGuard:
     def test_in_command_token_no_longer_bypasses(self, cmd, fastapi_project):
         for variant in (cmd + " # ALLOW_FASTAPI_DESTRUCTIVE", "ALLOW_FASTAPI_DESTRUCTIVE=1 " + cmd):
             _, out, _ = run_hook("pre_bash_guard.py", bash(variant, fastapi_project))
-            assert hso(out).get("permissionDecision") == "ask", variant
+            assert flagged(out), variant
 
     @pytest.mark.parametrize("cmd", SILENT)
     def test_harmless_commands_are_silent(self, cmd, fastapi_project):
@@ -233,10 +240,10 @@ class TestBashGuard:
         assert out.strip() == "" and err.strip() == "", f"expected silence for: {cmd!r}"
 
     @pytest.mark.parametrize("cmd", ASKED_WRAPPED)
-    def test_wrapped_and_quote_split_forms_ask(self, cmd, fastapi_project):
+    def test_wrapped_and_quote_split_forms_are_flagged(self, cmd, fastapi_project):
         code, out, err = run_hook("pre_bash_guard.py", bash(cmd, fastapi_project))
         assert code == 0 and err.strip() == ""
-        assert hso(out).get("permissionDecision") == "ask", f"expected ask for: {cmd!r}"
+        assert flagged(out), f"expected a flag for: {cmd!r}"
 
     @pytest.mark.parametrize("cmd", SILENT_WRAPPED)
     def test_wrapped_harmless_forms_are_silent(self, cmd, fastapi_project):
@@ -272,7 +279,7 @@ class TestBashGuard:
         (tmp_path / "requirements").mkdir()
         (tmp_path / "requirements" / "base.txt").write_text("FastAPI[standard]==0.115\n")
         _, out, _ = run_hook("pre_bash_guard.py", bash("dropdb mydb", tmp_path), cwd=tmp_path)
-        assert hso(out).get("permissionDecision") == "ask"
+        assert flagged(out)
 
     def test_project_dir_with_nested_service_counts(self, tmp_path):
         (tmp_path / "api").mkdir()
@@ -281,14 +288,42 @@ class TestBashGuard:
         other.mkdir()
         _, out, _ = run_hook("pre_bash_guard.py", bash("dropdb mydb", other), cwd=other,
                              env_extra={"CLAUDE_PROJECT_DIR": str(tmp_path)})
-        assert hso(out).get("permissionDecision") == "ask"
+        assert flagged(out)
 
-    @pytest.mark.parametrize("env", [{"CLAUDE_PLUGIN_OPTION_DESTRUCTIVE_GUARD": "false"},
+    @pytest.mark.parametrize("env", [{"FASTAPI_GUARD_MODE": "off"},
+                                     {"CLAUDE_PLUGIN_OPTION_GUARD_MODE": "off"},
                                      {"ALLOW_FASTAPI_DESTRUCTIVE": "1"}])
-    def test_user_opt_out_from_the_hook_environment(self, env, fastapi_project):
+    def test_user_turns_the_guard_off_from_the_hook_environment(self, env, fastapi_project):
         code, out, _ = run_hook("pre_bash_guard.py", bash("dropdb mydb", fastapi_project),
                                 env_extra=env)
         assert code == 0 and out.strip() == ""
+
+    @pytest.mark.parametrize("env, decision", [
+        ({"FASTAPI_GUARD_MODE": "ask"}, "ask"),
+        ({"CLAUDE_PLUGIN_OPTION_GUARD_MODE": "ask"}, "ask"),
+        ({"FASTAPI_GUARD_MODE": "deny"}, "deny"),
+        ({"FASTAPI_GUARD_MODE": "enforce"}, "deny"),
+        ({"FASTAPI_GUARD_MODE": "deny", "CLAUDE_PLUGIN_OPTION_GUARD_MODE": "ask"}, "deny"),
+    ])
+    def test_opt_in_modes_decide(self, env, decision, fastapi_project):
+        code, out, err = run_hook("pre_bash_guard.py", bash("dropdb mydb", fastapi_project),
+                                  env_extra=env)
+        assert code == 0 and err.strip() == ""
+        h = hso(out)
+        assert h.get("permissionDecision") == decision
+        assert "irreversible" in h.get("permissionDecisionReason", "")
+
+    @pytest.mark.parametrize("value", ["bogus", "", "true"])
+    def test_unrecognised_mode_falls_back_to_advise(self, value, fastapi_project):
+        _, out, _ = run_hook("pre_bash_guard.py", bash("dropdb mydb", fastapi_project),
+                             env_extra={"FASTAPI_GUARD_MODE": value,
+                                        "CLAUDE_PLUGIN_OPTION_GUARD_MODE": value})
+        assert flagged(out)
+
+    def test_removed_destructive_guard_option_no_longer_silences(self, fastapi_project):
+        _, out, _ = run_hook("pre_bash_guard.py", bash("dropdb mydb", fastapi_project),
+                             env_extra={"CLAUDE_PLUGIN_OPTION_DESTRUCTIVE_GUARD": "false"})
+        assert flagged(out)
 
     def test_alembic_stamp_is_advisory(self, fastapi_project):
         code, out, _ = run_hook("pre_bash_guard.py", bash("alembic stamp head", fastapi_project))

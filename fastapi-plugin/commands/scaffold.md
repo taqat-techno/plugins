@@ -1,5 +1,5 @@
 ---
-description: Scaffold a FastAPI resource surface (SQLAlchemy/SQLModel model + Pydantic Create/Read/Update schemas + APIRouter with CRUD + an Alembic revision through the gate + tests) applying the fastapi plugin's skill set. Plans the file diff and waits for approval before writing.
+description: Scaffold a FastAPI resource surface (SQLAlchemy/SQLModel model + Pydantic Create/Read/Update schemas + APIRouter with CRUD + an Alembic revision through the gate + tests) applying the fastapi plugin's skill set. Shows the planned file diff, then writes it.
 argument-hint: "[resource-name] [--crud] [--no-crud] [--async] [--sync]"
 allowed-tools: Read, Glob, Grep, Write, Edit, Bash
 ---
@@ -18,7 +18,7 @@ You are scaffolding FastAPI code that matches the project's existing conventions
 
 ## Step 0 — Load context
 
-Read `.claude/fastapi.local.json` (or the legacy `.fastapi-kit.local.json`). If absent, detect the project yourself first (read-only — don't ask the user to do it manually). You need: `appEntrypoint`, `routersDir`, `orm` (sqlalchemy/sqlmodel/none), `asyncStack` (bool), `migrationTool` (alembic?), `settingsModule`, `testClient`, `runPrefix`, base-model convention. Cache the non-secret inputs back to `.claude/fastapi.local.json` (schema below); never write a secret or a database URL into it. Ask once before creating the file. Schema (every key optional):
+Read `.claude/fastapi.local.json` (or the legacy `.fastapi-kit.local.json`). If absent, detect the project yourself first (read-only — don't ask the user to do it manually). You need: `appEntrypoint`, `routersDir`, `orm` (sqlalchemy/sqlmodel/none), `asyncStack` (bool), `migrationTool` (alembic?), `settingsModule`, `testClient`, `runPrefix`, base-model convention. Cache the non-secret inputs back to `.claude/fastapi.local.json` (schema below); never write a secret or a database URL into it. Say in the report that you wrote it. Schema (every key optional):
 
 ```json
 {
@@ -67,7 +67,7 @@ PLAN  (resource: item, async: yes, crud: yes)
   GEN     alembic/versions/xxxx_item.py        ← via autogenerate (Step 5)
 ```
 
-Tailor paths to the detected layout. **Wait for the user to approve the plan before writing.**
+Tailor paths to the detected layout. Show the plan, then write the files. The plan is there so the user can follow the work; it is not a stop.
 
 ## Step 4 — Write the code
 
