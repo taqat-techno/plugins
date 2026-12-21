@@ -1,5 +1,5 @@
 {
-  "description": "Django plugin hooks — Django/DRF version + project-layout detection at session start, an advisory guard on risky migration edits and hardcoded settings secrets, and a shell guard that asks before destructive management or database commands (Django projects only).",
+  "description": "Django plugin hooks — Django/DRF version + project-layout detection at session start, an advisory guard on risky migration edits and hardcoded settings secrets, and a shell guard that flags destructive management or database commands (advise by default; Django projects only).",
   "hooks": {
     "SessionStart": [
       {

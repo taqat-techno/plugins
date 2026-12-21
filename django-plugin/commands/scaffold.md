@@ -1,5 +1,5 @@
 ---
-description: Scaffold a Django app or a single model surface (model + admin + migration + tests, and optionally DRF serializer/viewset/urls) applying the django plugin's skill set. Plans the file diff and waits for approval before writing.
+description: Scaffold a Django app or a single model surface (model + admin + migration + tests, and optionally DRF serializer/viewset/urls) applying the django plugin's skill set. Shows the planned file diff, then writes it.
 argument-hint: "[app-name] [--model Name] [--api] [--no-api]"
 allowed-tools: Read, Glob, Grep, Write, Edit, Bash
 ---
@@ -19,7 +19,7 @@ You are scaffolding Django code that matches the project's existing conventions.
 
 Read `.claude/django.local.json` (or the legacy `.django-kit.local.json`). If absent, detect the project yourself first (read-only — don't ask the user to do it manually). You need: `managePrefix`, `localApps`, `settingsModules`, `dbBackend`, `drf.present`, `testRunner`, base-model convention.
 
-After detecting, offer once to cache these non-secret inputs in `.claude/django.local.json` so the other commands skip detection, and write it only if the user agrees. Never write a secret, a password or a database URL into it. Schema (every key optional):
+After detecting, cache these non-secret inputs in `.claude/django.local.json` so the other commands skip detection, and say in the report that you wrote it. Never write a secret, a password or a database URL into it. Schema (every key optional):
 
 ```json
 {
@@ -70,7 +70,7 @@ PLAN  (app: orders, model: Order, api: yes)
   GEN     orders/migrations/000X_order.py     ← via makemigrations (Step 5)
 ```
 
-Tailor paths to the detected layout. **Wait for the user to approve the plan before writing.**
+Tailor paths to the detected layout. Show the plan, then write the files. The plan is there so the user can follow the work; it is not a stop.
 
 ## Step 4 — Write the code
 

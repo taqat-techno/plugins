@@ -1,6 +1,6 @@
 # django-plugin
 
-![Version](https://img.shields.io/badge/version-0.6.5-blue.svg)
+![Version](https://img.shields.io/badge/version-0.7.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Status](https://img.shields.io/badge/status-beta-yellow.svg)
 
@@ -32,8 +32,8 @@ It is for developers working in any Django 4.2 LTS or newer codebase, with or wi
 
 | Command | What it does | Bare invocation |
 |---|---|---|
-| `/django:migrate [app] [--make\|--apply\|--plan\|--check]` | Migration safety gate: make, read every migration, `sqlmigrate`, check reversibility and locking, confirm the target database, then apply. Risky changes get an expand-contract plan instead. | `--check` (`makemigrations --check --dry-run`) |
-| `/django:scaffold [app] [--model Name] [--api\|--no-api]` | Scaffold an app or model surface (model, admin, migration, tests, optional DRF serializer/viewset/urls). Plans the file diff and waits for approval. | asks for the model |
+| `/django:migrate [app] [--make\|--apply\|--plan\|--check]` | Migration safety gate: make, read every migration, `sqlmigrate`, check reversibility and locking, check the target database, then apply. Risky changes get an expand-contract plan instead. | `--check` (`makemigrations --check --dry-run`) |
+| `/django:scaffold [app] [--model Name] [--api\|--no-api]` | Scaffold an app or model surface (model, admin, migration, tests, optional DRF serializer/viewset/urls). Shows the planned file diff, then writes it. | asks for the model |
 | `/django:test [app-or-path\|--all] [--keepdb] [--parallel] [--cov] [--failed]` | Runs the tests for what changed (T1, then T2), with the detected runner and test settings, and classifies failures. | tests the changed files |
 | `/django:security [app-or-path] [--deploy-only] [--deps] [--fix]` | `check --deploy` plus a code and settings audit; severity-rated findings with fixes. `--fix` applies only unambiguous low-risk fixes. Defensive only. | full audit, report only |
 
@@ -69,7 +69,7 @@ Read-only analyzers that return findings tables. Each has `tools: Read, Glob, Gr
 |---|---|---|---|
 | `session_start.py` | SessionStart (`startup`) | Finds `manage.py` in the session directory or up to two levels below it, then adds one context line: Django version, DRF, settings layout. Prints nothing outside a Django project. | No |
 | `pre_write_guard.py` | PreToolUse (`Write\|Edit\|MultiEdit`) | Advisory: hardcoded `DEBUG = True` or `ALLOWED_HOSTS = ['*']` in prod-bound settings (not `test_settings.py`, `settings/dev.py`, `settings/local.py`), hardcoded secret literals, `RunPython` without a reverse, data migrations importing real models, `fields = "__all__"` in serializers. | No |
-| `pre_bash_guard.py` | PreToolUse (`Bash\|PowerShell`) | In a Django project only, asks you to confirm `flush`, `sqlflush`, `reset_db` (also via `call_command` in `manage.py shell`), `migrate <app> zero`, `dropdb`, `mysqladmin drop`, and `DROP DATABASE`, `DROP SCHEMA ... CASCADE` or `TRUNCATE` sent to a SQL client or `dbshell` (argument, pipe, heredoc or `<<<` here-string). It sees through `sudo`, `env`, `nice`, `nohup`, `timeout`, `watch`, `eval`, `poetry`/`uv`/`pipenv`/`pdm run` (with their options), `docker`/`podman`/`docker compose` `run` and `exec`, `kubectl exec --`, `bash`/`sh`/`zsh -c` (also `-lc`, `-ec`), `ssh host '...'` and `heroku run`, and applies shell quote removal first (`fl''ush` is `flush`). It parses the command, so quoted text, comments, `echo`, `grep` patterns, commit messages and `--help` never trigger it. Advisory on `migrate --fake`. | Asks you (`permissionDecision: "ask"`); it never denies |
+| `pre_bash_guard.py` | PreToolUse (`Bash\|PowerShell`) | In a Django project only, flags `flush`, `sqlflush`, `reset_db` (also via `call_command` in `manage.py shell`), `migrate <app> zero`, `dropdb`, `mysqladmin drop`, and `DROP DATABASE`, `DROP SCHEMA ... CASCADE` or `TRUNCATE` sent to a SQL client or `dbshell` (argument, pipe, heredoc or `<<<` here-string). It sees through `sudo`, `env`, `nice`, `nohup`, `timeout`, `watch`, `eval`, `poetry`/`uv`/`pipenv`/`pdm run` (with their options), `docker`/`podman`/`docker compose` `run` and `exec`, `kubectl exec --`, `bash`/`sh`/`zsh -c` (also `-lc`, `-ec`), `ssh host '...'` and `heroku run`, and applies shell quote removal first (`fl''ush` is `flush`). It parses the command, so quoted text, comments, `echo`, `grep` patterns, commit messages and `--help` never trigger it. Advisory on `migrate --fake`. | No. Default mode `advise`: a note in context, the command runs. It asks or refuses only if you set `guard_mode` to `ask` or `deny`. |
 
 A Django project, for the bash guard, is a `manage.py` found walking up from the working directory (or a `cd` target in the command), or up to two levels below `CLAUDE_PROJECT_DIR`. Hooks fail open: bad input, a missing Python or an internal error lets the tool call through.
 
@@ -77,9 +77,10 @@ A Django project, for the bash guard, is a `manage.py` found walking up from the
 
 | Setting | Where | Effect |
 |---|---|---|
-| `destructive_guard` (boolean, default `true`) | plugin option, set in `/config` or when enabling the plugin | `false` turns off the bash guard's confirmation prompts. Advisories stay on. |
-| `ALLOW_DJANGO_DESTRUCTIVE=1` | environment of the Claude Code process, set before launching it | Same as `destructive_guard: false`. Kept for users of the 0.4 token. Writing the name inside a command no longer does anything. |
-| `.claude/django.local.json` | project root, created by `/django:scaffold` only if you agree | Caches detected non-secret inputs (`managePrefix`, `localApps`, `settingsModules`, `dbBackend`, `drf`, `testRunner`, `baseModel`). The schema is in `commands/scaffold.md`. The legacy `.django-kit.local.json` is still read. Add either to `.gitignore`. |
+| `guard_mode` (string, default `advise`) | plugin option, set in `/config` or when enabling the plugin | How the bash guard treats a destructive command: `advise` (a note, the command runs), `ask` (you confirm first), `deny` (refused), `off`. An unrecognised value means `advise`. Replaces the removed `destructive_guard` option. The guard's other advisories appear in every mode. |
+| `DJANGO_GUARD_MODE` | environment of the Claude Code process, set before launching it | Same values as `guard_mode`; beats the option. |
+| `ALLOW_DJANGO_DESTRUCTIVE=1` | environment of the Claude Code process, set before launching it | Legacy: same as `guard_mode` `off`. Writing the name inside a command does nothing. |
+| `.claude/django.local.json` | project root, created by `/django:scaffold` | Caches detected non-secret inputs (`managePrefix`, `localApps`, `settingsModules`, `dbBackend`, `drf`, `testRunner`, `baseModel`). The schema is in `commands/scaffold.md`. The legacy `.django-kit.local.json` is still read. Add either to `.gitignore`. |
 
 ## Platform support
 
@@ -103,7 +104,7 @@ A Django project, for the bash guard, is a `manage.py` found walking up from the
 
 - The bash guard sees only the command text. It cannot see SQL inside a file passed with `psql -f`, a script, an alias, a shell variable (`C=flush; ... $C`) or arguments fed through `xargs`, and it does not see `call_command` run from `python -c` or ORM deletes in your own code.
 - The write guard sees only the new text of an Edit, so a `RunPython` whose reverse sits outside the hunk can be misjudged.
-- The plugin never runs `migrate` or a destructive command on its own; the commands stop for review by design.
+- The plugin runs `migrate` only through `/django:migrate --apply`, after reviewing the migration, and runs no destructive command on its own.
 - Security review is defensive: it describes vulnerabilities and fixes, never working exploits.
 - Optional companions: if `agent-safety-guards` is installed, its `test-scope` skill and hook add stricter test-tier rules; `/django:test` works the same without it.
 

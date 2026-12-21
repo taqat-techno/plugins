@@ -82,7 +82,7 @@ Django selectors for each tier:
 | T0 | `python -m py_compile` on changed files; `makemigrations --check --dry-run` when models changed |
 | T1 | `manage.py test orders.tests.test_services.ServiceTest.test_round --keepdb`, or pytest `orders/tests/test_services.py::test_round` |
 | T2 | `manage.py test orders --keepdb` for each changed app, plus the apps importing a changed model, migration, settings or base class |
-| T3 | Whole project: **only when the user asks, or in CI** (with agent-safety-guards installed, its hook may want `FULL_SUITE=1` in the command). Postgres-parity runs belong in CI (see Backend parity) |
+| T3 | Whole project: **only when the user asks, or in CI** (with agent-safety-guards installed, its hook notes a whole-suite run; `FULL_SUITE=1` in the command marks it as intended). Postgres-parity runs belong in CI (see Backend parity) |
 
 - After a red run, re-run only the failing labels (`--failed` / pytest `--lf`), then the
   whole T1 set.

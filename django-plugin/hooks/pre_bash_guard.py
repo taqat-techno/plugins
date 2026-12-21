@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (Bash): ask before destructive Django / database commands.
+"""PreToolUse hook (Bash): flag destructive Django / database commands.
 
 Scope: active only in a Django project, meaning a `manage.py` found walking up from
 the session cwd (or from a `cd` target in the command), or at most two directories
@@ -10,7 +10,8 @@ matches the commands that will RUN, not text inside quotes, comments, `echo`, `g
 patterns or commit messages. SQL is only inspected where it reaches a SQL client
 (`psql -c`, a heredoc, a `<<<` here-string, or a pipe into one).
 
-  ASK (permissionDecision "ask": the user confirms; the model cannot bypass it)
+  DESTRUCTIVE (guard mode: advise by default = a note in context, the command runs;
+               ask = the user confirms first; deny = refused; off = silent)
     * manage.py / django-admin / python -m django   flush | sqlflush | reset_db
     * call_command('flush' | 'reset_db') run through `manage.py shell`
     * migrate <app> zero                         (unapplies every migration of the app)
@@ -28,9 +29,10 @@ patterns or commit messages. SQL is only inspected where it reaches a SQL client
 
 `--help` / `-h` / `--version` invocations and `--plan` previews are left alone.
 
-Opt-out, for the user only: set the plugin option `destructive_guard` to false
-(`/config`), or export ALLOW_DJANGO_DESTRUCTIVE=1 before launching Claude Code. Both
-are read from the hook's own environment, which the model's commands cannot set.
+Mode, set by the user only: the plugin option `guard_mode` (`/config`), or
+DJANGO_GUARD_MODE=advise|ask|deny|off exported before launching Claude Code;
+ALLOW_DJANGO_DESTRUCTIVE=1 (the legacy opt-out) means off. All are read from the hook's own
+environment, which the model's commands cannot set. An unrecognised value means advise.
 Fails open on any parse error or unexpected input.
 """
 import os
@@ -567,11 +569,13 @@ def in_django_project(payload, cds=()):
     return any(_has_marker_below(r) for r in roots if r and os.path.isdir(r))
 
 
-def guard_disabled():
-    opt = os.environ.get("CLAUDE_PLUGIN_OPTION_DESTRUCTIVE_GUARD", "").strip().lower()
-    if opt in ("false", "0", "no", "off"):
-        return True
-    return os.environ.get("ALLOW_DJANGO_DESTRUCTIVE", "").strip().lower() in ("1", "true", "yes")
+def mode():
+    """The guard mode: DJANGO_GUARD_MODE; else ALLOW_DJANGO_DESTRUCTIVE=1 (the legacy opt-out)
+    means off; else the plugin option guard_mode, then advise."""
+    if not hooklib.norm_mode(os.environ.get("DJANGO_GUARD_MODE")) and \
+            os.environ.get("ALLOW_DJANGO_DESTRUCTIVE", "").strip().lower() in ("1", "true", "yes", "on"):
+        return "off"
+    return hooklib.guard_mode(env="DJANGO_GUARD_MODE")
 
 
 # --------------------------------------------------------------------------- main
@@ -594,15 +598,20 @@ def main():
         return 0  # unbalanced quotes: the shell would refuse it too
     if not found or not in_django_project(payload, cds):
         return 0
-    asks = [text for kind, text in found if kind == "ask"]
-    if asks and not guard_disabled():
-        hooklib.ask("[django] " + "; ".join(dict.fromkeys(asks)) + ". This is irreversible "
-                    "and has no undo. Confirm a current backup (pg_dump, a fixture dump or "
-                    "a snapshot) and that this is the intended database before approving.")
+    risky = [text for kind, text in found if kind == "ask"]
+    advice = list(dict.fromkeys(text for kind, text in found if kind == "advise"))
+    applied = mode()
+    if risky and applied != "off":
+        reason = ("[django] " + "; ".join(dict.fromkeys(risky)) + ". This is irreversible and "
+                  "has no undo: check that a current backup exists (pg_dump, a fixture dump "
+                  "or a snapshot) and that this is the intended database.")
+        if applied == "advise":
+            hooklib.context("PreToolUse", "\n".join([reason] + advice))
+        else:
+            hooklib.gate(reason, mode=applied)
         return 0
-    advice = [text for kind, text in found if kind == "advise"]
     if advice:
-        hooklib.context("PreToolUse", "\n".join(dict.fromkeys(advice)))
+        hooklib.context("PreToolUse", "\n".join(advice))
     return 0
 
 

@@ -3,8 +3,9 @@ Behavioral tests for the Django plugin hooks.
 
 Each hook is invoked as a subprocess with a PreToolUse/SessionStart JSON payload on
 stdin (exactly as Claude Code calls it). We assert on the exit code and the JSON on
-stdout: `permissionDecision: "ask"` for destructive commands, `additionalContext`
-for advisories, and nothing at all when the hook has nothing to say.
+stdout: by default (guard mode advise) `additionalContext` that flags a destructive
+command and never decides; `permissionDecision` only in the opt-in ask/deny modes;
+`additionalContext` for advisories, and nothing at all when the hook has nothing to say.
 
 Environment variables that change the guard's mode are pinned in every run.
 
@@ -21,6 +22,7 @@ import pytest
 
 HOOKS_DIR = Path(__file__).resolve().parent.parent / "hooks"
 _MODE_VARS = ("CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_OPTION_DESTRUCTIVE_GUARD",
+              "CLAUDE_PLUGIN_OPTION_GUARD_MODE", "DJANGO_GUARD_MODE",
               "ALLOW_DJANGO_DESTRUCTIVE", "HOOKLIB_DEBUG")
 # Built from parts so that this file's own text never trips a live guard.
 FLUSH = "fl" + "ush"
@@ -50,6 +52,12 @@ def advice(out):
     assert h["hookEventName"] == "PreToolUse"
     assert "permissionDecision" not in h
     return h["additionalContext"]
+
+
+def flagged(out):
+    """True when the default (advise) mode flagged the command: context, no decision."""
+    text = advice(out)
+    return "irreversible" in text
 
 
 @pytest.fixture
@@ -215,12 +223,10 @@ SILENT_WRAPPED = [
 
 class TestBashGuard:
     @pytest.mark.parametrize("cmd", ASKED)
-    def test_destructive_asks_the_user(self, cmd, django_project):
+    def test_destructive_is_flagged_by_default(self, cmd, django_project):
         code, out, err = run_hook("pre_bash_guard.py", bash(cmd, django_project))
-        assert code == 0, f"the guard asks, it never exits 2: {cmd}"
-        h = hso(out)
-        assert h.get("permissionDecision") == "ask", f"expected ask for: {cmd!r}"
-        assert h["hookEventName"] == "PreToolUse"
+        assert code == 0, f"the guard never exits 2: {cmd}"
+        assert flagged(out), f"expected a flag for: {cmd!r}"
         assert err.strip() == ""
 
     @pytest.mark.parametrize("cmd", ASKED)
@@ -234,7 +240,7 @@ class TestBashGuard:
     def test_in_command_token_no_longer_bypasses(self, cmd, django_project):
         for variant in (cmd + " # ALLOW_DJANGO_DESTRUCTIVE", "ALLOW_DJANGO_DESTRUCTIVE=1 " + cmd):
             _, out, _ = run_hook("pre_bash_guard.py", bash(variant, django_project))
-            assert hso(out).get("permissionDecision") == "ask", variant
+            assert flagged(out), variant
 
     @pytest.mark.parametrize("cmd", SILENT)
     def test_harmless_commands_are_silent(self, cmd, django_project):
@@ -243,10 +249,10 @@ class TestBashGuard:
         assert out.strip() == "" and err.strip() == "", f"expected silence for: {cmd!r}"
 
     @pytest.mark.parametrize("cmd", ASKED_WRAPPED)
-    def test_wrapped_and_quote_split_forms_ask(self, cmd, django_project):
+    def test_wrapped_and_quote_split_forms_are_flagged(self, cmd, django_project):
         code, out, err = run_hook("pre_bash_guard.py", bash(cmd, django_project))
         assert code == 0 and err.strip() == ""
-        assert hso(out).get("permissionDecision") == "ask", f"expected ask for: {cmd!r}"
+        assert flagged(out), f"expected a flag for: {cmd!r}"
 
     @pytest.mark.parametrize("cmd", SILENT_WRAPPED)
     def test_wrapped_harmless_forms_are_silent(self, cmd, django_project):
@@ -284,20 +290,48 @@ class TestBashGuard:
         (tmp_path / "backend" / "manage.py").write_text("# manage\n")
         _, out, _ = run_hook("pre_bash_guard.py", bash("dropdb mydb", plain_dir), cwd=plain_dir,
                              env_extra={"CLAUDE_PROJECT_DIR": str(tmp_path)})
-        assert hso(out).get("permissionDecision") == "ask"
+        assert flagged(out)
 
     def test_walks_up_from_a_subdirectory(self, django_project):
         sub = django_project / "orders" / "tests"
         sub.mkdir(parents=True)
         _, out, _ = run_hook("pre_bash_guard.py", bash("dropdb mydb", sub), cwd=sub)
-        assert hso(out).get("permissionDecision") == "ask"
+        assert flagged(out)
 
-    @pytest.mark.parametrize("env", [{"CLAUDE_PLUGIN_OPTION_DESTRUCTIVE_GUARD": "false"},
+    @pytest.mark.parametrize("env", [{"DJANGO_GUARD_MODE": "off"},
+                                     {"CLAUDE_PLUGIN_OPTION_GUARD_MODE": "off"},
                                      {"ALLOW_DJANGO_DESTRUCTIVE": "1"}])
-    def test_user_opt_out_from_the_hook_environment(self, env, django_project):
+    def test_user_turns_the_guard_off_from_the_hook_environment(self, env, django_project):
         code, out, _ = run_hook("pre_bash_guard.py", bash("dropdb mydb", django_project),
                                 env_extra=env)
         assert code == 0 and out.strip() == ""
+
+    @pytest.mark.parametrize("env, decision", [
+        ({"DJANGO_GUARD_MODE": "ask"}, "ask"),
+        ({"CLAUDE_PLUGIN_OPTION_GUARD_MODE": "ask"}, "ask"),
+        ({"DJANGO_GUARD_MODE": "deny"}, "deny"),
+        ({"DJANGO_GUARD_MODE": "enforce"}, "deny"),
+        ({"DJANGO_GUARD_MODE": "deny", "CLAUDE_PLUGIN_OPTION_GUARD_MODE": "ask"}, "deny"),
+    ])
+    def test_opt_in_modes_decide(self, env, decision, django_project):
+        code, out, err = run_hook("pre_bash_guard.py", bash("dropdb mydb", django_project),
+                                  env_extra=env)
+        assert code == 0 and err.strip() == ""
+        h = hso(out)
+        assert h.get("permissionDecision") == decision
+        assert "irreversible" in h.get("permissionDecisionReason", "")
+
+    @pytest.mark.parametrize("value", ["bogus", "", "true"])
+    def test_unrecognised_mode_falls_back_to_advise(self, value, django_project):
+        _, out, _ = run_hook("pre_bash_guard.py", bash("dropdb mydb", django_project),
+                             env_extra={"DJANGO_GUARD_MODE": value,
+                                        "CLAUDE_PLUGIN_OPTION_GUARD_MODE": value})
+        assert flagged(out)
+
+    def test_removed_destructive_guard_option_no_longer_silences(self, django_project):
+        _, out, _ = run_hook("pre_bash_guard.py", bash("dropdb mydb", django_project),
+                             env_extra={"CLAUDE_PLUGIN_OPTION_DESTRUCTIVE_GUARD": "false"})
+        assert flagged(out)
 
     def test_migrate_fake_is_advisory(self, django_project):
         code, out, _ = run_hook("pre_bash_guard.py",

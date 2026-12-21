@@ -67,13 +67,13 @@ def test_plugin_json_valid():
 def test_user_config_is_strict_and_minimal():
     allowed = {"type", "title", "description", "required", "default", "sensitive", "min", "max"}
     options = MANIFEST.get("userConfig", {})
-    assert "destructive_guard" in options
+    assert "guard_mode" in options and "destructive_guard" not in options
     for key, spec in options.items():
         assert re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", key)
         assert set(spec) <= allowed, f"{key}: unsupported keys {set(spec) - allowed}"
         assert {"type", "title", "description"} <= set(spec)
-    assert options["destructive_guard"]["type"] == "boolean"
-    assert options["destructive_guard"]["default"] is True
+    assert options["guard_mode"]["type"] == "string"
+    assert options["guard_mode"]["default"] == "advise"
 
 
 def test_readme_badge_matches_version():
@@ -142,7 +142,9 @@ def test_hooks_use_the_vendored_runtime_and_no_override_token():
     for script in HOOKS_DIR.glob("*.py"):
         text = script.read_text(encoding="utf-8")
         assert "import hooklib" in text, script.name
-        assert "sys.exit(2)" not in text, f"{script.name}: guards ask, they do not exit 2"
+        assert "sys.exit(2)" not in text, f"{script.name}: guards never exit 2"
+        assert "hooklib.ask(" not in text and "hooklib.deny(" not in text, \
+            f"{script.name}: decisions go through hooklib.gate()"
         assert "re-run with" not in text.lower()
 
 
