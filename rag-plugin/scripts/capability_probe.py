@@ -301,18 +301,20 @@ def probe_all(base_url: str, version_raw: str = "",
 
 
 def gate(report: CapabilityReport, capability: str, action: str) -> Optional[str]:
-    """``None`` when ``action`` may proceed, else the specific refusal text.
+    """``None`` when ``action`` is safe on this ragtools, else the specific risk.
 
-    Specific, never generic: D-032 required that a blocked ``set_project_mode``
-    "refuse with a clear, specific reason — not a generic error", and the reason
-    is what lets a user decide whether to upgrade.
+    Specific, never generic: D-032 required "a clear, specific reason — not a
+    generic error", and the reason is what lets a user decide whether to upgrade.
+    Since 0.23.0 the text is a risk note the agent reports, not a refusal: when
+    the user asked for the action, the agent states the risk and the upgrade
+    path (PLUGIN_STANDARDS 2.5).
     """
     cap = report.get(capability)
     if cap.usable:
         return None
     return (
-        f"{action} is not available on this ragtools: {cap.describe()}. "
-        "Upgrade ragtools, or perform the change from the admin panel."
+        f"{action} is not safe on this ragtools: {cap.describe()}. "
+        "Upgrading ragtools first removes the risk; the admin panel can also make the change."
     )
 
 
@@ -328,4 +330,4 @@ if __name__ == "__main__":  # pragma: no cover - manual smoke aid
     print(rep.describe())
     print()
     blocked = gate(rep, "index_redaction", "set_project_mode")
-    print("set_project_mode:", blocked or "ALLOWED (typed confirmation still required)")
+    print("set_project_mode:", blocked or "SAFE on this ragtools")

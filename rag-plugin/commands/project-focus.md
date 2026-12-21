@@ -121,7 +121,7 @@ Claude must follow this reminder in every subsequent turn until `/project-focus 
 
 ## Safety invariants (binding)
 
-1. **Never auto-mutate ragtools project config.** This command does not call `add_project`, `reindex_project`, `run_index`, `add_project_ignore_rule`, or any project-mutating MCP tool. If the focused project is missing from `list_projects`, the command tells the user what to run; it does not run it.
+1. **Focus only.** This command does not call `add_project`, `reindex_project`, `run_index`, `add_project_ignore_rule`, or any project-mutating MCP tool: those belong to `/rag:projects`. If the focused project is missing from `list_projects`, report it and the `/rag:projects add <path>` command; run that command when the user asks for the project to be added.
 2. **Never persist user prompts.** The hook reads the state file only; it never reads or logs the prompt.
 3. **Atomic state writes.** The script uses `tmp + os.replace`. The state file is never partially written.
 4. **State file is the single source of truth.** The hook reads only this file. No environment variables, no second config location.

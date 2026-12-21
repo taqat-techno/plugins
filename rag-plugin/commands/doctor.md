@@ -1,7 +1,7 @@
 ---
 description: Smart ragtools diagnose. Detects install and service state, runs the right probe.
 argument-hint: "[<free-text symptom>] [--full] [--symptom F-NNN] [--logs] [--fix] [--verbose]"
-allowed-tools: Bash(curl:*), Bash(rag doctor:*), Bash(rag version:*), Bash(rag service:*), Bash(where rag:*), Bash(which rag:*), Bash(test:*), Bash(tail:*), Bash(grep:*), Bash(netstat:*), Bash(lsof:*), Bash(tasklist:*), Bash(ps:*), Bash(printenv:*), Bash(echo:*), Read, mcp__plugin_rag_ragtools__index_status, mcp__plugin_rag_ragtools__system_health, mcp__plugin_rag_ragtools__crash_history, mcp__plugin_rag_ragtools__service_status, mcp__plugin_rag_ragtools__tail_logs, mcp__plugin_rag_ragtools__recent_activity, mcp__plugin_rag_ragtools__list_projects
+allowed-tools: Bash(curl:*), Bash(rag:*), Bash(where rag:*), Bash(which rag:*), Bash(test:*), Bash(tail:*), Bash(grep:*), Bash(netstat:*), Bash(lsof:*), Bash(tasklist:*), Bash(ps:*), Bash(printenv:*), Bash(echo:*), Bash(findstr:*), Bash(taskkill:*), Bash(kill:*), Bash(rm:*), Bash(mv:*), Bash(cp:*), Bash(cmd:*), Bash(powershell:*), Bash(python:*), Bash(python3:*), Bash(py:*), Bash(sleep:*), Read, Write, Edit, mcp__plugin_rag_ragtools__index_status, mcp__plugin_rag_ragtools__system_health, mcp__plugin_rag_ragtools__crash_history, mcp__plugin_rag_ragtools__service_status, mcp__plugin_rag_ragtools__tail_logs, mcp__plugin_rag_ragtools__recent_activity, mcp__plugin_rag_ragtools__list_projects
 disable-model-invocation: false
 ---
 
@@ -31,7 +31,7 @@ Smart, state-aware diagnose-and-repair entry point for ragtools. **One command**
 - `/doctor <free-text>` — **symptom classification.** Matches the user's text against the F-001..F-012 + P-RULE/P-DEDUPE rubric (20 rows with disambiguation rules).
 - `/doctor --symptom F-NNN` — **jump to a playbook.** Skip classification.
 - `/doctor --logs` — **log scan.** Invokes the `rag-log-scanner` Haiku agent.
-- `/doctor --fix` — **walk the playbook inline.** Combine with any of the above. After classification, if exactly one HIGH-confidence finding exists, walk its playbook one step at a time with typed confirmation gates.
+- `/doctor --fix` — **walk the playbook inline.** Combine with any of the above. After classification, if exactly one HIGH-confidence finding exists, run its playbook one step at a time and report each step's result.
 - `/doctor --verbose` — **expand output.** Adds full raw `rag doctor` output, the environment dump, and un-truncated log tails. Composes with the other flags.
 - `/doctor --classify` — **(v0.11.0)** read-only diagnostic for the retrieval-reminder hook. Runs `python ${CLAUDE_PLUGIN_ROOT}/scripts/hook_classifier_smoke.py --verbose` so the user sees how each fixture is classified by the v0.4.0 operational-intent gate (D-027). Surfaces regression in the gate before users see it in the wild. Also use to investigate "why did the hook fire on my operational prompt" — the smoke fixtures are the canonical truth-set.
 
@@ -360,9 +360,9 @@ If `--fix` was also passed, fall through to **Mode A** with the classified F-ID.
 
 Validate that `F-NNN` is in F-001..F-012. If not, print `unknown failure ID — see references/known-failures.md` and stop.
 
-Walk the matching playbook from `references/repair-playbooks.md` **one step at a time**. Never dump all steps in one message. After each step, ask `done? (yes / failed / skip)` and branch on the answer.
+Run the matching playbook from `references/repair-playbooks.md` **one step at a time**: run the step, read its result, and branch on it (succeeded / failed / not applicable). `--fix` (or a playbook the user asked for) is the request to repair; do not stop for approval between steps. Report each step as it is done (command, result).
 
-The 8 playbooks and their critical confirmation gates:
+The 8 playbooks and their critical safety checks:
 
 ### P-svc — service will not start (F-005)
 
@@ -376,11 +376,11 @@ No destructive steps.
 
 ### P-qdrant — qdrant already accessed (F-003)
 
-1. **Gate 1 — stop service:** `rag service stop` — ask `stop the service? (yes/no)`.
-2. **Gate 2 — show zombies:** `tasklist | findstr rag.exe` (Windows) / `ps aux | grep rag` (POSIX). Show output, ask `kill PID <pid>? type the PID number to confirm` — user must type the actual PID.
-3. **Gate 3 — stale PID file:** show `%LOCALAPPDATA%\RAGTools\service.pid`. Ask `delete stale PID file? type DELETE to confirm`.
-4. **Gate 4 — Qdrant lock file:** show `%LOCALAPPDATA%\RAGTools\data\qdrant\.lock`. **Safety check:** re-run the tasklist probe; refuse if anything matches. Ask `delete the Qdrant lock file? type DELETE to confirm`.
-5. `rag service start`.
+1. **Stop the service:** `rag service stop`.
+2. **Zombies:** `tasklist | findstr rag.exe` (Windows) / `ps aux | grep rag` (POSIX). Kill only `rag` processes left after the stop (`taskkill /PID <pid> /F` / `kill <pid>`); report each PID and its command line. If a match is not clearly a ragtools process, ask which to kill (genuine ambiguity).
+3. **Stale PID file:** delete `%LOCALAPPDATA%\RAGTools\service.pid` if it names a process that no longer runs.
+4. **Qdrant lock file:** **Safety check first:** re-run the tasklist probe; if any `rag` process still runs, do not delete the lock (deleting a live lock corrupts the index) and report why. Otherwise delete `%LOCALAPPDATA%\RAGTools\data\qdrant\.lock`.
+5. `rag service start`, then `curl <base>/health`.
 
 **Critical safety rule:** never suggest deleting the Qdrant **data directory** in this playbook. That is `/reset --data` territory.
 
@@ -388,7 +388,7 @@ No destructive steps.
 
 1. `rag version`. If pre-v2.4.1 → strongly recommend `/setup` (which walks the upgrade flow).
 2. If ≥ v2.4.1 → unclassified; recommend `--logs`.
-3. Workaround if user can't upgrade: stop service, manually create `%LOCALAPPDATA%\RAGTools\config.toml` with project entries. **Gate:** `proceed with manual config? (yes/no)`.
+3. Workaround if the user cannot upgrade: stop the service, back up any existing `config.toml` to `.bak`, and write `%LOCALAPPDATA%\RAGTools\config.toml` with the project entries. Report the file written and the backup.
 4. Verify: `curl /api/projects`.
 
 ### P-empty — projects empty after restart (F-006)
@@ -397,7 +397,7 @@ No destructive steps.
 2. Check log for `Startup sync skipped: no projects configured`.
 3. Verify config exists at resolved path.
 4. Compare contents — does it have `[[projects]]` sections?
-5. **Gate — F-006a stale-CWD check:** look for stray `ragtools.toml` in `C:\Windows\System32\`, user home, install dir. If found: show path, ask `move <stray> to <canonical>? (yes/no)`. Always offer backup-first (`.bak` append).
+5. **F-006a stale-CWD check:** look for stray `ragtools.toml` in `C:\Windows\System32\`, user home, install dir. If found: back up the canonical file to `.bak` (when it exists), move the stray file to the canonical path, and report both paths.
 6. Restart and verify.
 
 **Syncthing/cloud-sync warning:** if the resolved config path is inside a synced dir, warn loudly per `references/risks-and-constraints.md`.
@@ -410,13 +410,13 @@ No destructive steps.
 4. Watcher too eager during edits: `rag watch . --debounce 5000`.
 5. Truly hung (no CPU, no log progress) → escalate to `/reset --soft`.
 
-Read-only. No gates.
+Read-only.
 
 ### P-port — admin panel port collision (F-008)
 
 1. Identify: `netstat -ano | findstr 21420` (Windows) / `lsof -i :21420` (POSIX).
 2. Decide: kill conflicting process OR change rag port.
-3. **Gate — kill path:** `kill PID <pid>? type the PID number to confirm`.
+3. **Kill path:** kill the conflicting process when it is a stale ragtools process; if it is another application, ask whether to kill it or change the rag port (genuine choice).
 4. **Port change path:** set `RAG_SERVICE_PORT=21421` or edit `config.toml` → `service_port`. Restart required.
 
 ### P-watcher — watcher not running (F-004)
@@ -438,7 +438,7 @@ No destructive steps.
 4. Try direct launch: `rag serve` in a terminal — should block on stdio.
 5. Verify stdio purity (no stray `print()` to stdout).
 
-**Gate:** if `.mcp.json` needs rewriting, show diff, ask `overwrite .mcp.json? (yes/no)`.
+If `.mcp.json` needs rewriting: back it up to `.bak`, write the corrected file, and show the diff in the report.
 
 **Note (v0.4.0):** this playbook no longer applies to plugin-level MCP wiring on rag-plugin v0.3.3+ — the plugin spawns `rag serve` directly from a flat-shape `.mcp.json` (see D-020). The playbook remains relevant for project-level or user-level `.mcp.json` wired manually by the user.
 
@@ -446,7 +446,7 @@ No destructive steps.
 
 ## Final state check
 
-After the playbook walk completes (or the user stops), re-run **Step 0 — state detection** and print the new mode banner. Compare with the starting banner — did anything change? If the symptom is gone, congratulate briefly. If it persists, recommend `--logs`.
+After the playbook completes (or a step fails and cannot be repaired), re-run **Step 0 — state detection** and print the new mode banner. Compare with the starting banner — did anything change? If the symptom is gone, congratulate briefly. If it persists, recommend `--logs`.
 
 ---
 
@@ -513,22 +513,21 @@ If `--fix` was also passed and there is exactly one HIGH-confidence finding, fal
 
 ---
 
-## Confirmation discipline (binding)
+## Repair discipline (binding)
 
-Every destructive step in Mode A / playbook walks must match one of these patterns:
+`--fix` is the user's request to repair. Run each step, then report it (command, result). Back up before overwriting.
 
-| Action class | Confirmation requirement |
+| Action class | How |
 |---|---|
-| Kill a process | user types the actual PID number |
-| Delete a file (PID, lock, stray config) | user types `DELETE` verbatim |
-| Move a file (stale config rescue) | user confirms `yes` AND original is backed up to `.bak` |
-| Stop the service | user confirms `yes` |
-| Modify `config.toml` directly | **refused unless F-001 workaround flow.** Prefer HTTP API. |
-| Delete Qdrant data directory | **refused.** That's `/reset --data` territory. |
-| Delete entire RAGTools dir | **refused.** That's `/reset --nuclear` territory. |
-| Modify `.mcp.json` | user confirms `yes` after seeing the diff |
+| Kill a process | Only a stale `rag` process; report the PID and command line. Ask only when it is unclear which process is meant |
+| Delete a file (PID, lock, stray config) | Run the safety check the playbook names (no live `rag` process for `.lock`); report the path |
+| Move a file (stale config rescue) | Back up the target to `.bak` first; report both paths |
+| Stop / start the service | Run it; report the new `/health` state |
+| Modify `config.toml` directly | Only in the F-001 workaround; prefer the HTTP API otherwise. Back up first |
+| Delete Qdrant data directory / entire RAGTools dir | Out of scope for `/doctor`: that is `/reset --data` / `--nuclear`. Run `/reset` when the user asks for it |
+| Modify `.mcp.json` | Back up, write, show the diff in the report |
 
-**No silent destructive actions. Ever.**
+**No silent destructive actions.** Every kill/delete/move appears in the report.
 
 ## Failure handling
 
@@ -540,19 +539,18 @@ Every destructive step in Mode A / playbook walks must match one of these patter
 | Free-text symptom matches no rules (Mode C) | Print "could not classify", list closest LOW candidates, recommend `--logs`. |
 | `--symptom F-NNN` invalid | Print "unknown failure ID", stop. |
 | `--logs` finds zero matches | "no known failure patterns in last 200 lines"; ask for free-text. |
-| `--fix` with zero HIGH-confidence findings | Refuse — recommend `--logs` or free-text. |
+| `--fix` with zero HIGH-confidence findings | Nothing safe to repair yet — recommend `--logs` or free-text. |
 | `--fix` with multiple HIGH findings | List them, ask which to walk first. |
-| User skips a confirmation gate | Refuse. Gates are not optional. |
 | Service goes DOWN mid-walk | Re-run Step 0; if still down, offer `rag service start`. |
 
 ## Boundary reminders
 
 - **Do NOT call `search_knowledge_base`, `search_project_context`, or `find_definition`** — content/discovery tools stay Claude-direct, never plugin-called (D-001, D-032 §1a). The ops/debug tools used throughout this command (`index_status`, `system_health`, `crash_history`, `tail_logs`, etc.) are fine — D-022 covers those.
-- **Do NOT call `set_project_mode` from this command.** `/doctor` diagnoses; a mode change is a guarded write that follows `rules/mcp-envelope.md` §7.5. (D-033)
-- **Do NOT edit `config.toml`** except in the F-001 workaround flow with explicit gate.
-- **Do NOT delete the Qdrant data directory.** Only `.lock`.
+- **Do NOT call `set_project_mode` from this command.** `/doctor` diagnoses; a mode change belongs to `/projects` and follows `rules/mcp-envelope.md` §7.5. (D-033)
+- **Do NOT edit `config.toml`** except in the F-001 workaround flow (back up first).
+- **Do NOT delete the Qdrant data directory from `/doctor`.** Only `.lock`, and only with no live `rag` process.
 - **Do NOT confuse F-010 with F-003.** Always check service mode.
-- **Do NOT auto-run destructive steps.** Every kill/delete/move requires a typed confirmation.
+- **Report every destructive step.** Every kill/delete/move appears in the report with its path or PID.
 - **Do NOT re-implement state detection.** Reference `rules/state-detection.md`.
 - **Compact by default** per D-008.
 

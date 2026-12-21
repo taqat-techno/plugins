@@ -1,15 +1,15 @@
 ---
-description: Generate local diagnostic reports, route findings to the right repo, show the full issue body, and — after you approve that body — file GitHub issues. Application/runtime findings go to taqat-techno/rag; plugin/Claude/behavior findings go to taqat-techno/plugins (both configurable). Public issue bodies are counts-only by default. Redacts secrets, dedups by fingerprint, writes artifacts under ${CLAUDE_PLUGIN_DATA}/reports/. Use --dry-run for local-only (no creation); falls back to local-only if the GitHub CLI is unavailable.
+description: Generate local diagnostic reports, route findings to the right repo, show the full issue body, and file GitHub issues when you ask for that. Application/runtime findings go to taqat-techno/rag; plugin/Claude/behavior findings go to taqat-techno/plugins (both configurable). Public issue bodies are counts-only by default. Redacts secrets, dedups by fingerprint, writes artifacts under ${CLAUDE_PLUGIN_DATA}/reports/. Without a request to file, or with --dry-run, it stays local-only; falls back to local-only if the GitHub CLI is unavailable.
 argument-hint: "[--dry-run] [--no-sessions] [--max-sessions N] [--include-snippets] [--out <dir>] [--quiet]"
-allowed-tools: Bash(python:*), Bash(python3:*), Bash(where rag:*), Bash(which rag:*), Bash(rag version:*), Bash(curl:*), Bash(gh auth status:*), Bash(gh auth switch:*), Bash(gh issue list:*), Bash(gh issue create:*), Read
+allowed-tools: Bash(python:*), Bash(python3:*), Bash(where rag:*), Bash(which rag:*), Bash(rag version:*), Bash(curl:*), Bash(gh auth status:*), Bash(gh auth switch:*), Bash(gh issue list:*), Bash(gh issue create:*), Read, Edit
 disable-model-invocation: false
 ---
 
 # /report
 
-Generates **two diagnostic reports** plus a summary and two GitHub-ready issue bodies in a single timestamped directory, then — by default, after you have seen the **full issue body** and approved it — **files the issues** to the correct repo via the GitHub CLI. Captures install/runtime/performance/configuration/session-behavior evidence for the maintainers. Reports surface findings whether the system is healthy, degraded, or broken — not just bugs but also performance issues, config drift, missed retrievals, manual workarounds, and improvement opportunities.
+Generates **two diagnostic reports** plus a summary and two GitHub-ready issue bodies in a single timestamped directory, then — when the user asked to file them — **files the issues** to the correct repo via the GitHub CLI and shows the **full issue body** in the reply. Captures install/runtime/performance/configuration/session-behavior evidence for the maintainers. Reports surface findings whether the system is healthy, degraded, or broken — not just bugs but also performance issues, config drift, missed retrievals, manual workarounds, and improvement opportunities.
 
-**Creation is never silent:** the command always shows the target repo, the title, and the **complete body** of every issue it would file, then asks `File these issue body/bodies exactly as shown? [yes/no]`. The target repos are **public**, so the body is counts-only by default (see **Privacy and redaction**). `--dry-run` skips the question and stays local-only (the legacy behavior). If the GitHub CLI is missing or unauthenticated, it falls back to local-only and says so. Duplicate filing is prevented by a fingerprint marker (see **Duplicate prevention** below).
+**Creation is never silent:** every reply shows the target repo, the title and the **complete body** of every issue filed (or that would be filed). Filing a public GitHub issue publishes the body, so it happens when the user asked to file the report ("file it", "open the issue", "report this upstream"); a bare `/report` writes the local report and shows the bodies. The target repos are **public**, so the body is counts-only by default (see **Privacy and redaction**). `--dry-run` always stays local-only. If the GitHub CLI is missing or unauthenticated, it falls back to local-only and says so. Duplicate filing is prevented by a fingerprint marker (see **Duplicate prevention** below).
 
 ## What it produces
 
@@ -44,7 +44,7 @@ A timestamped directory at `${CLAUDE_PLUGIN_DATA}/reports/YYYY-MM-DD-HHMMSS/` co
 
 ## What it does NOT do
 
-- Does **NOT** create or upload any issue **without your explicit `yes`** after the full body was shown — and never at all under `--dry-run`.
+- Does **NOT** create or upload any issue unless the user asked to file it — and never at all under `--dry-run`. The full body is always shown in the reply.
 - Does **NOT** create a **duplicate**: before filing, it searches the target repo for an open issue carrying the same fingerprint marker and, if found, prints that issue's URL instead of opening a new one.
 - Does **NOT** mutate any user configuration, ragtools data, or the knowledge base — generation is pure filesystem + HTTP probes (no MCP write tools, D-001).
 - Does **NOT** put transcript snippets, session file paths, or project IDs/names into a public issue body by default (D-038). Snippets and session paths stay in the **local** `rag-plugin-behavior-report.md` / `redacted-diagnostics.json` only. `--include-snippets` opts in to up to 6 secret-redacted snippets in the issue body, with every path replaced by `<path>` and project keys/IDs by `<project>`; session file paths are never included even then.
@@ -99,30 +99,22 @@ After the generation run returns, show compactly:
 
 Compact-by-default per D-008.
 
-## Step 3 — Ask the one confirmation, then file (unless `--dry-run`)
+## Step 3 — Show the body; file when the user asked (unless `--dry-run`)
 
 **If `--dry-run` was passed:** skip this step entirely. Print `dry-run: local report written, no GitHub issue created.` and stop. (Legacy local-only behavior.)
 
-**Otherwise, first show the full body.** Run the read-only preview, which prints every actionable `_issue-body-*.md` verbatim — exactly the bytes `--create` would post:
+**First, show the full body.** Run the read-only preview, which prints every actionable `_issue-body-*.md` verbatim — exactly the bytes `--create` would post:
 
 ```bash
 CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" python "${CLAUDE_PLUGIN_ROOT}/scripts/rag_report.py" --preview --from "<dir>"
 ```
 
-Relay that output to the user **in full** (do not summarize or truncate it — they are approving the body, not a title), together with the body file path(s) so they can open them. Then ask exactly one question:
+Relay that output in full in the reply (do not summarize or truncate it), together with the body file path(s). Before filing, read the body yourself for project-specific content the redaction may have missed (team names, internal hostnames, branch names, home-directory paths); if you find any, edit `<dir>/_issue-body-*.md`, re-run `--preview`, and say what you removed.
 
-```
-File these issue body/bodies exactly as shown? [yes/no]
-  • <application repo> — [ragtools] <title>
-  • <plugin repo>      — [rag-plugin] <title>
-```
-
-If the user wants to change the body, they may edit `<dir>/_issue-body-*.md` locally; re-run `--preview` and ask again before filing.
-
-- **If the user answers no** (or anything not affirmative): print `No issue created. Local report + issue bodies are at <dir>.` and stop. Nothing is filed.
-- **If the user answers yes:**
+- **The user did not ask to file** (a bare `/report`): print `Local report + issue bodies are at <dir>. Ask me to file them to open the issues on <repos>.` and stop.
+- **The user asked to file** (in this request or a follow-up):
   1. **Ensure GitHub auth + account.** The routing repositories and the account to file as are **configuration** — the script reads `${CLAUDE_PLUGIN_DATA}/config.json` (legacy `~/.claude/rag-plugin/config.json` is read as a fallback) (shape below) at generation time and records the resolved values in `issue-plan.json` (`repo`, `github_account`) and in the printed plan. The repo keys default to `taqat-techno/rag` (application) and `taqat-techno/plugins` (plugin); `report.github_account` has **no default** — when it is unset (the plan prints `gh account: (unset ...)`), file with whatever account `gh auth status` reports as active and do **not** switch. Only when `report.github_account` is set, and only if that account is not already the active one, switch to it first: `gh auth switch --user "$REPORT_GITHUB_ACCOUNT"` — and record the previously active account so Step 3.4 can restore it. If `gh` is missing or unauthenticated, do **not** fail — the script detects this and falls back to local-only.
-  2. **File the issues** against the directory just generated — **no re-scan, no re-redaction**:
+  2. **File the issues** against the directory just generated — **no re-scan, no re-redaction**. Pass `--create` yourself:
      ```bash
      CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" python "${CLAUDE_PLUGIN_ROOT}/scripts/rag_report.py" --create --from "<dir>"
      ```
@@ -140,7 +132,7 @@ If the user wants to change the body, they may edit `<dir>/_issue-body-*.md` loc
 
 Every key is optional. A value that is not `owner/repo` (or not a valid GitHub login) is ignored with a warning and the default is used.
 
-**Never** create issues without the explicit `yes` given after the full body was shown. **Never** hand-build the issue body — the script posts the clean, redacted, fingerprint-marked `_issue-body-*.md` automatically via `gh issue create --body-file`.
+**Never** create issues the user did not ask to file. **Never** hand-build the issue body — the script posts the clean, redacted, fingerprint-marked `_issue-body-*.md` automatically via `gh issue create --body-file`.
 
 ## Duplicate prevention
 

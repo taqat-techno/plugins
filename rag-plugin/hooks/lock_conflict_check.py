@@ -6,7 +6,7 @@ Reads the hook payload, takes ``tool_input.command`` and decides whether the
 command would fight the Qdrant single-process file lock that the ragtools
 service holds while it is up.
 
-It returns ``permissionDecision: "ask"`` only when BOTH conditions hold:
+It asks the user (``hooklib.rail(..., ask_user=True)``) only when BOTH conditions hold:
 
   1. A command that will actually run matches a known lock-conflicting CLI
      shape: ``rag index`` / ``rag rebuild`` / ``rag watch`` / standalone
@@ -20,7 +20,10 @@ It returns ``permissionDecision: "ask"`` only when BOTH conditions hold:
 In every other case (no match, service not reachable, malformed input, any
 unexpected error) the hook prints nothing and exits 0.
 
-  - Never DENY (D-007). Always ASK, and print no override token: the user
+  - This is one of the marketplace's damage rails (PLUGIN_STANDARDS 1.6): it
+    goes through ``hooklib.rail(..., ask_user=True)`` and applies whatever the
+    guard mode, because a second process on the lock can corrupt the shared
+    index. Never DENY (D-007). Always ASK, and print no override token: the user
     answers the prompt.
   - Match the command that runs, not text that mentions it. ``echo``,
     ``grep``/``rg``/``Select-String`` patterns, ``git commit -m`` messages,
@@ -219,7 +222,9 @@ def main() -> int:
         return 0  # cheap path: no network
     if not service_is_up():
         return 0
-    hooklib.ask(ask_reason(command, matched))
+    # Damage rail (PLUGIN_STANDARDS 1.6): a second process on the Qdrant lock can
+    # corrupt the shared index, so this asks in every mode. It never denies (D-007).
+    hooklib.rail(ask_reason(command, matched), ask_user=True)
     return 0
 
 

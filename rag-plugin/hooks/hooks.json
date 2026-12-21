@@ -1,5 +1,5 @@
 {
-  "description": "rag-plugin hooks. Both run hooks/hook_launcher.py through the standard portable launcher (PLUGIN_STANDARDS 1.1): a missing or unexpanded path exits 0 before any interpreter starts, and python3, python and py -3 are tried in turn. (1) PreToolUse Bash|PowerShell lock-conflict guard (guarded): asks before a CLI command that would fight the Qdrant lock while the service is up; never denies. (2) UserPromptSubmit context injector (advisory, every exit normalised to 0): resolves the project scope, runs a scoped relevance probe, injects one compact block.",
+  "description": "rag-plugin hooks. Both run hooks/hook_launcher.py through the standard portable launcher (PLUGIN_STANDARDS 1.1): a missing or unexpanded path exits 0 before any interpreter starts, and python3, python and py -3 are tried in turn. (1) PreToolUse Bash|PowerShell lock-conflict damage rail (hooklib.rail, ask_user=True; guarded launcher mode): asks in every mode before a CLI command that would fight the Qdrant lock while the service is up; never denies; every failure path exits 0. (2) UserPromptSubmit context injector (advisory, every exit normalised to 0): resolves the project scope, runs a scoped relevance probe, injects one compact block.",
   "hooks": {
     "PreToolUse": [
       {

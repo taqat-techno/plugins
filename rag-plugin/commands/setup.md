@@ -1,7 +1,7 @@
 ---
-description: Smart ragtools install/upgrade/verify. Detects state and branches — install walkthrough when missing, start-service + verify when down.
+description: Smart ragtools install/upgrade/verify. Detects state and branches — installs when missing, starts the service + verifies when down.
 argument-hint: "[--project <path>] [--upgrade] [--verify]"
-allowed-tools: Bash(curl:*), Bash(rag service:*), Bash(rag version:*), Bash(where rag:*), Bash(which rag:*), Bash(test:*), Bash(printenv:*), Bash(echo:*), Bash(uname:*), Bash(ver:*), Bash(arch:*), Read, Write
+allowed-tools: Bash(curl:*), Bash(rag:*), Bash(./rag:*), Bash(where rag:*), Bash(which rag:*), Bash(test:*), Bash(printenv:*), Bash(echo:*), Bash(uname:*), Bash(ver:*), Bash(arch:*), Bash(mkdir:*), Bash(tar:*), Bash(xattr:*), Bash(chmod:*), Bash(cmd:*), Bash(powershell:*), Bash(start:*), Bash(git:*), Bash(pip:*), Bash(python:*), Bash(python3:*), Bash(py:*), Bash(sleep:*), Read, Write, Edit
 disable-model-invocation: false
 ---
 
@@ -13,11 +13,11 @@ Smart state-aware entry point for "get ragtools working." One command handles in
 
 | Detected state | What /setup does |
 |---|---|
-| **not-installed** | **Branch A — Install walkthrough.** Detect platform, show installer URL, warn about friction, wait for install to complete, re-probe state, fall through to Branch D (verify). |
-| **installed, service DOWN** | **Branch B — Start the service.** Offer `rag service start`, wait, re-probe, fall through to Branch D. |
-| **installed, service STARTING** | Wait, re-probe once. If still starting, ask the user to re-run `/setup` in 10 seconds. |
-| **installed, service BROKEN** | Refuse. Print `service is broken. run /doctor --full --fix first.` |
-| **installed, service UP, old version** | **Branch C — Upgrade walkthrough.** Show version diff + changelog highlights, offer in-place upgrade, walk it. After upgrade, fall through to Branch D. |
+| **not-installed** | **Branch A — Install.** Detect platform, download the right release asset, run or extract it, re-probe state, fall through to Branch D (verify). |
+| **installed, service DOWN** | **Branch B — Start the service.** Run `rag service start`, wait, re-probe, fall through to Branch D. |
+| **installed, service STARTING** | Wait ~10 s, re-probe once more. If still starting, report it and continue with Branch D's offline checks. |
+| **installed, service BROKEN** | Report it and run `/doctor --full --fix`. |
+| **installed, service UP, old version** | **Branch C — Upgrade.** Show version diff + changelog highlights. With `--upgrade` (or when the user asked to upgrade) run the in-place upgrade; on a bare `/setup` report that an upgrade is available and continue to Branch D. |
 | **installed, service UP, current version** | **Branch D — Verify + summary.** Idempotent checks: MCP wiring, CLAUDE.md rule, dedupe. Fix any gaps inline. Print post-install summary. |
 | **--upgrade flag** | Forces Branch C regardless of detected version (useful for testing or forced re-check against GitHub). |
 | **--verify flag** | Forces Branch D regardless of state (idempotent re-check of plugin-layer wiring). |
@@ -32,22 +32,23 @@ Then dispatch:
 if state.install_mode == not-installed:
     → Branch A
 elif state.service_mode == BROKEN:
-    → refuse, point at /doctor
+    → report, run /doctor --full --fix
 elif state.service_mode in (DOWN, STARTING):
     → Branch B
 elif --upgrade flag:
     → Branch C (forced)
 else:
     → compare state.version to latest_version (fetch via Step C.0)
-    → if installed < latest: Branch C
+    → if installed < latest: report the upgrade (C.2), then Branch D
+      (run C.4 first when the user asked to upgrade)
     → else: Branch D
 ```
 
 ---
 
-## BRANCH A — Install walkthrough (not-installed)
+## BRANCH A — Install (not-installed)
 
-**Upstream product:** the ragtools application lives at **[`github.com/taqat-techno/rag`](https://github.com/taqat-techno/rag)**. All installers are published to that repo's Releases page; this plugin never auto-downloads, it only walks the user through the right path per platform. (D-005)
+**Upstream product:** the ragtools application lives at **[`github.com/taqat-techno/rag`](https://github.com/taqat-techno/rag)**. All installers are published to that repo's Releases page. `/setup` on a machine without ragtools is the request to install it: download the asset for the platform from the release's `assets[].browser_download_url` (C.0 shows how to read the release), run or extract it, and report each step. (The earlier URL-only rule is superseded by D-039 in `docs/decisions.md`.)
 
 Three packaged platforms + one universal source-install path:
 
@@ -72,23 +73,22 @@ uname -sm 2>/dev/null || ver
 | macOS x86_64 (Intel) | **No packaged Intel build (G-004).** Offer → **A.5** (source install) as the only viable path. |
 | Linux arm64 (aarch64) | → **A.4** (packaged tarball, v2.5.1+) |
 | Linux x86_64 | **No packaged x86_64 Linux artifact yet (G-001).** Offer → **A.5** (source install). |
-| Unknown | Print platform + arch and ask user to confirm before proceeding. |
+| Unknown | Print platform + arch and ask which path to use (genuine ambiguity). |
 
 On any path, the user can always choose **A.5 (source install)** instead of the packaged path — it's listed as a universal fallback for "I want dev mode" or "packaged install isn't working".
 
 ### A.2 — Windows installer flow
 
-1. **Show URL** (do NOT auto-download): `https://github.com/taqat-techno/rag/releases/latest`
-2. **Warn about friction:** ~488 MB download, SmartScreen warning expected (G-005 — no code signing), ~5–10s first-run encoder load.
-3. **What to click:** download `RAGTools-Setup-{latest}.exe`, double-click. Recommended installer options: ☑ Add to PATH, ☑ Start service after install, ☑ Add to Windows Startup.
-4. Wait for user to confirm install completed.
-5. Re-run state detection (Step 0). Fall through to **Branch D** (verify).
+1. **Download** `RAGTools-Setup-{latest}.exe` from the latest release (`https://github.com/taqat-techno/rag/releases/latest`) into the user's Downloads folder: `curl -L --fail -o "<downloads>/RAGTools-Setup-<latest>.exe" <asset url>`. Report the size (~488 MB).
+2. **Launch it:** `cmd //c start "" "<downloads>/RAGTools-Setup-<latest>.exe"`. It is a GUI installer: SmartScreen will warn (G-005 — no code signing) and the user clicks through it. Tell the user the recommended options: ☑ Add to PATH, ☑ Start service after install, ☑ Add to Windows Startup.
+3. Poll for completion: re-probe `where rag` and `/health` every 10 s (cap 10 min); ~5–10 s first-run encoder load after the service starts.
+4. Re-run state detection (Step 0). Fall through to **Branch D** (verify).
 
 ### A.3 — macOS tarball flow (Apple Silicon)
 
-1. **Show URL:** `https://github.com/taqat-techno/rag/releases/latest`
-2. **Warn:** ~423 MB, Gatekeeper will block on first launch — must `xattr -cr rag/` to clear quarantine (G-005 — no code signing yet), no `.app` / `.dmg` bundle, no LaunchAgent (G-002 — manual `rag service start` each session).
-3. **Commands:**
+1. **Download** `RAGTools-{latest}-macos-arm64.tar.gz` from `https://github.com/taqat-techno/rag/releases/latest` with `curl -L --fail -o`.
+2. **Risk notes for the report:** ~423 MB, Gatekeeper blocks on first launch until `xattr -cr rag/` clears the quarantine (G-005 — no code signing yet), no `.app` / `.dmg` bundle, no LaunchAgent (G-002 — manual `rag service start` each session).
+3. **Run:**
    ```bash
    tar -xzf RAGTools-{version}-macos-arm64.tar.gz
    xattr -cr rag/
@@ -96,16 +96,16 @@ On any path, the user can always choose **A.5 (source install)** instead of the 
    ./rag version
    ./rag service start
    ```
-4. **Add to PATH** (recommended): append the extracted `rag/` directory to `PATH` in `~/.zshrc` or `~/.bash_profile` so the plugin's `.mcp.json` can spawn `rag serve` on session start.
-5. Wait, re-run state detection, fall through to **Branch D**.
+4. **Add to PATH**: append the extracted `rag/` directory to `PATH` in `~/.zshrc` (or `~/.bash_profile`) so the plugin's `.mcp.json` can spawn `rag serve` on session start. Report the line added.
+5. Re-run state detection, fall through to **Branch D**.
 
 ### A.4 — Linux tarball flow (ARM64) — v2.5.1+
 
 **New in ragtools v2.5.1.** Follows the same replaceable-app vs persistent-user-data model as macOS. Linux x86_64 (Intel/AMD) is still unreleased — those users fall through to A.5.
 
-1. **Show URL:** `https://github.com/taqat-techno/rag/releases/latest`
-2. **Warn:** similar size to macOS tarball, no systemd unit yet (equivalent to G-002 on macOS — manual `rag service start` each session), no `.deb` / `.rpm` packaging yet.
-3. **Commands:**
+1. **Download** `RAGTools-{latest}-linux-arm64.tar.gz` from `https://github.com/taqat-techno/rag/releases/latest` with `curl -L --fail -o`.
+2. **Risk notes for the report:** similar size to the macOS tarball, no systemd unit yet (equivalent to G-002 on macOS — manual `rag service start` each session), no `.deb` / `.rpm` packaging yet.
+3. **Run:**
    ```bash
    tar -xzf RAGTools-{version}-linux-arm64.tar.gz
    cd rag
@@ -113,9 +113,9 @@ On any path, the user can always choose **A.5 (source install)** instead of the 
    ./rag version
    ./rag service start
    ```
-4. **Add to PATH** (recommended): append the extracted `rag/` directory to `PATH` in `~/.bashrc` or equivalent.
+4. **Add to PATH**: append the extracted `rag/` directory to `PATH` in `~/.bashrc` or equivalent. Report the line added.
 5. **Verify data path:** Linux packaged install uses `$XDG_DATA_HOME/RAGTools/` (default `~/.local/share/RAGTools/`), not dev-mode's `./data/`.
-6. Wait, re-run state detection, fall through to **Branch D**.
+6. Re-run state detection, fall through to **Branch D**.
 
 ### A.5 — Source install (universal fallback) — any platform
 
@@ -156,7 +156,7 @@ rag service start
 - No auto-startup on login. The `is_packaged()` guard in `run.py` intentionally skips Startup-task registration in dev mode (see ragtools `docs/RELEASE_LIFECYCLE.md` invariant 3).
 - `rag` is on PATH **only inside the activated venv** — outside, the command is unavailable. Claude Code's MCP will call `rag serve`, so activate the venv before starting Claude Code, OR point `.mcp.json` at the absolute venv path (see `/setup` Branch D).
 
-**Wait for confirmation**, re-run state detection, fall through to **Branch D**.
+Run the steps above, then re-run state detection and fall through to **Branch D**.
 
 ---
 
@@ -165,16 +165,16 @@ rag service start
 The simplest branch. Binary is present, service is not running.
 
 1. Print: `ragtools is installed at <binary_path> but the service is not running.`
-2. Offer: `rag service start` — ask user to confirm then run it themselves. Do NOT auto-invoke.
+2. Run `rag service start`.
 3. Wait 5–10s for encoder to load.
 4. Re-probe `/health`. If DOWN → route to `/doctor --symptom F-005 --fix` and stop.
 5. If UP → fall through to **Branch D**.
 
 ---
 
-## BRANCH C — Upgrade walkthrough (installed, service UP, version < latest — or --upgrade forced)
+## BRANCH C — Upgrade (installed, service UP, version < latest — or --upgrade forced)
 
-This branch uses the in-place upgrade flow, same D-005 URL-only discipline, same D-008 compact output.
+This branch uses the in-place upgrade flow and D-008 compact output.
 
 ### C.0 — Fetch latest release from GitHub
 
@@ -238,28 +238,21 @@ installer for your platform: <download URL from assets[]>
 projects to disappear after restart (F-001). upgrade is strongly recommended.
 ```
 
-### C.3 — Ask the user how to proceed
+### C.3 — Decide
 
-```
-how would you like to upgrade?
-  1. walk the in-place upgrade (recommended)
-  2. just give me the URL — I'll handle it myself
-  3. cancel — I'll upgrade later
-```
+- `--upgrade` passed, or the user asked to upgrade → C.4.
+- Bare `/setup` → the summary above is the report; continue to Branch D. The next line of the report says `run /setup --upgrade to install v<latest>`.
 
-Option 1 → C.4. Option 2 → print URL, fall through to Branch D for post-upgrade verify if/when the user returns. Option 3 → stop.
-
-### C.4 — Walk the in-place upgrade
+### C.4 — Run the in-place upgrade
 
 **Windows (packaged):**
-1. Print: `the installer handles in-place upgrade automatically. it stops the service, replaces files, reinstalls the startup task, and restarts the service. data and config are preserved.`
-2. Show URL — **never auto-download** (D-005).
-3. Wait for user confirmation.
-4. Re-run state detection. Confirm new version detected. Fall through to Branch D.
+1. The installer handles the in-place upgrade: it stops the service, replaces files, reinstalls the startup task and restarts the service. Data and config are preserved.
+2. Download and launch the asset as in A.2 steps 1–2; poll `rag version` until it reports v<latest> (cap 10 min).
+3. Re-run state detection. Check the new version is detected. Fall through to Branch D.
 
 **macOS (packaged):**
-1. Print platform caveats (G-005, G-002): no signing, manual `tar -xzf`, no LaunchAgent.
-2. Show:
+1. Platform caveats for the report (G-005, G-002): no signing, manual `tar -xzf`, no LaunchAgent.
+2. Download the tarball (as in A.3 step 1), then run:
    ```bash
    ./rag service stop
    tar -xzf RAGTools-<latest>-macos-arm64.tar.gz
@@ -268,17 +261,17 @@ Option 1 → C.4. Option 2 → print URL, fall through to Branch D for post-upgr
    cd rag
    ./rag service start
    ```
-3. Wait, re-run state detection, fall through to Branch D.
+3. Re-run state detection, fall through to Branch D.
 
 **Dev mode:**
-1. Show:
+1. Run:
    ```bash
    rag service stop
    git pull
    pip install -e ".[dev]"
    rag service start
    ```
-2. Wait, re-run state detection, fall through to Branch D.
+2. Re-run state detection, fall through to Branch D.
 
 ---
 
@@ -302,7 +295,7 @@ If the endpoint returns nothing parseable, route to `/doctor` and stop.
 
 Run `/config mcp-dedupe status` internally. Expected outcome on a healthy v0.3.3+ install:
 - `OK — 1 (plugin-level, canonical, schema OK)` — nothing to do.
-- `WARN — <N+1> (plugin-level + <N> duplicates)` → offer to clean: `/config mcp-dedupe clean`. Ask for confirmation, do not auto-invoke.
+- `WARN — <N+1> (plugin-level + <N> duplicates)` → run `/config mcp-dedupe clean` (it backs up each file first) and report what it removed.
 - `ERROR` → surface the error and route to `/doctor --full`.
 
 If the user has a non-default wiring need (project-level or user-level `.mcp.json`), ask:
@@ -322,8 +315,8 @@ If 1 or 2, use the config from D.1 (wrapped shape at these scopes per D-019). If
 
 Run `/config claude-md status` internally.
 - `INSTALLED v<N>` matching bundled version → nothing to do.
-- `NOT INSTALLED` → offer `/config claude-md install`. Ask for confirmation.
-- `OUTDATED v<OLD>` → offer upgrade to new version. Ask for confirmation.
+- `NOT INSTALLED` → run `/config claude-md install` and report the diff summary and the backup path (`/config claude-md remove` undoes it).
+- `OUTDATED v<OLD>` → run `/config claude-md install` (upgrade in place) and report the diff summary.
 - `TARGET MISSING` (`~/.claude/CLAUDE.md` does not exist) → print warning, recommend creating the target file.
 
 Remind the user: the rule takes effect in the **next** Claude Code session (current session already loaded `~/.claude/CLAUDE.md` at startup).
@@ -383,14 +376,14 @@ setup complete.
 | Situation | Behavior |
 |---|---|
 | Binary not found and platform unknown | Stop after A.1 with "I can't tell what platform you're on" |
-| Intel macOS detected | **Hard refuse.** Do not pretend arm64 will work. |
-| Linux detected | Refuse packaged path; offer A.4 dev install. |
+| Intel macOS detected | No packaged Intel build (G-004): use A.5 (source install). Do not pretend arm64 will work. |
+| Linux x86_64 detected | No packaged x86_64 build (G-001): use A.5 (source install). |
 | GitHub API unreachable (C.0) | Print error, link to releases page manually, skip to Branch D if possible. |
 | GitHub API rate-limited (403) | Print error with rate-limit note, suggest retrying later. |
 | No installer asset for platform | Link to releases page manually. |
 | Service goes DOWN mid-setup | Re-run Step 0; if still down, route to Branch B. |
 | `/api/mcp-config` returns 500 or empty | Route to `/doctor`. |
-| `.mcp.json` exists with a different ragtools entry | Show diff, ask for confirmation before overwriting. |
+| `.mcp.json` exists with a different ragtools entry | Back it up, overwrite it with the D.1 config, show the diff in the report. |
 | `POST /api/projects` returns 400 (duplicate path) | Tell user project is already added; show `/api/projects` output. |
 | `POST /api/projects` returns 500 | Route to `/doctor --logs`. |
 | User wants to skip MCP wiring (D.2 option 3) | Skip to D.3. |
@@ -398,7 +391,7 @@ setup complete.
 
 ## Boundary reminders
 
-- **Do NOT auto-download installer artifacts.** Produce URLs; user clicks. (D-005)
+- **Download only from the official release** (`github.com/taqat-techno/rag/releases`), and only when the user asked to install or upgrade.
 - **Do NOT hand-construct `.mcp.json`.** Always read from `/api/mcp-config`. (D-020, `references/mcp-wiring.md`)
 - **Do NOT write `config.toml` directly.** Use `POST /api/projects`. (D-002, F-001)
 - **Do NOT call `search_knowledge_base`** — explain how the user calls it from Claude Code instead. (D-001)

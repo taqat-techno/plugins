@@ -70,7 +70,7 @@ Every command has a **default-mode line budget**. Going over the budget requires
 | `/projects list` | ≤ 25 lines (banner + table capped at 10 rows + summary) | yes (`--verbose`) |
 | `/projects` (writes) | ≤ 15 lines per write op | no — writes are bounded by their nature |
 | `/setup --upgrade` | ≤ 20 lines (banner + version diff + changelog highlights) | yes (`--verbose`) |
-| `/reset` | ≤ 15 lines (banner + escalation gate + confirmation) | no — destructive ops are tightly bounded |
+| `/reset` | ≤ 15 lines (banner + level + what was deleted) | no — destructive ops are tightly bounded |
 
 **Skill (`ragtools-ops`):** loads exactly **one** reference file by default (per INDEX routing rules). Loading more requires the user's question to span multiple topics.
 

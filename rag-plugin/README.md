@@ -58,14 +58,14 @@ All commands run with no arguments.
 
 | Command | Bare invocation | Purpose |
 |---|---|---|
-| `/rag:doctor` | fast state probe | Diagnose, status and repair. `--full` wraps `rag doctor`; a free-text symptom or `--symptom F-NNN` classifies and walks a playbook; `--logs` scans `service.log`; `--fix` walks the playbook with typed confirmations. |
-| `/rag:setup` | detect and branch | Install walkthrough, start the service, upgrade (`--upgrade`), or verify MCP wiring, the CLAUDE.md rule and duplicate registrations. |
+| `/rag:doctor` | fast state probe | Diagnose, status and repair. `--full` wraps `rag doctor`; a free-text symptom or `--symptom F-NNN` classifies and walks a playbook; `--logs` scans `service.log`; `--fix` runs the playbook step by step and reports each step (kills only stale `rag` processes, backs up before overwriting). |
+| `/rag:setup` | detect and branch | Install (downloads the release asset), start the service, upgrade (`--upgrade`), or verify MCP wiring, the CLAUDE.md rule and duplicate registrations, fixing what is missing. |
 | `/rag:projects` | `list` | Project list, status, summary, files, add, remove, enable, disable, rebuild and `audit` (secret audit), all through the HTTP API or MCP. |
 | `/rag:project-focus` | `set` (auto-detect) | Pin retrieval to one project for this workspace (`--global` for all), `status`, `clear`. |
-| `/rag:reset` | asks for a level | `--soft` (rebuild with backup), `--data`, `--nuclear`. Prints the commands and needs typed `DELETE` (1x/2x/3x); the plugin never deletes anything itself. |
-| `/rag:config` | `status` | Telemetry toggle, CLAUDE.md retrieval rule (install / remove, always confirmed unless you type `--yes`), MCP duplicate cleanup, hook decision log. |
-| `/rag:report` | generate locally | Local diagnostic reports. Public issue bodies are counts-only by default; you see each full body before filing with `gh`. `--dry-run` never files. |
-| `/rag:md-rag-enhance` | preview, then ask | Two always-safe Markdown fixes for better chunking. Recursive runs preview first and ask before writing; `--dry-run` writes nothing. User-invoked only. |
+| `/rag:reset` | asks for a level | `--soft` (rebuild with backup), `--data`, `--nuclear`. Runs the chosen level (stopping the service first where files are deleted) and reports every deleted path. |
+| `/rag:config` | `status` | Telemetry toggle, CLAUDE.md retrieval rule (install / remove, with a backup), MCP duplicate cleanup, hook decision log. |
+| `/rag:report` | generate locally | Local diagnostic reports; shows each full issue body. Files the issues with `gh` when you ask it to file them. Public issue bodies are counts-only by default. `--dry-run` never files. |
+| `/rag:md-rag-enhance` | preview, then write | Two always-safe Markdown fixes for better chunking. Recursive runs list the changes, then write them (with backups); `--dry-run` writes nothing. |
 | `/rag:sync-docs` | compare | Maintainer-only drift check of bundled references against the upstream doc. User-invoked only. |
 
 ## Skills
@@ -85,13 +85,18 @@ All commands run with no arguments.
 
 ## Hooks
 
-| Event | Matcher | What it does | Can it block? |
+| Event | Matcher | What it does | Default behaviour |
 |---|---|---|---|
-| `PreToolUse` | `Bash\|PowerShell` | If a command that will run is `rag index` / `rebuild` / `watch`, a standalone `rag-mcp`, or Python opening Qdrant directly, and a ragtools service answers `/health`, it asks you to confirm (the two would fight over the Qdrant lock). Text in `echo`, `grep`, commit messages, comments and quotes is ignored. | It asks; it never denies. 10 s timeout. |
-| `UserPromptSubmit` | all prompts | For question-shaped prompts about your project, resolves the ragtools project for the directory and adds a short note: the scope to pass, the project's mode and freshness, and whether a scoped probe found a match. Silent for other prompts. | No: every exit is normalised to 0. 10 s timeout. |
+| `PreToolUse` | `Bash\|PowerShell` | If a command that will run is `rag index` / `rebuild` / `watch`, a standalone `rag-mcp`, or Python opening Qdrant directly, and a ragtools service answers `/health`, it asks you to confirm (the two would fight over the Qdrant lock). Text in `echo`, `grep`, commit messages, comments and quotes is ignored. | **Damage rail:** asks in every mode, because a second process on the Qdrant lock can corrupt the index; it never denies. Silent when the command does not match or no service answers. A crash, timeout or missing interpreter lets the command run. 10 s timeout. |
+| `UserPromptSubmit` | all prompts | For question-shaped prompts about your project, resolves the ragtools project for the directory and adds a short note: the scope to pass, the project's mode and freshness, and whether a scoped probe found a match. Silent for other prompts. | Advisory: adds context, never blocks (every exit is normalised to 0). 10 s timeout. |
 
 Both run `hooks/hook_launcher.py` through the marketplace's portable launcher: a missing
 or unexpanded path exits 0, and `python3`, `python` and `py -3` are tried in turn.
+
+Neither hook stops Claude except the lock-conflict rail above. The plugin has no other
+`ask`/`deny` step, so it has no `guard_mode` option. The commands act on your request and
+report what they did; they ask only when a request is ambiguous (which reset level, which
+project).
 
 When no service answers, the prompt hook remembers that for 60 seconds
 (`RAG_PLUGIN_HOOK_DOWN_TTL`), so a machine without ragtools running pays the health
@@ -134,7 +139,7 @@ from there as a fallback and copied forward the first time they are needed.
 
 `/config claude-md install` writes a marker-delimited block into `~/.claude/CLAUDE.md`
 (or `./CLAUDE.md` with `--project`), and `/config mcp-dedupe clean` edits
-`~/.claude.json` / `~/.claude/.mcp.json` after a backup and a typed `CLEAN`.
+`~/.claude.json` / `~/.claude/.mcp.json` after a backup.
 
 ## Platform support
 
@@ -148,8 +153,9 @@ from there as a fallback and copied forward the first time they are needed.
 ## Data & privacy
 
 - **Network:** the hooks and scripts talk only to ragtools on `127.0.0.1`. The only
-  traffic that leaves the machine is `/report` filing a GitHub issue with `gh`, after
-  you have read and approved that exact body.
+  traffic that leaves the machine is `/setup` downloading a ragtools release from
+  GitHub when you ask it to install or upgrade, and `/report` filing a GitHub issue with
+  `gh` when you ask it to file one (the full body is shown in the reply).
 - **Hook decision log:** on by default. One JSON line per prompt the hook sees, in
   `${CLAUDE_PLUGIN_DATA}/hook-decisions.log`: timestamp, action tag, prompt length,
   whether the shape gate matched, the resolved ragtools project id, mode and state,
@@ -163,7 +169,8 @@ from there as a fallback and copied forward the first time they are needed.
   `--no-sessions`, recent Claude Code session transcripts under `~/.claude/projects/`,
   and writes reports to `${CLAUDE_PLUGIN_DATA}/reports/`. Public issue bodies contain
   counts only; snippets are opt-in (`--include-snippets`) and scrubbed. Redaction is
-  pattern-based, so read the body before you approve it.
+  pattern-based; Claude reads the body for project-specific text before filing, and the
+  body is shown in the reply.
 - **On screen:** the prompt hook adds a few lines of context to Claude (project id, mode,
   freshness). The lock guard shows the matched command, with secret-shaped values
   masked.

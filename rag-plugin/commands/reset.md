@@ -1,315 +1,138 @@
 ---
 description: Reset ragtools state with three escalation levels — soft (MCP-backed rebuild with auto-backup), data (delete data dir).
 argument-hint: "[--soft | --data | --nuclear]"
-allowed-tools: Bash(curl:*), Bash(rag version:*), Bash(rag service:*), Bash(where rag:*), Bash(which rag:*), Bash(test:*), Read, mcp__plugin_rag_ragtools__index_status, mcp__plugin_rag_ragtools__list_projects, mcp__plugin_rag_ragtools__reindex_project
+allowed-tools: Bash(curl:*), Bash(rag:*), Bash(where rag:*), Bash(which rag:*), Bash(test:*), Bash(python:*), Bash(python3:*), Bash(py:*), Bash(rm:*), Bash(rmdir:*), Bash(cmd:*), Bash(powershell:*), Bash(sleep:*), Read, mcp__plugin_rag_ragtools__index_status, mcp__plugin_rag_ragtools__list_projects, mcp__plugin_rag_ragtools__reindex_project
 disable-model-invocation: false
 ---
 
 # /reset
 
-Three levels of destructive reset for ragtools state, with strict confirmation gating. Every level requires the user to type `DELETE` verbatim. Pre-v2.4.1 versions are **blocked** because the v2.4.1 config-write-path bug (F-001) means a reset on those versions can lose more data than the user intended.
-
-This command **shows** destructive shell commands but **never executes** them itself — the user runs the displayed commands manually. The command's job is gating, not execution.
+Three levels of reset for ragtools state. The user ran this command to reset; the agent carries out the chosen level and reports what it did (PLUGIN_STANDARDS 2.5). It asks only which level (and, for `--soft`, which project) when that is not already clear.
 
 ## Behavior
 
 Three escalation levels, ordered by destructive scope:
 
-| Flag | What it does | What it preserves | Confirmation |
-|---|---|---|---|
-| `--soft` | Triggers `POST /api/rebuild` via the HTTP API — drops Qdrant data and the state DB, then re-indexes from configured projects | Config file, project list, all settings | type `DELETE` once |
-| `--data` | User deletes the data directory (`%LOCALAPPDATA%\RAGTools\data\` or platform equivalent) | Config file (`config.toml`) | type `DELETE` twice (gate + confirm) |
-| `--nuclear` | User deletes the entire `RAGTools` directory (data + config + logs + everything) | Nothing user-side. Bundled binary is not affected. | type `DELETE` three times (gate + confirm + final ack) |
+| Flag | What it does | What it preserves |
+|---|---|---|
+| `--soft` | Rebuild: MCP `reindex_project` for one project, or `POST /api/rebuild` for all — drops Qdrant data and the state DB, then re-indexes from configured projects | Config file, project list, all settings |
+| `--data` | Deletes the data directory (`%LOCALAPPDATA%\RAGTools\data\` or platform equivalent) | Config file (`config.toml`) |
+| `--nuclear` | Deletes the entire `RAGTools` state directory (data + config + logs) | Nothing user-side. The bundled binary is not affected. |
 
 Compact-by-default per D-008: ≤ 15 lines per branch.
 
 ## Required steps (perform in order)
 
-### Step 0 — State detection (state-gate preamble)
+### Step 0 — State detection
 
 Follow the canonical recipe in `${CLAUDE_PLUGIN_ROOT}/rules/state-detection.md`. Produce the `state` object, print the 6-line mode banner. **Do not re-implement** — reference the rule file.
 
-**State gate** — refuse early on bad states. This check runs **before** any typed-DELETE prompt, so the user never sees a destructive gate for an install that doesn't exist:
-
 | Detected state | Action |
 |---|---|
-| `install_mode == not-installed` | Refuse: `ragtools is not installed. nothing to reset.` Stop. |
-| `service_mode == BROKEN` | Refuse: `service is broken. run /doctor --full --fix before resetting.` Stop. |
-| `state.version` unparseable | Refuse: `could not parse rag version output. reinstall first via /setup.` Stop. |
+| `install_mode == not-installed` | Report `ragtools is not installed. nothing to reset.` Stop (there is nothing to act on). |
+| `service_mode == BROKEN` | Report it and run `/doctor --full --fix` first; a reset on a broken service cannot be verified afterwards. |
+| `state.version` unparseable | Report the parse error; recommend a reinstall via `/setup`. Do not assume a version. |
 | Otherwise | Continue to Step 1. |
 
-### Step 1 — Parse the flag (or enter interactive picker)
-
-**v0.5.0: generic / standalone.** The command works with or without a flag:
+### Step 1 — Parse the flag (or ask which level)
 
 | Input | Action |
 |---|---|
-| `--soft` | Jump to soft-reset branch |
-| `--data` | Jump to data-reset branch |
-| `--nuclear` | Jump to nuclear-reset branch |
-| Multiple flags | Refuse: `pick exactly one of --soft / --data / --nuclear` |
-| **No flag (standalone)** | **Enter the interactive picker** (below). Never auto-pick. |
-| Unknown flag | Refuse with usage line |
-
-### Step 1a — Interactive picker (standalone mode)
-
-When called without a flag, print the three escalation levels with their trade-offs and ask the user to choose. **Does not proceed without an explicit pick.**
+| `--soft` / `--data` / `--nuclear` | Run that branch |
+| Multiple flags | Ask which one was meant (genuine ambiguity) |
+| **No flag** | Show the three levels (below) and ask which one. Never pick a level for the user: the levels differ in what is lost |
+| Unknown flag | Print the usage line |
 
 ```
-/reset — choose an escalation level. Each level requires typed confirmation.
+/reset — choose an escalation level.
 
   1. --soft     Rebuild (drops Qdrant index + state DB, re-indexes from configured projects)
                 Preserves:  config.toml, project list, all settings
-                Auto-backup: YES (state DB via MCP reindex_project)
-                Service:    must be UP
-                Gate:       type DELETE once
-                Duration:   minutes
-  
-  2. --data     Delete the data directory (%LOCALAPPDATA%\RAGTools\data\ or platform equivalent)
+                Auto-backup: YES for a single project (MCP reindex_project)
+  2. --data     Delete the data directory
                 Preserves:  config.toml (project list survives)
                 Auto-backup: NO
-                Service:    must be DOWN
-                Gate:       type DELETE twice
-                Duration:   instant, then re-index on next start
-  
   3. --nuclear  Delete the entire RAGTools state directory
                 Preserves:  nothing (config, data, logs all gone — binary stays)
                 Auto-backup: NO
-                Service:    must be DOWN
-                Gate:       type DELETE three times
-                Duration:   instant, full re-setup needed after
 
-Which level? Type 1, 2, or 3 (or cancel with anything else):
+Which level? 1, 2 or 3:
 ```
 
-On response:
-- `1` → continue as if `--soft` was passed.
-- `2` → continue as if `--data` was passed.
-- `3` → continue as if `--nuclear` was passed.
-- Anything else → stop. No action taken.
+### Step 2 — Pre-v2.4.1 risk note
 
-### Step 2 — Pre-v2.4.1 version check (BLOCKING)
-
-Run `rag version 2>&1` and parse the semver. If `installed_version < 2.4.1`:
+Run `rag version 2>&1` and parse the semver. If `installed_version < 2.4.1`, state the risk before acting:
 
 ```
-⚠ BLOCKED: pre-v2.4.1 detected (you are on v<installed>).
-
-the v2.4.1 fix changed how config writes are resolved. on pre-v2.4.1 versions,
-the launcher VBScript inherited CWD = C:\Windows\System32, the config write
-landed in an unwritable directory, and startup-sync deleted "orphaned" data
-(F-001 in references/known-failures.md).
-
-resetting on this version can lose MORE data than you intend, because the
-post-reset startup-sync may not see your config and may treat your projects
-as orphaned.
-
-required action: upgrade first. run /setup (which walks the upgrade flow for old versions).
-
-if you are CERTAIN you understand the risk and want to proceed anyway, you
-will need to bypass this check by running the destructive commands manually
-(see references/recovery-and-reset.md). this command will not bypass it for you.
+⚠ pre-v2.4.1 detected (v<installed>). On these versions the config write could land in
+an unwritable directory and startup-sync deleted "orphaned" data (F-001 in
+references/known-failures.md). A reset here can lose more than the chosen level.
+Upgrading first (/setup) removes the risk.
 ```
 
-**Stop.** No reset on pre-v2.4.1.
+If the user asked to upgrade first, run `/setup`. Otherwise carry out the reset they asked for and repeat the risk in the report.
 
-If `rag version` is unparseable, print the parse error and refuse — do not assume a version. Recommend reinstall.
+### Step 3 — Service state for the chosen level
 
-### Step 3 — Service-state check
+| Flag | Needs the service | If it is in the wrong state |
+|---|---|---|
+| `--soft` | UP (it uses the MCP / HTTP API) | Run `rag service start`, wait for `/health` (cap 30 s), then continue |
+| `--data` / `--nuclear` | DOWN | Run `rag service stop`, confirm `/health` no longer answers, then continue |
 
-`/reset --soft` requires the service to be **up** (it goes through `POST /api/rebuild`).
+Deleting files the service holds open corrupts the Qdrant lock (F-003), so `--data` / `--nuclear` always stop the service first.
 
-`/reset --data` and `--nuclear` require the service to be **down** (you cannot delete the data directory while the service holds the Qdrant lock).
+Resolve the base URL with `python "${CLAUDE_PLUGIN_ROOT}/scripts/service_discover.py" --base-url`. Never assume a port (`rules/service-discovery.md`).
 
-| Flag | Required service mode | If wrong | Action |
-|---|---|---|---|
-| `--soft` | UP | DOWN/BROKEN | print: `--soft requires the service to be running. start with: rag service start` and stop |
-| `--data` | DOWN | UP | print: `--data requires the service to be stopped. stop with: rag service stop` and stop |
-| `--nuclear` | DOWN | UP | print: `--nuclear requires the service to be stopped. stop with: rag service stop` and stop |
-
-This is enforced because:
-- Soft-reset uses the HTTP API, which only exists when the service is up
-- Data/nuclear delete files the service holds open — running them while the service is up corrupts the Qdrant lock and creates F-003 conditions next start
-
-### Step 4 — Walk the chosen branch
+### Step 4 — Run the chosen branch
 
 #### --soft branch
 
-**v0.5.0:** single-project soft reset routes through MCP `reindex_project` (confirm-token guard + 30s cooldown + auto-backup of state DB). Global rebuild (all projects) stays on HTTP because the MCP does not expose a global rebuild by design.
+Single-project reset goes through MCP `reindex_project` (server-side confirm token + 30 s cooldown + auto-backup of the state DB). A global rebuild stays on HTTP because the MCP does not expose one.
 
-Ask for scope first:
-```
---soft scope:
-  1. a single project   (MCP reindex_project — auto-backup, 30s cooldown)
-  2. all projects       (HTTP POST /api/rebuild — no MCP equivalent, no auto-backup)
+Scope: if the user named a project, reset that project. If they said "everything" / "all", do the global rebuild. Otherwise ask: `--soft scope: one project (name it) or all projects?`
 
-Which? (1/2):
-```
+**Single project (preferred):**
 
-**Scope 1 — single project (preferred):**
-
-1. `mcp__plugin_rag_ragtools__list_projects()` → show the list; ask the user to name the project.
-2. Print the gate:
-   ```
-   /reset --soft — project <X>
-   
-   this drops the Qdrant collection + state DB entries for project <X>, then
-   re-indexes from its configured path. config.toml and other projects are preserved.
-   
-   auto-backup of the state DB is taken before the drop (via MCP). 30-second cooldown
-   between consecutive reindex calls.
-   
-   type DELETE to confirm:
-   ```
-3. Wait for `DELETE` verbatim.
-4. Call MCP with **`confirm_token = <X>` set programmatically** (never user-supplied — defeats blind injection):
-   ```
-   mcp__plugin_rag_ragtools__reindex_project(project=<X>, confirm_token=<X>)
-   ```
-5. **Envelope handling per `rules/mcp-envelope.md`:**
+1. `mcp__plugin_rag_ragtools__list_projects()` — check the named project exists.
+2. Call `mcp__plugin_rag_ragtools__reindex_project(project=<X>, confirm_token=<X>)`. The token is a ragtools server requirement; pass the resolved project id yourself (`rules/mcp-envelope.md` §7.2).
+3. **Envelope handling per `rules/mcp-envelope.md`:**
    - `COOLDOWN` → show `retry_after_seconds`, sleep, retry once.
    - `CONFIRM_TOKEN_MISMATCH` → plugin bug; surface verbatim, do not retry.
-   - `SERVICE_DOWN | DEGRADED_MODE` → refuse; direct to `rag service start`.
-   - Success → print stats (`deleted_files`, `files_indexed`, `chunks_indexed`).
+   - `CAPABILITY_DENIED` → a ragtools refusal; report it as-is, do not work around it.
+   - `SERVICE_DOWN | DEGRADED_MODE` → `rag service start`, then retry once.
+   - Success → report the stats (`deleted_files`, `files_indexed`, `chunks_indexed`) and the auto-backup.
 
-**Scope 2 — all projects (HTTP fallback):**
+**All projects (HTTP):**
 
-1. Print the gate:
-   ```
-   /reset --soft — ALL projects
-   
-   this rebuilds every project's collection from scratch. minutes-to-hours depending
-   on total KB size. service stays responsive (split-lock indexing, v2.4+).
-   
-   ⚠ no auto-backup on this path — the MCP does not expose a global rebuild,
-     so HTTP is used and auto-backup is skipped. consider a manual backup first:
-     `rag backup create --note "before global rebuild"`
-   
-   type DELETE to confirm:
-   ```
-2. Wait for `DELETE`.
-3. **Show the command** (do not auto-execute):
-   ```bash
-   curl --max-time 5 -s -X POST <base>/api/rebuild
-   ```
-   `<base>` is the URL printed by `python "${CLAUDE_PLUGIN_ROOT}/scripts/service_discover.py" --base-url`; show the command with it filled in. Never assume a port (`rules/service-discovery.md`).
-4. Wait for the user to run it; poll `/api/status` for `chunks` to start increasing. Cap at 30s, then suggest `/doctor` for ongoing monitoring.
+1. No auto-backup exists on this path. Take one first: `rag backup create --note "before global rebuild"`, and report its result (if the command is unavailable on this version, say so in the report).
+2. Run `curl --max-time 5 -s -X POST <base>/api/rebuild`.
+3. Poll `<base>/api/status` until `chunks` starts increasing (cap 30 s), then report and point to `/doctor` for ongoing monitoring.
 
-**Fallback (MCP unavailable for Scope 1):** falls through to HTTP `POST /api/projects/<id>/rebuild` with the same typed-DELETE gate. Warn the user that the auto-backup is not taken on this path.
+**Fallback (MCP unavailable for a single project):** `curl --max-time 5 -s -X POST <base>/api/projects/<id>/rebuild`. Report that no auto-backup was taken on this path.
 
-**Print:** `rebuild started. monitor via /doctor. nothing else to do here.`
+**Report:** `rebuild started for <scope>. monitor via /doctor.`
 
 #### --data branch
 
-1. **Print the gate:**
-   ```
-   /reset --data
-   
-   this DELETES the entire data directory:
-     <resolved data path from mode banner>
-   
-   it preserves config.toml (your project list survives).
-   
-   on next service start, ragtools creates a fresh data directory and re-indexes
-   all configured projects from scratch.
-   
-   service mode: <DOWN — confirmed>
-   
-   type DELETE to confirm:
-   ```
-
-2. **Wait for `DELETE`.** Refuse anything else.
-
-3. **Print the second gate:**
-   ```
-   final confirmation:
-     about to delete: <resolved data path>
-     this cannot be undone.
-   
-   type DELETE again to proceed:
-   ```
-
-4. **Wait for second `DELETE`.** Refuse anything else.
-
-5. **Show the platform-correct delete command:**
-   - Windows: `rmdir /S /Q "%LOCALAPPDATA%\RAGTools\data"`
+1. Resolve the data path from the mode banner. If it sits in a Syncthing / cloud-synced folder, say so: the sync may restore deleted files.
+2. Stop the service (Step 3).
+3. Delete the data directory:
+   - Windows: `cmd //c rmdir /S /Q "%LOCALAPPDATA%\RAGTools\data"` (or `powershell -NoProfile -Command "Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\RAGTools\data\""`)
    - macOS: `rm -rf "$HOME/Library/Application Support/RAGTools/data"`
    - Dev mode: `rm -rf ./data`
-
-6. **Wait for the user to run it.** Then:
-   ```bash
-   rag service start
-   ```
-   Wait 5–10 seconds, then `curl /health` to confirm the service is up with a fresh data dir.
-
-7. **Print:** `data reset complete. service: UP. projects: <count from /api/projects>. indexing will resume from the watcher. monitor via /doctor.`
+4. `rag service start`; wait 5–10 s; `curl <base>/health`.
+5. **Report:** `data reset complete. deleted: <path>. service: UP. projects: <count from /api/projects>. indexing resumes from the watcher. monitor via /doctor.`
 
 #### --nuclear branch
 
-1. **Print the gate:**
-   ```
-   /reset --nuclear
-   
-   ⚠ MAXIMALLY DESTRUCTIVE.
-   
-   this DELETES the entire RAGTools state directory:
-     <resolved %LOCALAPPDATA%\RAGTools or platform equivalent>
-   
-   you will lose:
-     • config.toml (your project list)
-     • data/ (the Qdrant index)
-     • logs/ (service logs)
-     • all settings
-   
-   you will NOT lose:
-     • the rag.exe binary itself (lives in %LOCALAPPDATA%\Programs\RAGTools)
-     • your source files (the directories your projects pointed at)
-   
-   service mode: <DOWN — confirmed>
-   
-   type DELETE to confirm:
-   ```
-
-2. **Wait for first `DELETE`.**
-
-3. **Print the second gate:**
-   ```
-   second confirmation:
-     about to delete: <resolved RAGTools state dir>
-     this is irreversible.
-     after the reset, you will need to re-add your projects manually
-     via /projects add or /setup.
-   
-   type DELETE again to proceed:
-   ```
-
-4. **Wait for second `DELETE`.**
-
-5. **Print the final acknowledgment:**
-   ```
-   final acknowledgment:
-     i understand i will lose my project list, my index, and my logs.
-     i understand the rag binary itself will remain installed.
-     i understand i will need to re-add projects after the reset.
-   
-   type DELETE one last time to proceed:
-   ```
-
-6. **Wait for third `DELETE`.**
-
-7. **Show the platform-correct delete command:**
-   - Windows: `rmdir /S /Q "%LOCALAPPDATA%\RAGTools"`
+1. Resolve the RAGTools state directory. State what goes: `config.toml` (the project list), `data/` (the index), `logs/`, all settings. State what stays: the `rag` binary (`%LOCALAPPDATA%\Programs\RAGTools`) and the source folders the projects point at.
+2. Stop the service (Step 3).
+3. Delete the state directory:
+   - Windows: `cmd //c rmdir /S /Q "%LOCALAPPDATA%\RAGTools"`
    - macOS: `rm -rf "$HOME/Library/Application Support/RAGTools"`
    - Dev mode: `rm -rf ./data ./ragtools.toml`
-
-8. **Wait for the user to run it.** Then:
-   ```bash
-   rag service start
-   ```
-
-9. **Verify:** `rag version`, `curl /health`, `curl /api/projects` (should return `[]`).
-
-10. **Print:** `nuclear reset complete. ragtools is in fresh-install state. run /setup to add your first project.`
+4. `rag service start`; verify with `rag version`, `curl <base>/health`, `curl <base>/api/projects` (should return `[]`).
+5. **Report:** `nuclear reset complete. deleted: <path>. ragtools is in fresh-install state. run /setup to add your first project.`
 
 ### Step 5 — Final mode banner
 
@@ -319,31 +142,25 @@ After any branch, re-run mode detection and print the updated banner. If anythin
 
 | Situation | Behavior |
 |---|---|
-| Pre-v2.4.1 detected | **BLOCK.** Print warning, recommend `/setup` (which walks the upgrade flow), stop. |
-| Multiple flags | Refuse with usage line (no flag opens the interactive picker) |
-| Service mode wrong for chosen flag | Refuse with "start/stop the service first" message |
-| User types anything other than `DELETE` at a gate | Refuse and stop. **Do not retry automatically.** |
-| `rag version` unparseable | Refuse — do not assume a version |
-| User runs the displayed delete command but it fails | Show the error, route to `/doctor` |
+| Pre-v2.4.1 detected | State the F-001 risk (Step 2); upgrade first if the user asked, otherwise proceed and repeat the risk in the report |
+| Service will not stop / start | Show the error, route to `/doctor`; do not delete files while the service is up |
+| `rag version` unparseable | Report it; do not assume a version |
+| The delete command fails | Show the error, route to `/doctor` |
 | Post-reset `curl /health` fails | Route to `/doctor` |
-| User has Syncthing/cloud-sync on the data dir | Print warning before the gate (sync may restore deleted files asynchronously, leading to confusion) |
 
 ## Boundary reminders
 
-- **Do NOT execute destructive commands.** This command **shows** the commands; the user runs them. The command's value is the gating, not the execution.
-- **Do NOT bypass the pre-v2.4.1 block.** F-001 is data-loss-tier. The block exists for a reason.
-- **Do NOT use `rag rebuild` (CLI)** for `--soft`. Use the HTTP API endpoint `POST /api/rebuild`. The CLI form would fight the Qdrant lock and trip the Phase 6 hook.
-- **Do NOT auto-run `rag service start`** after a reset. Show the command and wait.
-- **Do NOT delete the binary itself.** Even nuclear reset preserves `%LOCALAPPDATA%\Programs\RAGTools\rag.exe` — only the user state goes.
-- **Do NOT proceed past a gate without the exact `DELETE` token.** Case-sensitive. No leading or trailing whitespace. No alternative tokens like `yes`.
+- **Never delete the data or state directory while the service is up.** Stop it first (F-003).
+- **Do NOT use `rag rebuild` (CLI)** for `--soft`. Use MCP `reindex_project` or `POST /api/rebuild`. The CLI form fights the Qdrant lock and trips the lock-conflict rail.
+- **Do NOT delete the binary itself.** Even `--nuclear` preserves `%LOCALAPPDATA%\Programs\RAGTools\rag.exe` — only user state goes.
 - Compact-by-default per D-008.
 
 ## See also
 
-- `/setup` — recommended path before any reset on a pre-v2.4.1 install (walks the upgrade flow). Also the entry point for re-adding the first project after `--nuclear`.
+- `/setup` — the upgrade flow (recommended before a reset on pre-v2.4.1) and re-adding the first project after `--nuclear`.
 - `/doctor` — verify post-reset state and diagnose any post-reset issues.
 - `/projects` — re-add additional projects after `--nuclear`
 - `rules/state-detection.md` — canonical state-detection recipe used by the preamble
 - `references/recovery-and-reset.md` — full reset/recovery source-of-truth
-- `references/known-failures.md#f-001` — the v2.4.1 data-loss bug that drives the pre-v2.4.1 block
+- `references/known-failures.md#f-001` — the v2.4.1 data-loss bug behind the pre-v2.4.1 risk note
 - `references/risks-and-constraints.md#syncthing--cloud-synced-config-directory` — sync risk on the data dir

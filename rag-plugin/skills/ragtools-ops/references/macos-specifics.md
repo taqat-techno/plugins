@@ -48,7 +48,7 @@ Resolution still uses the env-var-first order (`RAG_DATA_DIR`, `RAG_CONFIG_PATH`
 # 1. Verify Apple Silicon
 uname -m   # must return arm64 — Intel is not supported
 
-# 2. Download (manually — never auto-download)
+# 2. Download (/setup does this when you ask it to install)
 #    https://github.com/taqat-techno/rag/releases
 
 # 3. Extract

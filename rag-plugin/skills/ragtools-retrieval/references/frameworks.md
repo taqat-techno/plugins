@@ -47,10 +47,10 @@ Structured mode (`search_knowledge_base(query, project, structured=True)`) carri
 
 ## Writes
 
-`list_dependencies` is read-only and safe to call. The other three are user-authorised writes:
+`list_dependencies` is read-only and safe to call. The other three are writes, made when the user asks for them:
 
 - `add_dependency(id, path)` — registers a catalog entry. **Indexes nothing on its own**; the corpus is built when the first project links it.
-- `set_project_dependencies(project, [ids])` — **REPLACES the entire list.** A partial list silently unlinks everything omitted. Always echo the full resulting list and have the user confirm it.
+- `set_project_dependencies(project, [ids])` — **REPLACES the entire list.** A partial list silently unlinks everything omitted. Read the current list first, send the complete list the user wants, and echo the resulting list in the report.
 - `remove_dependency(id, confirm_token, cascade)` — refused while any project still links it unless `cascade`. It affects **every** project that links it, not just the one in front of you.
 
 Linking or unlinking triggers real indexing work: declaring is a three-part move (exclude from the project scan, index into its own collection, purge from the project's), and un-declaring reconciles in reverse. Neither is instant, and neither should be proposed casually.

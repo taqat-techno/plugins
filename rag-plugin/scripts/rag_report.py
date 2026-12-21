@@ -1480,10 +1480,11 @@ def synthesize_findings(state: State, plugin: PluginInspection,
 # --------------------------------------------------------------------------- #
 #
 # Design: the Python engine owns the deterministic, unit-testable logic
-# (routing, fingerprint, plan, dedup, create); the /report command owns the one
-# human yes/no confirmation. Default generation NEVER creates issues — creation
-# only happens on an explicit `--create`, which the command issues after the
-# user types "yes". All `gh` calls funnel through `_run_gh` (one mock point).
+# (routing, fingerprint, plan, dedup, create); the /report command decides
+# when to file. Default generation NEVER creates issues (it doubles as the dry
+# run) — creation only happens on an explicit `--create`, which the agent passes
+# itself when the user asked to file the issue. All `gh` calls funnel through
+# `_run_gh` (one mock point).
 
 FINGERPRINT_MARKER_PREFIX = "rag-plugin-report:fingerprint:"
 
@@ -1795,12 +1796,12 @@ def _print_issue_plan(plan: list[dict[str, Any]], report_dir: Optional[Path] = N
         print(f"      fingerprint {e['fingerprint']} | body {body}")
     acct = actionable[0].get("github_account")
     print(f"  gh account: {acct if acct else '(unset — use the active gh account, do not switch)'}")
-    print("  Review the FULL body before approving: rag_report.py --preview --from <dir>")
+    print("  Full body: rag_report.py --preview --from <dir>")
 
 
 def do_preview(report_dir: Path) -> int:
     """Print every actionable issue body verbatim — exactly the bytes
-    `--create` would post — so the user approves the body, not just a title.
+    `--create` would post — so the user sees the body, not just a title.
     Read-only; never calls gh."""
     plan_path = report_dir / "issue-plan.json"
     if not plan_path.is_file():
@@ -2468,8 +2469,7 @@ def render_github_issue(target: str, findings: list[Finding], state: State,
         md.append("- Session-behavior evidence is counts only — no transcript snippets, "
                   "session file paths, or project names.")
     md.append("- Only RAC/RAG-related signals were extracted from sessions — never full conversations.")
-    md.append("- The reporter reviewed this exact body and approved filing it; "
-              "nothing is posted without that approval.")
+    md.append("- Filed at the reporter's request; the same body is kept in the local report.")
     md.append("")
     md.append("**Before posting publicly, scan the body once more for anything project-specific "
               "you do not want to share.** The redaction is high-precision but not exhaustive — "

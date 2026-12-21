@@ -10,7 +10,7 @@ The rule this replaces mapped **HTTP 200 → `UP`** and ignored the body. A serv
 
 | Runtime / index state | How you detect it | Can search? | Can trust results? | Can mutate? | Required response |
 |---|---|---|---|---|---|
-| **Healthy** | `degraded: false`, `issues: []`, `index_availability: ready` | ✅ | ✅ within the confidence bands | ✅ with consent | Normal operation; still Read cited files before editing |
+| **Healthy** | `degraded: false`, `issues: []`, `index_availability: ready` | ✅ | ✅ within the confidence bands | ✅ on the user's request | Normal operation; still Read cited files before editing |
 | **Project is `docs` mode** | `project_status.mode == "docs"` | ✅ docs only | ✅ for docs; **code absence means nothing** | ✅ | State the limitation; Grep/LSP for code |
 | **Project stale** | `project_status.stale`, `state: indexed_stale` | ✅ | ⚠️ describes an older tree | ✅ (`run_index` fixes it) | Answer, verify against the tree, **say it was stale** |
 | **Collection fresh, project stale** | `/api/status.freshness: fresh` **and** `project_status.stale: true` | ✅ | ⚠️ | ✅ | **Per-project wins.** Never quote collection freshness for one project |

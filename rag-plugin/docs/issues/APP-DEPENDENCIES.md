@@ -143,7 +143,7 @@ Every consumer therefore transcribes the tool list by hand and each drifts diffe
 `mcp_common.py:100-111` — `WriteCooldown.DEFAULTS` covers eight write tools. `set_project_mode` is absent, so `check()` returns `None` (window `0.0`) and `_cooldown_guard` never fires; `mark()` is called and does nothing. It is the only write tool with no rate limit, and it triggers a delete-aware reindex.
 
 **Ask:** register it. Suggested 5.0 s.
-**Plugin mitigation:** typed confirmation is treated as its only guard, and the plugin never auto-retries it.
+**Plugin mitigation:** the plugin never auto-retries it and calls it only on the user's request. (Until 0.23.0 a typed confirmation was also required; D-039 removed it.)
 
 ---
 

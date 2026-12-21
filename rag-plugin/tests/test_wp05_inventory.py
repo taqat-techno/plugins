@@ -149,8 +149,8 @@ class TestErrorContractCompleteness(unittest.TestCase):
     def test_the_missing_cooldown_is_called_out(self):
         self.assertIn("set_project_mode", self.text)
         self.assertIn("NONE", self.text,
-                      "set_project_mode's absent cooldown must be explicit — the "
-                      "typed gate is its only rate limit")
+                      "set_project_mode's absent cooldown must be explicit — nothing "
+                      "on the server rate-limits it")
 
     def test_client_profiles_are_not_claimed_to_isolate_retrieval(self):
         """A-04: the plugin does not sit in the request path and cannot

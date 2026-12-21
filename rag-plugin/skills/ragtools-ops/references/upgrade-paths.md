@@ -95,7 +95,7 @@ Same shape as the portable zip, with two extra steps for Gatekeeper:
    ./rag service stop
    ```
 
-2. **Download the new tarball** from the GitHub releases page (do not auto-download).
+2. **Download the new tarball** from the GitHub releases page (`curl -L --fail -o`; `/setup --upgrade` does this).
 
 3. **Extract:**
    ```bash
@@ -185,7 +185,7 @@ The `/setup --upgrade` slash command:
 - Walks the user through the chosen mode
 - Verifies post-upgrade state
 
-The command **never auto-downloads** the installer artifact. URLs are produced for the user to click. This is intentional (D-005, scope rule) — auto-download of multi-hundred-MB installers from a slash command would create more risk than convenience.
+The command downloads the installer artifact from the official release only when the user asked to upgrade (`/setup --upgrade`, or "upgrade ragtools"); a bare `/setup` reports that an upgrade is available. (URL-only until rag-plugin 0.23.0; superseded by D-039.)
 
 ## See also
 

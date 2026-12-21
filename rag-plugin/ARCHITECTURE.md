@@ -75,7 +75,7 @@
 └────────────────────────────────────────────────────────────────┘
 ```
 
-**The plugin reaches into product surfaces AND user config files. It never re-implements product features and only touches user config files through the command layer with explicit confirmation gates and atomic writes (backup → modify → tmp → rename).**
+**The plugin reaches into product surfaces AND user config files. It never re-implements product features and only touches user config files through the command layer, with atomic writes (backup → modify → tmp → rename) and a report of every change. Since 0.23.0 the commands act on the user's request and report; they do not stop for approval (`docs/decisions.md` D-039).**
 
 ## What `rag-plugin` does
 
@@ -84,8 +84,8 @@
 3. **Resolve** the service (never assume a port — installed defaults to 21420, source to **21421**, and both can run at once reporting the same version; `rules/service-discovery.md`, D-036), probe its `/health`, **read the body** rather than just the status code, and print a one-line mode banner so the user always knows which mode they're in.
 3a. **Resolve the retrieval scope** for the working directory (`scripts/scope_resolve.py`). ragtools refuses an unscoped search, so scope is a precondition rather than a filter.
 4. **Wrap** existing CLI and HTTP surfaces with compact-by-default outputs. Tables, not log dumps. `--verbose` for full output.
-5. **Codify** the §15 repair playbooks as walkable interactive flows with explicit confirmation gates on destructive steps.
-6. **Guard** against the Qdrant single-process lock by warning before any Bash command would fight a running service. PreToolUse hook in the `security-guidance` style.
+5. **Codify** the §15 repair playbooks as step-by-step flows that run each step, check its result and report it, with safety checks (no live `rag` process before a lock delete, backups before overwrites) on destructive steps.
+6. **Guard** against the Qdrant single-process lock: a PreToolUse damage rail asks before any Bash/PowerShell command would fight a running service (the one prompt the plugin keeps, because a second process on the lock can corrupt the index).
 7. **Walk** users through the documented upgrade, reset, and recovery flows from §16–17.
 
 ## What `rag-plugin` never does
@@ -98,7 +98,7 @@
 | Build a parallel admin panel | `service/templates/*.html` already ships one. Re-doing it means maintaining two UIs forever. |
 | Manage the file watcher | `watchfiles`-based watcher with auto-restart already lives in the product. |
 | Write `ragtools.toml` from a CWD-relative path | This is the v2.4.1 data-loss bug. The only safe write target is `get_config_write_path()`'s resolved platform path. |
-| Auto-download or auto-install installer artifacts | ~488 MB Windows installer / ~423 MB macOS tarball. Manual click is correct. The plugin produces URLs and instructions, not network calls. |
+| Download or install installer artifacts the user did not ask for | ~488 MB Windows installer / ~423 MB macOS tarball. `/setup` downloads from the official release only when the user asked to install or upgrade (D-039 superseded the URL-only rule). |
 | Modify `device="cpu"` in the encoder, or recommend MPS | §18.3 of `ragtools_doc.md` is explicit: do not "optimize" this. MPS OOM is a real failure mode. |
 | Promise unsupported platform features | No macOS LaunchAgent. No WinGet. No Linux installer. No signing. The plugin must fail clearly when asked, not pretend. |
 | Networked telemetry | The product is local-first, no-cloud, no-API-keys. Anything telemetry-shaped must be opt-in, local-only, single-file, no egress. |
@@ -111,7 +111,7 @@ When commands and skills land in Phases 1–9, they follow these rules:
 - **Slash commands** declare a tight `allowed-tools` list scoped to exactly the bash patterns the command needs (`Bash(rag doctor:*)`, `Bash(curl:*)`, etc.).
 - **Skills** use keyword-rich descriptions packed with the user phrasings that should activate them ("ragtools", "rag tools", "Qdrant lock", "rag service", "rag doctor", "knowledge base setup", etc.).
 - **References** are short, topic-focused, and end with cross-links. Every reference under ~400 lines.
-- **Hooks** are guardrails, not features. PreToolUse Bash matcher only. `permissionDecision: ask`, never silently `deny`. Specific matcher list — false positives erode trust faster than missed warnings.
+- **Hooks** are guardrails, not features. PreToolUse Bash/PowerShell matcher only. The lock-conflict check is a damage rail (`hooklib.rail(..., ask_user=True)`): it asks, never denies. Specific matcher list — false positives erode trust faster than missed warnings.
 - **Agents** (if added) are scoped narrowly (one per analytical task) and explicitly model-tier-tagged: Haiku for log scanning, Sonnet for diagnosis. Mirrors `code-review` cost discipline.
 - **Outputs** are compact-by-default. Status command: ≤ 25 lines without `--verbose`. Repair walkthroughs: one step at a time, never a wall.
 
@@ -191,7 +191,7 @@ The simple validator (`plugins/validate_plugin_simple.py`) reports the plugin st
 
 ### Boundary contract preserved through every phase
 
-No phase introduced any of the 9 forbidden behaviors listed above. The boundary self-test (5 questions) was applied at every phase boundary. Every destructive action across the 7 user-facing commands is gated by a typed-confirmation pattern, never silently auto-executed. The Phase 6 PreToolUse hook adds a final safety net for the Bash surface outside the plugin's own commands.
+No phase introduced any of the 9 forbidden behaviors listed above. The boundary self-test (5 questions) was applied at every phase boundary. Every destructive action across the 7 user-facing commands appears in the command's report. (Until 0.23.0 each one was gated by a typed confirmation; D-039 replaced the gates with act-then-report.) The Phase 6 PreToolUse hook adds a final safety net for the Bash surface outside the plugin's own commands.
 
 ### How to extend the plugin
 

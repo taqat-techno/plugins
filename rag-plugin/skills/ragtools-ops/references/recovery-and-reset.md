@@ -7,7 +7,7 @@ source-sections: [§16]
 
 # Safe Reset, Reinstall, and Recovery
 
-**Destructive-action discipline:** every step that deletes files must be confirmed by the user. The plugin uses `--soft` / `--data` / `--nuclear` flag escalation — never a single "reset" button.
+**Destructive-action discipline:** a reset runs at the level the user chose and every deleted path appears in the report. The plugin uses `--soft` / `--data` / `--nuclear` flag escalation — never a single "reset" button — and stops the service before deleting files it holds open.
 
 ## Soft reset — `rag rebuild`
 

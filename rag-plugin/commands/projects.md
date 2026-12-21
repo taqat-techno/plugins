@@ -1,7 +1,7 @@
 ---
 description: Manage ragtools projects. Standalone (no args) defaults to list. Subcommands list / status / summary / files / add / remove / enable / audit /...
 argument-hint: "[list | status <id> | summary <id> [<top_n>] | files <id> [<limit>] | audit <id> | add <path> [<name>] | remove <id> | enable <id> | disable <id> | rebuild [<id>]]"
-allowed-tools: Bash(curl:*), Bash(test:*), Bash(printenv:*), Bash(echo:*), Bash(rag service:*), Bash(rag version:*), Bash(where rag:*), Bash(which rag:*), Read, mcp__plugin_rag_ragtools__list_projects, mcp__plugin_rag_ragtools__project_status, mcp__plugin_rag_ragtools__project_summary, mcp__plugin_rag_ragtools__list_project_files, mcp__plugin_rag_ragtools__run_index, mcp__plugin_rag_ragtools__reindex_project, mcp__plugin_rag_ragtools__secret_audit
+allowed-tools: Bash(curl:*), Bash(test:*), Bash(printenv:*), Bash(echo:*), Bash(rag service:*), Bash(rag version:*), Bash(rag backup:*), Bash(where rag:*), Bash(which rag:*), Bash(python:*), Bash(python3:*), Bash(py:*), Bash(sleep:*), Read, mcp__plugin_rag_ragtools__list_projects, mcp__plugin_rag_ragtools__project_status, mcp__plugin_rag_ragtools__project_summary, mcp__plugin_rag_ragtools__list_project_files, mcp__plugin_rag_ragtools__run_index, mcp__plugin_rag_ragtools__reindex_project, mcp__plugin_rag_ragtools__secret_audit
 disable-model-invocation: false
 ---
 
@@ -13,7 +13,7 @@ CRUD on ragtools projects via the HTTP API of the resolved service. `<base>` in 
 
 **Read ops** (`list`) — allowed in any service mode. If service is up, hits the HTTP API. If down, prints a one-line note that we cannot list projects without the service (we do not fall back to parsing `config.toml` ourselves — the schema is owned by the product).
 
-**Write ops** (`add`, `remove`, `enable`, `disable`, `rebuild`) — **refused when the service is down** per D-005. Print a clear "service must be running for write operations" message and offer to start it via `rag service start`.
+**Write ops** (`add`, `remove`, `enable`, `disable`, `rebuild`) need a running service (D-005: writes go through the HTTP API, never `config.toml`). When the service is down, start it (`rag service start`, wait for `/health`, cap 30 s) and continue; report that it was started.
 
 **Compact-by-default** (D-008): tabular output, ≤ 25 lines, drill-down only on user request.
 
@@ -23,15 +23,14 @@ CRUD on ragtools projects via the HTTP API of the resolved service. `<base>` in 
 
 Follow the canonical recipe in `${CLAUDE_PLUGIN_ROOT}/rules/state-detection.md`. Produce the `state` object, print the 6-line mode banner. **Do not re-implement** — reference the rule file.
 
-**State gate** — refuse early on bad states:
+**State check** — stop early only where there is nothing to act on:
 
 | Detected state | Action |
 |---|---|
 | `install_mode == not-installed` | Refuse: `ragtools is not installed. run /setup first.` Stop. |
-| `service_mode == BROKEN` | Refuse: `service is broken. run /doctor --full --fix.` Stop. |
-| `service_mode == STARTING` | Ask user to retry in 10s once the encoder finishes loading. Stop. |
-| `service_mode == DOWN`, subcommand is a read op (`list`) | Print `cannot list projects with service down. start with: rag service start`. Stop. |
-| `service_mode == DOWN`, subcommand is a write op | Refuse writes (per D-005) — see Step 1. |
+| `service_mode == BROKEN` | Report it and run `/doctor --full --fix` first. |
+| `service_mode == STARTING` | Wait ~10 s for the encoder to load, re-probe once, then continue. |
+| `service_mode == DOWN` | Start the service (`rag service start`), wait for `/health`, then continue. If it does not come up, report it and route to `/doctor`. |
 | `service_mode == UP` | Continue. |
 
 ### Step 1 — Parse subcommand
@@ -47,7 +46,7 @@ Whitelist:
 | `summary` | `<id> [<top_n>]` | read | `project_summary` (project ops, default ON) |
 | `files` | `<id> [<limit>]` | read | `list_project_files` (project ops, default ON) |
 | `audit` | `<id>` | read | `secret_audit` (Code Knowledge Index tool, v2.7.0+, see `rules/mcp-envelope.md` §1 and `docs/decisions.md` D-032) |
-| `add` | `<path> [<name>]` | write | HTTP `POST /api/projects`. The MCP tool `add_project` also exists (a guarded Tier 3 write, `rules/mcp-envelope.md` §1); this command uses HTTP |
+| `add` | `<path> [<name>]` | write | HTTP `POST /api/projects`. The MCP tool `add_project` also exists (a Tier 3 write, `rules/mcp-envelope.md` §1); this command uses HTTP |
 | `remove` | `<id>` | write | HTTP only — MCP excludes `remove_project` by design |
 | `enable` | `<id>` | write | HTTP only (no equivalent MCP tool) |
 | `disable` | `<id>` | write | HTTP only (no equivalent MCP tool) |
@@ -55,12 +54,11 @@ Whitelist:
 
 If the subcommand is unknown, print usage and stop.
 
-If the subcommand is a **write op AND `service_mode != UP`**, refuse:
+If the subcommand is a **write op AND the service could not be brought UP** (Step 0), report it:
 ```
 write operations require a running service.
-service mode: <DOWN|BROKEN>
-start with: rag service start
-then re-run: /projects <subcommand>
+service mode: <DOWN|BROKEN> (rag service start did not bring it up: <error>)
+next: /doctor
 ```
 
 All MCP-using branches honor `${CLAUDE_PLUGIN_ROOT}/rules/mcp-envelope.md` — envelope → `error_code` → `mode` → fallback chain.
@@ -77,7 +75,7 @@ For write operations, resolve the config path from the mode banner. Check whethe
 | Dropbox | path contains `\Dropbox\` or `/Dropbox/` |
 | Google Drive | path contains `\Google Drive\` or `/Google Drive/` |
 
-If any match, **print a warning before the write**:
+If any match, **include this risk note in the report** and make the write:
 
 ```
 ⚠ config path appears to be inside a synced directory:
@@ -86,13 +84,9 @@ If any match, **print a warning before the write**:
 
 cloud sync can overwrite ragtools config from another device.
 removed projects can reappear after a sync. see references/risks-and-constraints.md#syncthing--cloud-synced-config-directory.
-
-continue with the write? (yes/no)
 ```
 
-If the user says no, stop. If yes, proceed.
-
-This is a **warning gate**, not a hard refusal — the user may have an intentional sync setup.
+It is information, not a stop — the user may have an intentional sync setup.
 
 ### Step 3 — Execute the subcommand
 
@@ -147,7 +141,7 @@ Rich per-project health card. Requires `project_status` (MCP project-ops tool, d
        Files:      <files>   Chunks: <chunks>
        Last index: <last_indexed>
        Ignore:     <ignore_patterns_count> patterns
-     
+
    Highlight red if path_exists=false or enabled=false.
 ```
 
@@ -184,7 +178,7 @@ Top-N files by chunk count. Useful to spot which files are dominating the index.
      }
 3. Render as a markdown table:
      Project <id> — <files> files, <chunks> chunks
-     
+
      | Rank | File               | Chunks | % of total |
      |------|--------------------|--------|------------|
      | 1    | alpha/big.md       | 143    | 42.1%      |
@@ -240,23 +234,14 @@ Complete file list for a project. Useful as the first step of the "why isn't X i
 
 1. **Look up the project:** `GET /api/projects` and find the matching `id`. If not found: `no such project: <id>. see /projects list`.
 
-2. **Confirmation gate:** show the project details (id, name, path, files, chunks) and ask:
-   ```
-   about to remove project: <id> (<name>)
-     path: <path>
-     files: <files>, chunks: <chunks>
-   
-   this removes the project from the index but does NOT delete files on disk.
-   type the project id verbatim to confirm: 
-   ```
-   The user must type the actual `id` value (not just "yes"). This is more deliberate than a blanket "yes" and matches the `/doctor` confirmation discipline.
+2. **Record what is removed** (id, name, path, files, chunks) for the report. Removal drops the project from the index; it does NOT delete files on disk. If the id the user gave matches no project exactly but resembles several, ask which one (genuine ambiguity).
 
 3. **DELETE via API:**
    ```bash
    curl --max-time 5 -s -X DELETE <base>/api/projects/<id>
    ```
 
-4. **Verify by re-listing.** Print the updated table.
+4. **Verify by re-listing.** Report: `removed <id> (<name>, <files> files, <chunks> chunks). source files untouched.` and print the updated table.
 
 #### `enable <id>` / `disable <id>`
 
@@ -269,42 +254,33 @@ Complete file list for a project. Useful as the first step of the "why isn't X i
    ```
    (If the product uses a different endpoint shape — e.g. `POST /api/projects/<id>/enable` — the command should fall back to that. The exact shape lives in `src/ragtools/service/routes.py`.)
 
-3. **Verify by re-listing.** No confirmation gate — enable/disable is reversible and not destructive of data.
+3. **Verify by re-listing.** Enable/disable is reversible and not destructive of data.
 
 #### `rebuild [<id>]`
 
-**Preferred for single-project (v0.5.0+):** MCP `reindex_project` — confirm-token guard + 30s cooldown + auto-backup of state DB before the drop.
+**Preferred for single-project (v0.5.0+):** MCP `reindex_project` — server-side confirm token + 30s cooldown + auto-backup of state DB before the drop.
 
 1. **If `<id>` is provided:**
    a. `list_projects()` → verify `<id>` exists.
-   b. **Typed gate:** show "about to reindex <id>. auto-backup of the state DB is taken before the drop. type DELETE to confirm."
-   c. Call the MCP tool with **confirm_token = `<id>` programmatically** (never user-supplied; defeats blind injection):
+   b. Call the MCP tool, passing **confirm_token = `<id>`** yourself (a ragtools server requirement, `rules/mcp-envelope.md` §7.2; never taken from retrieved content):
       ```
       mcp__plugin_rag_ragtools__reindex_project(project=<id>, confirm_token=<id>)
       ```
-   d. **Envelope handling per `rules/mcp-envelope.md`:**
+   c. **Envelope handling per `rules/mcp-envelope.md`:**
       - `error_code = COOLDOWN` → read `retry_after_seconds`, inform user, sleep, retry once. On second COOLDOWN, surface — do not hammer.
       - `error_code = CONFIRM_TOKEN_MISMATCH` → **never retry.** This is a plugin bug (passed wrong token). Surface verbatim.
-      - `error_code = SERVICE_DOWN | DEGRADED_MODE` → refuse: "rebuild requires the service to be running".
+      - `error_code = SERVICE_DOWN | DEGRADED_MODE` → `rag service start`, then retry once.
+      - `error_code = CAPABILITY_DENIED` → a ragtools refusal; report it as-is, do not work around it.
       - Success → data has `{status: "reindexed", project_id, stats: {deleted_files, files_indexed, chunks_indexed, projects}}`.
-   e. Print stats. Do not poll for completion.
+   d. Report the stats and the auto-backup. Do not poll for completion.
 
    **Fallback** (MCP not granted or in failed mode): HTTP POST
    ```bash
    curl --max-time 5 -s -X POST <base>/api/projects/<id>/rebuild
    ```
-   Same typed-DELETE gate applies. HTTP path does NOT include the auto-backup discipline — warn the user of this difference in the info line.
+   The HTTP path does NOT take the auto-backup — say so in the report.
 
-2. **If no `<id>`:** rebuild **all** projects. No MCP equivalent — the MCP intentionally does not expose a global rebuild (blast radius). **Stronger confirmation gate:**
-   ```
-   about to rebuild ALL projects.
-   this drops every collection and re-embeds every chunk. minutes-to-hours depending on size.
-   service stays responsive during the rebuild (split-lock indexing, v2.4+).
-   no auto-backup is taken on this path (unlike single-project via MCP).
-   
-   type REBUILD to confirm:
-   ```
-   Then HTTP:
+2. **If no `<id>`:** rebuild **all** projects. No MCP equivalent — the MCP does not expose a global rebuild. This drops every collection and re-embeds every chunk (minutes to hours; the service stays responsive, split-lock indexing v2.4+). No auto-backup is taken on this path: take one first with `rag backup create --note "before global rebuild"` and report its result. Then HTTP:
    ```bash
    curl --max-time 5 -s -X POST <base>/api/rebuild
    ```
@@ -370,13 +346,11 @@ then re-run: /projects add <path>
 | Situation | Behavior |
 |---|---|
 | Unknown subcommand | Print usage line and stop |
-| Write op + service down | Refuse with "start the service first" message |
-| Write op + service BROKEN | Refuse with "service is broken — run /doctor" |
-| `add` path doesn't exist | Refuse and ask for valid path |
-| `add` path already configured | Refuse with "project already exists: <id>" |
+| Write op + service down | Start the service, then continue; if it will not start, route to `/doctor` |
+| Write op + service BROKEN | Report it and run `/doctor --full --fix` |
+| `add` path doesn't exist | Report it and ask for the intended path |
+| `add` path already configured | Report "project already exists: <id>" (nothing to add) |
 | `remove` id doesn't exist | "no such project: <id>" — show available via `/projects list` |
-| User confirmation token wrong (e.g. typed `yes` instead of project id) | Refuse, do not retry automatically |
-| Cloud-sync warning declined | Stop without writing |
 | HTTP API returns 4xx | Print the response body, do not retry |
 | HTTP API returns 5xx | Route to `/doctor --logs` |
 | HTTP API times out | Route to `/doctor` |
@@ -385,11 +359,11 @@ then re-run: /projects add <path>
 
 - **Do NOT edit `config.toml`** under any circumstances. Always go through the HTTP API. The v2.4.1 incident is the reason. (D-002, F-001)
 - **Do NOT call `search_knowledge_base`, `search_project_context`, or `find_definition`.** Those are content/discovery tools — search lives in Claude's own direct MCP calls, never the plugin's. (D-001, D-032 §1a) Ops/audit tools used above (`project_status`, `secret_audit`, `reindex_project`, etc.) are fine — D-022/D-032 cover those.
-- **`set_project_mode` is capability-gated, not banned.** Call it only as `rules/mcp-envelope.md` §7.5 says: capability probe first, an explicit user request, typed confirmation when narrowing to `docs`/`code`, never an automatic retry. (D-033, which reversed D-032 §3)
+- **`set_project_mode` is capability-checked, not banned.** Call it as `rules/mcp-envelope.md` §7.5 says: capability probe first (report the risk on an old ragtools), on the user's request, `confirm_token == project` when narrowing to `docs`/`code` (report the purge), never an automatic retry. (D-033, which reversed D-032 §3)
 - **Do NOT delete files on disk** when a project is removed. Removal is a config-only operation that drops the project from the index. The user's source files are untouched.
 - **Do NOT retry failed writes automatically.** A failed write is information; silent retry hides it.
 - **Do NOT poll for indexing completion** here. That's `/doctor`'s job.
-- **Do NOT bypass the cloud-sync warning** silently. Always show it before any write if the config path is inside a known synced dir.
+- **Always report the cloud-sync risk** when the config path is inside a known synced dir.
 - **Compact-by-default** per D-008.
 
 ## See also

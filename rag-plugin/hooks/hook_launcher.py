@@ -45,7 +45,8 @@ Two modes (per target)
 * **advisory** — injectors/reminders (``UserPromptSubmit``). They must never be
   able to influence control flow, so EVERY exit is normalized to ``0``.
 * **guarded** — hooks that may legitimately influence their tool call (the
-  ``PreToolUse`` lock-conflict ``permissionDecision: "ask"`` gate). Their own
+  ``PreToolUse`` lock-conflict damage rail, which asks through
+  ``hooklib.rail(..., ask_user=True)``). Their own
   exit code is **passed through** (so an intentional decision survives), but a
   *path-resolution* failure (script missing / launcher not found) or an
   *unexpected exception* still fails open to ``0`` — a hook that cannot even be

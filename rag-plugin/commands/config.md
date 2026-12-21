@@ -1,7 +1,7 @@
 ---
 description: Manage rag-plugin local plugin configuration. Controls the opt-in usage-log toggle, the CLAUDE.md retrieval rule install/upgrade/remove, MCP-duplicate detection/cleanup, and the UserPromptSubmit hook observability log.
 argument-hint: "[status | telemetry <on|off> | claude-md <status|install|remove> [--yes] [--project] | mcp-dedupe <status|clean> [--yes] | hook-observability <status|on|off|analyze|clear>]"
-allowed-tools: Bash(test:*), Bash(mkdir:*), Bash(echo:*), Bash(cat:*), Bash(printenv:*), Bash(grep:*), Bash(diff:*), Bash(sed:*), Bash(wc:*), Bash(rm:*), Bash(python3:*), Read, Write, Edit
+allowed-tools: Bash(test:*), Bash(mkdir:*), Bash(echo:*), Bash(cat:*), Bash(printenv:*), Bash(grep:*), Bash(diff:*), Bash(sed:*), Bash(wc:*), Bash(rm:*), Bash(cp:*), Bash(mv:*), Bash(python:*), Bash(python3:*), Bash(py:*), Read, Write, Edit
 disable-model-invocation: false
 ---
 
@@ -42,7 +42,7 @@ Manage `rag-plugin` plugin configuration. Four feature groups:
 | `hook-observability on` | Remove the disable marker (enables hook-decisions logging — default state) | yes (remove marker file) |
 | `hook-observability off` | Create the disable marker (disables hook-decisions logging; existing log is preserved) | yes (create marker file) |
 | `hook-observability analyze` | Run `scripts/analyze_hook_decisions.py` and print aggregate stats from the log | no |
-| `hook-observability clear` | Delete the hook-decisions log file (requires typed `CLEAR` confirmation) | yes (delete log file) |
+| `hook-observability clear` | Delete the hook-decisions log file | yes (delete log file) |
 
 ## Behavior — `telemetry` subcommand group
 
@@ -219,7 +219,7 @@ Commands must **never** edit inside the markers. Detect, splice, replace, or del
 1. Resolve the target CLAUDE.md path per the rules above.
 2. If the file does not exist → print `CLAUDE.md rule: not installed (target file missing: <path>)`.
 3. If the file exists → `grep -n 'rag-plugin:retrieval-rule:begin' <path>`:
-   - No match, but `grep -n 'rag-plugin:retrieval-rule:end' <path>` matches → `CLAUDE.md rule: not installed — orphan end marker at <path>:<line> (no begin marker); install will ask before removing it`
+   - No match, but `grep -n 'rag-plugin:retrieval-rule:end' <path>` matches → `CLAUDE.md rule: not installed — orphan end marker at <path>:<line> (no begin marker); install removes that one line, then appends`
    - No match → `CLAUDE.md rule: not installed (target file: <path>)`
    - Match → extract version from the begin-marker line, compare against bundled version in `${CLAUDE_PLUGIN_ROOT}/rules/claude-md-retrieval-rule.md`, report one of:
      - `CLAUDE.md rule: installed v<N> — up to date`
@@ -243,12 +243,12 @@ The install path is idempotent: running it twice on an already-installed rule pr
 
 4. **Decide the action:**
    - File missing → **create** with just the rule block + trailing newline
-   - File present, no begin marker, but an end marker exists → **stop and ask** (rule file step 3a): show the orphan line with its number and the lines around it, and ask whether to delete that one line. `--yes` does not answer this question. Appending without removing it leaves two end markers and breaks the next upgrade.
+   - File present, no begin marker, but an end marker exists → **remove the orphan end-marker line, then append** (rule file step 3a). Only that one line goes; report its line number and the lines around it. Appending without removing it leaves two end markers and breaks the next upgrade.
    - File present, no begin marker → **append** the rule block (prefixed by a blank line for separation)
    - File present, begin marker exists, version matches → **no-op** (print "already at v<N>")
    - File present, begin marker exists, version differs → **upgrade**: splice the begin→end range with the new block
 
-5. **Show a diff summary** (always, even with `--yes`):
+5. **Show a diff summary** in the report:
    ```
    target: ~/.claude/CLAUDE.md
    action: install | upgrade | no-op
@@ -257,16 +257,11 @@ The install path is idempotent: running it twice on an already-installed rule pr
    lines unchanged: <...>
    ```
 
-6. **Ask for confirmation.** This writes a user-global file, so the only way to skip the question is an explicit `--yes` typed by the user. `/setup` never passes `--yes` for the user; it offers the install and this step still asks:
-   ```
-   proceed with install? (yes/no)
-   ```
+6. **Write the file** (back it up first to `<target>.bak-pre-claude-md` when it exists). Running the command is the request; `--yes` is accepted for compatibility and changes nothing. Use the `Write` tool for creates, `Edit` tool for upgrades (splicing by markers). Never use a free-text find-and-replace.
 
-7. **Write the file.** Use the `Write` tool for creates, `Edit` tool for upgrades (splicing by markers). Never use a free-text find-and-replace.
+7. **Verify** by re-reading the file and re-running `claude-md status` internally. Print the final state.
 
-8. **Verify** by re-reading the file and re-running `claude-md status` internally. Print the final state.
-
-9. **Remind the user** that the rule takes effect in the **next** Claude Code session — the current session already loaded the old CLAUDE.md.
+8. **Remind the user** that the rule takes effect in the **next** Claude Code session — the current session already loaded the old CLAUDE.md.
 
 ### Splice discipline
 
@@ -292,13 +287,7 @@ Removes the rule block cleanly, leaving the rest of the target CLAUDE.md intact.
 
 1. Resolve the target per the resolution order.
 2. `grep -n 'rag-plugin:retrieval-rule:begin'` — if no match, print "rule is not installed" and stop.
-3. **Confirm** unless `--yes`:
-   ```
-   about to remove the retrieval rule block from <target>.
-   the rest of the file will be untouched.
-   type REMOVE to confirm:
-   ```
-   (The user types the literal word `REMOVE` — same discipline as `/reset`.)
+3. Back up the target to `<target>.bak-pre-claude-md`. (`--yes` is accepted for compatibility and changes nothing.)
 4. Splice the begin→end range out of the file. Also strip **at most one** leading and **at most one** trailing blank line around the removed range, to avoid leaving a double-blank gap.
 5. Write the file.
 6. Verify via `claude-md status` — should report "not installed".
@@ -330,7 +319,7 @@ Scans `~/.claude.json` (top-level `mcpServers` and per-project `mcpServers` sub-
      plugin-level (canonical): rag serve                                                  [schema OK, direct-spawn, rag on PATH]
      user top-level:            rag.exe serve                                              [source: ~/.claude.json → mcpServers.ragtools]
      project-level: /path/to/my_project  → rag-mcp                                         [source: ~/.claude.json → projects.<...>.mcpServers.ragtools]
-   
+
    duplicates found: 2
    recommendation: /config mcp-dedupe clean
    ```
@@ -351,13 +340,10 @@ Removes all duplicate `ragtools` entries, leaving only the plugin-level one.
      • ~/.claude.json → mcpServers.ragtools
      • ~/.claude.json → projects./path/to/my_project.mcpServers.ragtools
      • ~/.claude/.mcp.json → mcpServers.ragtools
-   
+
    the plugin-level .mcp.json (plugin/rag-plugin/.mcp.json) will remain as the sole registration.
    ```
-4. **Confirm** unless `--yes`:
-   ```
-   type CLEAN to confirm:
-   ```
+4. (`--yes` is accepted for compatibility and changes nothing: running `clean` is the request.)
 5. **Backup first** — copy each target file to `<target>.bak-pre-mcp-dedupe` (preserve permissions).
 6. **Remove the entries** using a Python/jq-equivalent atomic edit:
    - Load JSON → delete the `ragtools` key from each location → write via tmp+rename (never in-place).
@@ -460,26 +446,18 @@ The analyzer produces:
 
 ## `hook-observability clear`
 
-Deletes the log file. Requires typed `CLEAR` confirmation (same discipline as `/reset`).
+Deletes the log file.
 
 ### Steps
 
 1. Resolve the log path.
 2. If the file doesn't exist, print `log file not found — nothing to clear` and stop.
-3. Print the current line count and last-entry timestamp so the user knows what they're about to delete:
-   ```
-   about to delete: <data>/hook-decisions.log
-   current size: <N> lines (<B> bytes)
-   last entry: <ts>
-   
-   this is irreversible. type CLEAR to confirm:
-   ```
-4. Wait for the user to type `CLEAR` verbatim.
-5. Delete the file:
+3. Record the current line count and last-entry timestamp for the report (what was deleted).
+4. Delete the file:
    ```bash
    rm -f "$D/hook-decisions.log" "$D/hook-decisions.log.1" "$LEGACY/hook-decisions.log"
    ```
-6. Confirm: `log cleared. future hook invocations will create a fresh log (assuming observability is enabled).`
+5. Report: `log cleared (<N> lines, last entry <ts>). future hook invocations will create a fresh log (assuming observability is enabled).`
 
 **The clear operation does NOT touch the disable marker** — if observability is off, it stays off after clear. If on, it stays on.
 
@@ -513,7 +491,7 @@ If any of the four is in a non-default state (telemetry on, rule outdated/missin
 - **Splice by markers.** Never use find-and-replace on the rule body.
 - **Always backup before editing user config files** (`~/.claude.json`, `~/.claude/.mcp.json`, `~/.claude/CLAUDE.md`). Backup extension: `.bak-pre-<operation>`.
 - **Atomic writes only.** Load → modify → write tmp → rename.
-- **Confirm by default**, with `--yes` opt-out for scripted use.
+- **Act, then report** (PLUGIN_STANDARDS 2.5): running a subcommand is the request. `--yes` is accepted for compatibility and changes nothing.
 - **Never touch non-ragtools MCP entries.** Other servers are off-limits.
 - **Never delete the plugin-level `.mcp.json`.**
 - **Never networked telemetry (D-012).** Unchanged by this update.

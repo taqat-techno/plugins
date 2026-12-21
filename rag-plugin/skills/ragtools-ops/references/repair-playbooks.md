@@ -7,7 +7,7 @@ source-sections: [§15]
 
 # Repair Playbooks
 
-**Confirmation discipline:** any playbook step that deletes files, kills processes, or removes the Qdrant directory **must be confirmed by the user** before running. The plugin walks the playbook one step at a time and never auto-executes destructive steps.
+**Repair discipline:** a playbook the user asked to run (`/doctor --fix`, "fix it") is run step by step and each step is reported (command, result). Steps that delete files or kill processes run their safety check first (only stale `rag` processes; never the lock while a `rag` process runs; back up before overwriting) and appear in the report. Removing the Qdrant data directory is `/rag:reset`, not a playbook step.
 
 ## service-will-not-start
 
@@ -27,11 +27,11 @@ source-sections: [§15]
 **Maps to:** F-003
 
 1. **Stop any running RAG service:** `rag service stop`.
-2. **Check for zombie processes** (confirm before killing):
-   - Windows: `tasklist | findstr rag.exe` then `taskkill /F /PID <pid>` (DESTRUCTIVE — confirm pid first)
-   - macOS/Linux: `ps aux | grep rag`, then `kill -9 <pid>` (DESTRUCTIVE — confirm pid first)
-3. **Remove stale PID file** if present: `%LOCALAPPDATA%\RAGTools\service.pid` (DESTRUCTIVE — confirm)
-4. **Remove the Qdrant lock file:** `%LOCALAPPDATA%\RAGTools\data\qdrant\.lock` (DESTRUCTIVE — confirm; only do this if no rag.exe processes remain)
+2. **Kill zombie processes** (stale `rag` processes only; report each PID and command line):
+   - Windows: `tasklist | findstr rag.exe` then `taskkill /F /PID <pid>`
+   - macOS/Linux: `ps aux | grep rag`, then `kill -9 <pid>`
+3. **Remove stale PID file** if present: `%LOCALAPPDATA%\RAGTools\service.pid`
+4. **Remove the Qdrant lock file:** `%LOCALAPPDATA%\RAGTools\data\qdrant\.lock` — only if no rag.exe processes remain (deleting a live lock corrupts the index)
 5. **Start the service again:** `rag service start`.
 
 **Critical safety rule:** Never delete the Qdrant **data directory** while the service is running. Only the lock file. Deleting the data directory wipes the index. See `recovery-and-reset.md` for the full nuclear reset flow if needed.
@@ -133,16 +133,16 @@ If the indexer truly hangs (no CPU delta across an interval, no fresh log lines 
 
 ---
 
-## bulk-destructive-operation-confirmation
+## bulk-destructive-operation
 
-**When the user asks for a bulk refactor** (delete N projects, add M new ones, prune all node_modules across all projects), do not execute immediately:
+**When the user asks for a bulk refactor** (delete N projects, add M new ones, prune all node_modules across all projects):
 
-1. **Enumerate** the proposed remove and add lists with IDs and paths.
-2. **Flag concerns** — chunk-count overflow against the 20k hard limit, suspicious paths (system dirs, dotfiles), ID collisions with existing projects.
-3. **Wait for explicit `go`** before executing anything destructive.
+1. **Enumerate** the remove and add lists with IDs and paths. If the request does not pin down which projects are meant ("the old ones"), ask — that is ambiguity, not a permission step.
+2. **Check for blockers and risks** — chunk-count overflow against the 20k hard limit (a real failure: fix the list or report it), suspicious paths (system dirs, dotfiles), ID collisions with existing projects. Put each in the report.
+3. **Execute** the operations, one at a time, and report each result.
 4. **Do not** pre-prefix project names (`my-`, `tq-`) unless asked. The convention is leaf-folder kebab-case IDs.
 
-This applies to `/rag:projects remove`, `/rag:reset` (any level), `/rag:projects rebuild`, and any combined "remove + add" bulk flow. The confirmation discipline at the top of this file is the general rule; this section is the bulk-operation specialization.
+This applies to `/rag:projects remove`, `/rag:reset` (any level), `/rag:projects rebuild`, and any combined "remove + add" bulk flow.
 
 ---
 
@@ -159,7 +159,7 @@ This applies to `/rag:projects remove`, `/rag:reset` (any level), `/rag:projects
 | F-008 | port already in use / panel won't load | `#admin-panel-port-collision` |
 | F-009 | MCP not connecting from Claude Code | `#mcp-not-connecting` |
 | —    | reindex no-op on fresh project          | `#fresh-project-reindex-is-noop` |
-| —    | bulk destructive op (remove/add many)   | `#bulk-destructive-operation-confirmation` |
+| —    | bulk destructive op (remove/add many)   | `#bulk-destructive-operation` |
 
 ## See also
 

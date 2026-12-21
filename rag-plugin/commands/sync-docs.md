@@ -1,5 +1,5 @@
 ---
-description: MAINTAINER-ONLY. Compare bundled references against the upstream ragtools_doc.md and report which references have drifted. Never auto-rewrites — diff and report only. Hidden from automatic invocation.
+description: MAINTAINER-ONLY. Compare bundled references against the upstream ragtools_doc.md and report which references have drifted. A report command — it writes no reference file. Hidden from automatic invocation.
 argument-hint: "[--source <path-to-ragtools_doc.md>]"
 allowed-tools: Bash(diff:*), Bash(wc:*), Bash(test:*), Bash(grep:*), Bash(sha256sum:*), Bash(shasum:*), Bash(certutil:*), Read
 disable-model-invocation: true
@@ -15,13 +15,13 @@ disable-model-invocation: true
 
 The references library at `skills/ragtools-ops/references/` was originally derived from `ragtools_doc.md` (marketplace repo root) in Phase 1. As ragtools evolves, the upstream doc will change: new failure IDs, new gaps, new platform support, new HTTP API endpoints, new versions. This command surfaces that drift so a human maintainer can decide which reference files need a sync.
 
-This command **never auto-rewrites** the references. It only:
+This command is a **report**: it writes no reference file. It only:
 1. Reads the upstream `ragtools_doc.md`
 2. Reads the bundled references
 3. Reports drift signals
 4. Recommends which reference files a human should review
 
-The maintainer then opens the affected files and updates them by hand. This is intentional — auto-rewriting would risk silently introducing inaccuracies into the failure catalog, the playbook gating discipline, or the boundary rules.
+Applying the edits is a separate request: when the maintainer asks, edit the affected files and report each change. Keeping the report separate from the edit means every change to the failure catalog, the playbooks or the boundary rules is made on purpose, file by file.
 
 ## Behavior
 
@@ -37,7 +37,7 @@ The maintainer then opens the affected files and updates them by hand. This is i
 6. **Gap-ID drift check:** parse G-IDs out of the upstream §19 and out of `references/gaps.md`. Report any deltas.
 7. **Version check:** parse the version from upstream §17 (`Current version: X.Y.Z`) and compare against `references/_meta.md`'s recorded version. Report if different.
 8. **Render** a compact maintainer-facing report.
-9. **Stop.** Never write to any reference file.
+9. **Stop.** This command writes no reference file.
 
 ## Required steps
 
@@ -148,7 +148,7 @@ recommended manual edits:
 
 next steps for maintainer:
   1. open the affected reference files
-  2. apply edits by hand (do NOT auto-rewrite)
+  2. apply the edits (ask Claude to apply them, or edit by hand)
   3. update references/_meta.md with the new sha256 and version
   4. re-run /sync-docs to confirm "UP TO DATE"
 ```
@@ -176,7 +176,7 @@ no edits needed.
 
 ## Boundary reminders
 
-- **NEVER auto-rewrite reference files.** This is binding. The whole point of this command is to surface drift, not to silently apply changes that might introduce inaccuracies.
+- **This command writes no reference file.** It surfaces drift; applying edits is a separate request, made file by file and reported.
 - **NEVER call any rag-plugin user command** from this command. It is an isolated maintenance tool.
 - **NEVER delete reference files** even if their `source-sections` are stale. The maintainer decides what to do.
 - **`disable-model-invocation: true`** keeps Claude from running this during normal user interactions. It is invoked manually by maintainers via `/sync-docs`.

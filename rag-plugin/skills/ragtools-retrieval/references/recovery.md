@@ -10,7 +10,7 @@ relates-to: [decision-tree, anti-patterns]
 |---|---|---|---|
 | **Unscoped call refused** | `SCOPE_UNRESOLVED` (HTTP 422 through 3.5.2) | You omitted `project=` and the service could not resolve one. Re-issue **with** it; a 3.5.3+ refusal lists the candidate ids. | **Once** — the only auto-retryable error on this surface |
 | **Unscoped call searched a project you did not mean** (3.5.3+) | First line `[RAG scope: project=<id> — resolved from …]` names another project | The service used the session's folder. Re-issue with the `project=` you meant; do not use those results. | Once |
-| **Service is down** (3.5.3+, managed or external engine) | `SERVICE_DOWN`: "The RAG service is not running at <host>:<port> …" | Ask the user to run `rag service start`. The next call works; **no session restart**. Do not suggest `rag index`. | After the service starts |
+| **Service is down** (3.5.3+, managed or external engine) | `SERVICE_DOWN`: "The RAG service is not running at <host>:<port> …" | Run `rag service start` (or ask the user to, when you have no shell). The next call works; **no session restart**. Do not suggest `rag index`. | After the service starts |
 | **Unknown project** | 404 `UNKNOWN_PROJECT` | `list_projects()`. Do not guess a second time. | No |
 | **Ambiguous scope** | The injector names 2+ candidates | Name one, or search the union `projects=[…]`, or ask. Never pick silently. | — |
 | **No project resolves** | Injector says so, or `list_projects()` lacks a match | Offer `add_project` with a path **the user supplies**. Meanwhile: filesystem. | No |

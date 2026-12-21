@@ -44,7 +44,7 @@ The compatibility band lives in `_meta.md` and is updated as part of the doc-syn
 Per decision **D-011** and the v2.4.1 failure mode (`F-001` in `known-failures.md`), the plugin should:
 
 - **Warn** users running pre-v2.4.1 that their config writes can be silently lost.
-- **Block destructive operations** (`/reset`, project removal) on pre-v2.4.1 unless the user explicitly confirms they understand the risk.
+- **State the F-001 risk before destructive operations** (`/reset`, project removal) on pre-v2.4.1, and repeat it in the report. (Until rag-plugin 0.23.0 this was a block; it is now a risk note — the user decides by asking.)
 - **Recommend immediate upgrade** to ≥ v2.4.1 as the first step in any repair flow on those versions.
 
 This is implemented in Phase 7 (`/setup --upgrade`).

@@ -2,7 +2,7 @@
 description: Enhance Markdown files against the rag-plugin authoring standard (RAG-optimized for the ragtools chunker + MiniLM-L6-v2 embedder).
 argument-hint: "[<file-path>] [--dry-run] [--verbose] [--no-backup]"
 allowed-tools: Bash(python:*), Read, Write, Glob, Grep
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # /md-rag-enhance
@@ -13,11 +13,11 @@ disable-model-invocation: true
 
 ## Invocations
 
-Minimal by design. Five forms, all listed below. The command runs only when the user types it (`disable-model-invocation: true`): a recursive rewrite is never started by the model on its own.
+Minimal by design. Five forms, all listed below. Run it when the user asks for their Markdown to be enhanced for ragtools; the fixes are mechanical and backed up by default.
 
 | Form | Behavior |
 |---|---|
-| `/md-rag-enhance` | Preview, then enhance every `.md` file under the current directory (recursive). It first runs a dry run, prints how many files would change and the fixes per file, and **asks before writing anything**. Skips `.git/`, `node_modules/`, `.venv/`, `dist/`, `build/`, `__pycache__/`. Respects `.gitignore` where safe. |
+| `/md-rag-enhance` | Enhance every `.md` file under the current directory (recursive). It runs a dry run first to list how many files will change and the fixes per file, then writes them and reports the result. Skips `.git/`, `node_modules/`, `.venv/`, `dist/`, `build/`, `__pycache__/`. Respects `.gitignore` where safe. |
 | `/md-rag-enhance --dry-run` | Report what would change (diff per file) and write nothing. Combinable with a path. |
 | `/md-rag-enhance path/to/file.md` | Enhance only that one file. Same safe-fix + backup + report discipline. |
 | `/md-rag-enhance --verbose` | Full per-file findings instead of the compact summary (combinable with a path). |
@@ -80,14 +80,9 @@ With no file argument, or with `--dry-run`, run the analyzer in preview mode fir
 python "${CLAUDE_PLUGIN_ROOT}/scripts/md_analyzer.py" --dry-run [<file>] [--verbose]
 ```
 
-Print the number of files that would change and the safe fixes per file. If the user
-passed `--dry-run`, stop here. Otherwise ask:
-
-```
-<N> files would be rewritten in place (backups: <yes|no>). proceed? (yes/no)
-```
-
-Write nothing unless the answer is `yes`. With zero files to change, say so and stop.
+Print the number of files that will change and the safe fixes per file. If the user
+passed `--dry-run`, stop here. With zero files to change, say so and stop. Otherwise
+continue to Step 3: running the command is the request to write.
 
 ## Step 3 — Run the analyzer
 

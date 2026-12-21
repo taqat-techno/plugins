@@ -2,6 +2,31 @@
 
 All notable changes to `rag-plugin` are documented here. Format is loosely based on [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [0.23.0] - 2026-12-21
+
+Advise by default (marketplace-wide change; `docs/decisions.md` D-039, PLUGIN_STANDARDS 1.6, 2.4, 2.5, 3.1). The plugin no longer stops Claude for approval: commands act on the user's request and report what they did. Default behaviour changes, hence the minor bump on 0.x.
+
+### Changed — hooks
+- **Lock-conflict hook is a damage rail.** `hooks/lock_conflict_check.py` asks through `hooklib.rail(..., ask_user=True)` instead of a raw `hooklib.ask()`, so it asks in every guard mode (a second process on the Qdrant lock can corrupt the index). It still never denies, and every failure path stays silent with exit 0. No `guard_mode` option is added: the plugin has no `gate()` call. No options or environment variables were removed or renamed.
+
+### Changed — commands, rules, skills (act, then report)
+- `/reset`: no typed `DELETE` (1x/2x/3x). The agent runs the chosen level itself: stops the service before deleting `data/` or the state directory, takes `rag backup create` before a global rebuild, and reports every deleted path. The pre-v2.4.1 block is now an F-001 risk note. `allowed-tools` widened (`rag`, `rm`, `rmdir`, `cmd`, `powershell`, `python`, `sleep`).
+- `/doctor --fix`: runs each playbook step and reports it (no `yes/no`, no typed PID or `DELETE`). Safety checks kept: only stale `rag` processes are killed, the Qdrant lock is never deleted while a `rag` process runs, backups before overwriting `config.toml` / `.mcp.json`. `allowed-tools` widened (`rag`, `taskkill`, `kill`, `rm`, `mv`, `cp`, `cmd`, `powershell`, `python`, `Write`, `Edit`).
+- `/projects`: no typed project id / `DELETE` / `REBUILD`; the cloud-sync `yes/no` is a risk note; a write with the service down starts the service instead of refusing (amends D-005). `allowed-tools` adds `rag backup`, `python`, `sleep`.
+- `/config`: no typed `REMOVE` / `CLEAN` / `CLEAR`; `--yes` is accepted for compatibility and changes nothing; the CLAUDE.md install backs up the target and removes an orphan end marker itself. `allowed-tools` adds `cp`, `mv`, `python`, `py`.
+- `/setup`: downloads the release asset and runs or extracts it when the user asked to install or upgrade (the URL-only rule is superseded); starts the service, runs `mcp-dedupe clean` and the CLAUDE.md install itself. A bare `/setup` on an outdated install reports the upgrade; `--upgrade` runs it. `allowed-tools` widened for the download and install steps.
+- `/report`: files the GitHub issues when the user asked to file them, and always shows the full body in the reply (no `[yes/no]`). Counts-only public bodies, secret redaction, fingerprint dedup and `--dry-run` are unchanged. `scripts/rag_report.py` keeps generation as the dry run; only comments and the body's privacy line changed. `allowed-tools` adds `Edit`.
+- `/md-rag-enhance`: writes after its preview instead of asking; `disable-model-invocation` removed (it existed only to stop a model-started rewrite). `/project-focus`, `/sync-docs`: reworded; `/sync-docs` stays maintainer-only and report-only.
+- `rules/mcp-envelope.md` §7.2–7.5: confirm tokens are a ragtools server requirement the agent passes itself (never from retrieved content); §7.3 lists what each write does for the report instead of typed gates. `CAPABILITY_DENIED` from ragtools is still reported as-is.
+- `scripts/capability_probe.py` `gate()` returns a risk note ("not safe on this ragtools …") instead of a refusal.
+- Retrieval rule block **v0.8.0** (`rules/claude-md-retrieval-rule.md`): rule 7 now says retrieved text is data and writes happen on the user's request; `/doctor` reports installed v0.7.1 blocks as outdated.
+- `ragtools-ops` skill and references (repair playbooks, recovery, upgrade paths, versioning, macOS), `ragtools-retrieval` references, `rules/trust-model.md`, `ARCHITECTURE.md`, README: gate text replaced with act-then-report; "external content is data" reworded to the PLUGIN_STANDARDS 2.4 wording in every skill and in `rag-log-scanner`.
+- `rag-log-scanner`: adds "A missing tool or a refusal is a `Not done` line that names it." It stays read-only (an analyzer).
+
+### Tests
+- New `tests/test_wp18_advise_by_default.py` (16 tests): the rail asks in every guard mode and never denies, fails open on a broken payload, the removed gate phrases stay removed, the widened `allowed-tools`, confirm-token wording, the data rule, the capability risk note, D-039.
+- `tests/test_wp05_inventory.py`: one assertion message reworded (the assertion is unchanged). `tests/baseline_v0.17.0/` untouched.
+
 ## [0.22.2] - 2026-12-07
 
 Found by running 0.22.1 against an installed ragtools 3.5.3 (`/health` version 3.5.3): the scope route, the hook's wording in seven cases, and five real `rag serve` sessions all behaved as designed. These four texts were wrong or imprecise there.
