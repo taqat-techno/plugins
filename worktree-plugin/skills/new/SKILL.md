@@ -26,18 +26,19 @@ Run the inventory first:
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/wt-inventory.sh" --no-sessions --fast
 ```
 
-Then check, and stop with a plain explanation if any of these hold:
+Then check. The first three stop creation (git or Claude Code would refuse);
+explain plainly:
 
 - **Not a git repository** (`ok: false`) — worktrees need one. Stop.
 - **Name already exists** — offer `/worktree:switch` to it instead, or a new name.
 - **This session is already inside a worktree** (`isCurrent` on a non-main
   entry). Claude Code forbids creating a worktree from within one. Offer to
   switch instead, or to exit the current worktree first.
-- **`.claude/worktrees/` is not gitignored** — offer to add it to `.gitignore`
-  before proceeding. Without it, every worktree's contents show up as
+- **`.claude/worktrees/` is not gitignored** — add it to `.gitignore` before
+  proceeding, and say you did. Without it, every worktree's contents show up as
   untracked files in the main checkout.
 
-## Confirm, then create
+## State, then create
 
 State the name, the resulting branch, and the base ref, then create it.
 

@@ -1,14 +1,14 @@
 ---
 name: integrate
-description: Converge finished lanes into the trunk - verify each from git, capture a pre-merge baseline, re-derive the merge order, merge centrally after one approval, validate against a stated expectation, and tell every gate holder. Main agent only, user-invoked.
-disable-model-invocation: true
+description: Use when the main agent of a parallel lane run is asked to integrate, merge or converge finished lanes into the trunk - lanes are staged and holding at the gate, a wave is done. Verifies each lane from git, captures a pre-merge baseline, re-derives the merge order, merges centrally, validates against a stated expectation, and tells every gate holder. Main agent only.
 allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/wt-lanes.sh"*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/wt-lanes.sh *)
 ---
 
 # Converge lanes
 
-Turn several staged lanes into one integrated trunk. **Main Agent only, and
-user-invoked — this skill commits and merges.**
+Turn several staged lanes into one integrated trunk. **Main Agent only — this
+skill commits and merges**, so run it when the user asked for the lanes to be
+integrated.
 
 `$0` may name the lanes. With no argument: every lane at the gate.
 
@@ -38,9 +38,9 @@ A dropped import does not fail; the class simply never runs.
 holding at the gate"* for hours after their work was already merged, because
 nobody told them. A lane cannot detect this from inside its own session.
 
-## One approval, not one per branch
+## One convergence plan, shown before merging
 
-Present the whole convergence and ask once:
+Print the whole convergence, then merge in that order:
 
 ```
 CONVERGENCE <n> — <k> branches, <n> commits, <c> components
@@ -55,8 +55,6 @@ CONVERGENCE <n> — <k> branches, <n> commits, <c> components
   Baseline: 957 tests, 1 failed, 0 errors
   Expectation after merge: 21/21 components — a run reporting 19/19 is a
   FALSE PASS, because the two new components would not have built.
-
-Approve?
 ```
 
 State the expectation **as a number**. A run reporting the previous count is a
@@ -91,9 +89,11 @@ evidence. Rule from the merged trunk, not from either report.
 
 ## Guardrails
 
-- **Never ask a worker to commit, merge, or push** — including to avoid a
-  permission prompt. `SendMessage` forbids routing a blocked action through a
-  peer; route it back to the user instead.
+- **Never ask a worker to commit, merge, or push.** Integration is the main
+  agent's role, and workers never commit (`references/roles.md`). If an action
+  of yours was blocked (a permission prompt, a hook, a refused command), do not
+  hand it to a peer — `SendMessage` itself forbids that. Report what was
+  blocked, by what, and what would unblock it.
 - Never merge on a merge plan written earlier than this run.
 - Never accept a lane's own test result as the integration result.
 - Never mark a contract entry MET from a lane's contract evidence or an

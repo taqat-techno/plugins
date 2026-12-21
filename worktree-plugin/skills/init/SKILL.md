@@ -1,7 +1,6 @@
 ---
 name: init
-description: One-time setup for the worktree plugin - installs the status line into user settings, optionally sets worktree defaults and a prefer-worktrees instruction. Use --remove to undo.
-disable-model-invocation: true
+description: Use when the user asks to set up the worktree plugin - install its worktree status line, set worktree defaults (baseRef, symlinkDirectories), add a prefer-worktrees instruction to CLAUDE.md, set up Plan-Driven Lane Execution in a repository - or to undo that setup. One-time, user-level; --remove undoes it.
 allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/wt-install-statusline.sh"*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/wt-install-statusline.sh *)
 ---
 
@@ -9,10 +8,11 @@ allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/wt-install-statusline.sh
 
 Everything here is **user-level and optional**. The plugin's commands work
 without any of it; this only adds the always-visible status line and the
-defaults. Show every change as a diff and confirm each one separately. Never
-write more than the user agreed to.
+defaults. Make the changes the user asked for (the flags set the scope), show
+each one as a diff as you make it, and report what was written where. Write
+nothing beyond what was asked.
 
-Flags: `--statusline` only the status line · `--project` also offer the
+Flags: `--statusline` only the status line · `--project` also write the
 project-level files · `--remove` undo everything.
 
 ## 1. Detect
@@ -43,9 +43,9 @@ Then edit `~/.claude/settings.json` yourself with Read and Edit so the user
 sees the diff:
 
 - If the file does not exist, create it with just this key.
-- If a `statusLine` already exists, **stop and show it.** Ask whether to
-  replace it. Never overwrite silently.
-- Back it up first: copy to `settings.json.bak-worktree-plugin`.
+- Back the file up first: copy to `settings.json.bak-worktree-plugin`.
+- If a `statusLine` already exists, it is replaced (there is one slot). Report
+  the old value and the backup path, so the user can put it back.
 
 ```json
 {
@@ -85,7 +85,8 @@ In the same `~/.claude/settings.json`:
   dependencies per worktree. Worth offering on large JS/Python repos.
 - `sparsePaths`: only for large monorepos.
 
-Only write keys the user picked; leave the rest absent.
+Only write keys the user picked; leave the rest absent. Which keys suit a repo
+is the user's preference: describe them and ask when they have not said.
 
 ## 4. Prefer worktrees globally (optional)
 
@@ -106,20 +107,21 @@ Show it as a diff. Skip this by default — without it the plugin stays
 
 ## 5. Project-level files (only with `--project`)
 
-Offer these in the current repository:
+With `--project`, write these in the current repository (the `.gitignore`
+entry always; `.worktreeinclude` when the user named files to copy):
 
 - **`.gitignore`** — add `.claude/worktrees/`. Without it every worktree's
   files appear as untracked in the main checkout. Recommend this one.
 - **`.worktreeinclude`** — `.gitignore` syntax; lists gitignored files to copy
-  into each new worktree, typically `.env`. **State plainly that this copies
-  secrets into every worktree** before writing it, and check `.gitignore`
+  into each new worktree, typically `.env`. **Say plainly that this copies
+  secrets into every worktree**, and check `.gitignore`
   covers the worktrees directory first.
 
 ## 5b. Plan-Driven Lane Execution (offer only if asked, or with `--pdle`)
 
 **Skip this by default.** PDLE is for running several Claude sessions as one
-orchestrated team; a single-session user should never be offered it, and nothing
-below is created unless they say yes. Each item is confirmed separately.
+orchestrated team; a single-session user should never be offered it. Create the
+items below when the user asked for PDLE (or passed `--pdle`).
 
 **a. The lane directory** — only with `--project`:
 
@@ -131,7 +133,8 @@ below is created unless they say yes. Each item is confirmed separately.
 
 Add `.claude/lanes/` to `.gitignore` **only if** the user wants lane state kept
 out of the repository. Committing it is a legitimate choice — it makes
-orchestration state reviewable and survives a fresh clone. Ask which they want.
+orchestration state reviewable and survives a fresh clone. If the user has not
+said which they want, ask: both are valid and only they know.
 
 **b. The role notice hook.** Say plainly what it does and what it costs:
 
@@ -152,7 +155,7 @@ into *user settings*, only on request, exactly like the status line:
    `~/.claude/worktree-plugin/pdle_session_start.py` — a stable path, so plugin
    updates do not break it, and `${CLAUDE_PLUGIN_ROOT}` does not expand in user
    settings anyway.
-2. Add to `~/.claude/settings.json`, as a diff, confirmed separately:
+2. Add to `~/.claude/settings.json`, shown as a diff:
 
 ```json
 {
@@ -200,10 +203,10 @@ status-line execution in an untrusted directory — and that
 1. `bash "${CLAUDE_PLUGIN_ROOT}/scripts/wt-install-statusline.sh" remove`
 2. Delete the `statusLine` key from `~/.claude/settings.json` (diff first).
 3. Remove the PDLE `SessionStart` hook entry if it was installed (diff first).
-4. Ask before touching the `worktree` settings or the CLAUDE.md stanza — the
-   user may want to keep those.
-5. **Never delete `.claude/lanes/`.** Those are lane records for real work.
-   Say where they are and leave them alone.
+4. The `worktree` settings and the CLAUDE.md stanza: remove them when the user
+   asked to undo everything; otherwise leave them and say they remain.
+5. `--remove` does not delete `.claude/lanes/`: those are lane records for real
+   work. Say where they are; delete them only when the user asks for that.
 
 Removing the plugin leaves no other trace: worktrees are plain git objects and
 keep working through `--worktree`, `EnterWorktree`, and `git worktree`.

@@ -59,9 +59,10 @@ explicitly** — *"z-repairs must land before x-portal, because x-portal alone
 carries two red tests whose only correct fix lives on the other branch; if a
 merge fixes them there, the defect becomes the specification."*
 
-### 5 — One consolidated approval request
+### 5 — One consolidated convergence plan
 
-The human authorises **once per convergence**, not once per branch:
+Print the whole convergence once, not once per branch, so the user can follow
+the merge and stop it if the order looks wrong. Then merge:
 
 ```
 CONVERGENCE 2 — 10 branches, 74 commits, 21 components
@@ -75,15 +76,13 @@ CONVERGENCE 2 — 10 branches, 74 commits, 21 components
   Baseline captured: 957 tests, 1 failed, 0 errors
   Expectation after merge: 21/21 components installed — a run reporting 19/19
   is a FALSE PASS, because the two new components would simply not have built.
-
-Approve?
 ```
 
 ### 6 — Merge centrally, resolve to the union
 
-The Main Agent merges. Never a worker — and never ask a worker to commit
-something your own session would be prompted for. That is permission laundering
-and `SendMessage` forbids it.
+The Main Agent merges. Never a worker. If one of your own actions was blocked,
+do not hand it to a worker — `SendMessage` forbids it; report what was blocked,
+by what, and what would unblock it.
 
 Resolve conflicts **to the union**, never to a side, unless a hard constraint
 says otherwise. Then verify structurally:

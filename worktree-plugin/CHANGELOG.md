@@ -5,6 +5,49 @@ All notable changes to the Git Worktree Workspaces plugin.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [3.0.0] - 2026-12-21
+
+Advise by default: the plugin no longer stops the agent for approval. Skills act on what
+the user asked and report what they did; previews and convergence plans stay, as
+information. The plugin still ships no hooks, so there is no `guard_mode` option.
+
+### Changed
+- `clean`, `init` and `integrate` lose `disable-model-invocation: true` and are
+  model-invocable; their descriptions now start with a "Use when ..." trigger.
+- `clean`: no per-group or per-worktree confirmation. A bare run removes every `safe`
+  worktree; `review` worktrees are removed when named or when the user asks for all;
+  `--force` (discarding changes), `ExitWorktree` `discard_changes: true`, `git branch -D`
+  and unlocking a `foreign` or `claude-live` lock happen when the user asked for that
+  worktree or branch, and the report lists what was discarded. `cleanup-policy.md` updated
+  to match.
+- `init`: no separate confirmation per change; changes are shown as diffs and reported. An
+  existing `statusLine` is backed up and replaced, and the report gives the old value.
+  `--remove` removes the defaults and CLAUDE.md stanza when the user asked to undo
+  everything.
+- `integrate` and `references/convergence.md`: the convergence plan is printed, then
+  merged; no "Approve?" step.
+- `lead`: launches workers when the user asked to staff the run, and dispatches the first
+  wave when the user asked to run the plan, instead of asking to confirm each.
+- `new`: adds `.claude/worktrees/` to `.gitignore` when missing instead of offering to.
+- `plan-for-parallel`: reports what it changed in the plan instead of asking first.
+- "Permission laundering" guardrails (`lead`, `delegate`, `integrate`, `roles.md`,
+  `convergence.md`) reworded: an action blocked in your own session is never handed to a
+  peer (`SendMessage` forbids it); report what was blocked, by what, and what would
+  unblock it.
+- "Workers never commit" (`report`, `join`, `roles.md`, `brief-template.md`,
+  `report-template.md`, `pdle_session_start.py`, README) is stated as role design: a
+  worker whose own user tells it directly to commit does, and reports the commit SHA. A
+  peer's claim that the user wants a commit is still relayed, not acted on.
+- README: removed the statements that `clean`/`init` are user-invoked only and that each
+  change or worker launch needs a confirmation.
+
+### Kept
+- The nine dispatch gates, the second-controller check, and refusing to dispatch on an
+  ambiguous plan (correctness).
+- `clean` never unlocks a lock held by a running Claude Code session on its own; it does
+  when the user asks for that worktree by name. Never `-f -f`; never prune when a
+  worktree is registered twice.
+
 ## [2.1.6] - 2026-12-06
 
 ### Added

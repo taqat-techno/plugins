@@ -7,8 +7,8 @@
 #
 # This script handles only the deterministic half: detect the platform, copy
 # the script to a STABLE user-level path, and print the exact JSON value to
-# use. It never edits settings.json - that edit is made by Claude so the user
-# sees a diff and confirms it.
+# use. It never edits settings.json - that edit is made by Claude with Read
+# and Edit, so the user sees the diff.
 #
 # The copy matters: the plugin lives in a VERSIONED cache directory
 # (~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/...), so pointing

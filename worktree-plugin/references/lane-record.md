@@ -105,4 +105,4 @@ worse than no record at all, because it is believed.
 
 If `.claude/lanes/` does not exist, this plugin behaves exactly as it did
 before PDLE existed. No file here is created unless a lane is provisioned or
-`/worktree:init --project` is run and confirmed.
+`/worktree:init --project` is run with PDLE asked for.

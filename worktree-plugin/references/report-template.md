@@ -85,7 +85,7 @@ lane's output. Name it even if it did not block you.>
 
 - Ownership set: `<owns>` — nothing outside it was touched
 - Paths outside the set that were read in other worktrees first: <list, or none>
-- Nothing committed, merged, or pushed
+- Nothing committed, merged, or pushed (or: committed at the user's direct request — `<sha>`)
 ```
 
 ---

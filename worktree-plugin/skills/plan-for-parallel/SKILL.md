@@ -101,5 +101,5 @@ Once the fields exist, say what they imply:
 - Never invent a dependency, an ownership set, or a prerequisite.
 - Never add orchestration metadata to a plan that will not be executed in
   parallel.
-- Do not write to the plan without saying what will change and getting agreement.
+- When you write to the plan, report what changed, field by field.
 - If asked to audit, **audit** — read-only unless told otherwise.

@@ -62,7 +62,8 @@ If a Main Agent is already running, reply to it — or if this session has not b
 contacted yet, tell the user this session is ready and give them the name to use.
 
 State plainly, in one line each: the name claimed, the session kind, and that
-this session is a **worker** — it will not commit, merge, or dispatch.
+this session is a **worker** — it leaves commits, merges and dispatch to the
+Main Agent.
 
 ## 5. Wait for a brief
 
@@ -81,6 +82,7 @@ When a brief arrives, the rule that matters most:
 
 - Never claim a name that is live.
 - Never claim a lane; wait to be assigned one.
-- Never commit, merge, push, or dispatch — see `references/roles.md`.
+- Never commit, merge, push, or dispatch unless this session's own user tells
+  you to — see `references/roles.md`.
 - If `claude agents --json` is unavailable, say uniqueness could **not** be
   verified. Do not assume the name is free.

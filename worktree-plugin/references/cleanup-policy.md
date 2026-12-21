@@ -1,8 +1,9 @@
 # Cleanup policy
 
-Conservative by construction: anything not provably safe is kept. The
-classification is computed by `scripts/wt-inventory.sh` and exposed as
-`verdict` + `reason`.
+Conservative by construction: with no target named, anything not provably safe
+is kept. The classification is computed by `scripts/wt-inventory.sh` and
+exposed as `verdict` + `reason`. A worktree the user names is removed as asked;
+the verdict then tells the report what was lost with it.
 
 ## What Claude Code already cleans, and what it does not
 
@@ -22,11 +23,11 @@ classification is computed by `scripts/wt-inventory.sh` and exposed as
 
 | Verdict | Condition | Action |
 |---|---|---|
-| `safe` | Clean tree, branch merged into the default branch | Offer, default yes |
-| `review` | Clean but has commits not on the default branch; or an external path | Offer, default no |
-| `unsafe` | Modified or untracked files; Claude sessions attached; `claude-live` or `foreign` lock; git state unreadable | Never offer |
+| `safe` | Clean tree, branch merged into the default branch | Removed by a bare `/worktree:clean` |
+| `review` | Clean but has commits not on the default branch; or an external path | Removed when named or when the user asks for all; the branch keeps the commits |
+| `unsafe` | Modified or untracked files; Claude sessions attached; `claude-live` or `foreign` lock; git state unreadable | Kept unless the user names it; then see the removal rules |
 | `current` | This session is inside it | Never remove in place — use `ExitWorktree` |
-| `stale` | Directory missing, or git marks it prunable | Offer `git worktree prune` |
+| `stale` | Directory missing, or git marks it prunable | `git worktree prune` with `--prune` or when asked |
 | `skip` | Main checkout, or a bare repo entry | Omit |
 
 An `external` worktree (outside `.claude/worktrees/`) is never allowed to reach
@@ -37,12 +38,12 @@ An `external` worktree (outside `.claude/worktrees/`) is never allowed to reach
 `git worktree list --porcelain` reports `locked [<reason>]`. The reason tells
 you who owns it:
 
-| `lockKind` | Reason shape | Meaning | May the plugin unlock it? |
+| `lockKind` | Reason shape | Meaning | Unlocked by `/worktree:clean`? |
 |---|---|---|---|
 | `plugin` | `worktree-plugin: …` | Persistence lock set by `/worktree:new` | Yes |
-| `claude-live` | `claude … (pid N)`, N alive | A running Claude session | **No** |
+| `claude-live` | `claude … (pid N)`, N alive | A running Claude session | Only when the user asks for that worktree by name: removing it deletes the directory a live session is working in |
 | `claude-stale` | `claude … (pid N)`, N dead | An exited session left it | Yes |
-| `foreign` | anything else | Set by the user or another tool | **No** |
+| `foreign` | anything else | Set by the user or another tool | Only when the user asks for that worktree by name |
 
 Why the plugin's lock works: every removal path Claude Code uses passes at most
 a single `--force`, and git refuses to remove a locked worktree unless `-f -f`
@@ -52,19 +53,22 @@ entering or switching.
 
 ## Removal rules
 
-1. Unlock only `plugin` and `claude-stale` locks.
+1. Unlock `plugin` and `claude-stale` locks; `claude-live` and `foreign` locks
+   only for a worktree the user named.
 2. `git worktree remove "<path>"` — plain, no force.
-3. If git refuses, stop, show its message, and ask. `--force` only after the
-   user has seen the file list. **Never `-f -f`.**
-4. Delete a branch only when asked, with `git branch -d` (never `-D`), so
-   git's merged check still applies.
+3. If git refuses because of modified or untracked files, report its file list.
+   `--force` discards them: pass it when the user asked for that worktree's
+   changes to be discarded. **Never `-f -f`** — unlock first instead.
+4. Delete a branch when asked, with `git branch -d` so git's merged check
+   applies; `-D` only when the user asked for an unmerged branch to go, naming
+   the commits it held.
 
 ## Pruning
 
 `git worktree prune` removes administrative entries for worktrees whose
 directories are already gone. It never deletes a live directory. Always run
-`git worktree prune --dry-run --verbose` and show the output first, and never
-chain it onto a removal.
+`git worktree prune --dry-run --verbose` first so the report can list what was
+pruned, and never chain it onto a removal.
 
 ## Limits to state every time
 

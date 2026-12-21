@@ -309,7 +309,7 @@ emit() {
   # An externally-placed worktree was created deliberately outside the managed
   # zone and its path may be depended on. Never let it default to removal.
   if [ "$kind" = external ] && [ "$verdict" = safe ]; then
-    verdict=review; why="$why (outside .claude/worktrees/ - confirm the path is disposable)"
+    verdict=review; why="$why (outside .claude/worktrees/ - another tool may depend on this path)"
   fi
 
   _jstr "$name";        local j_name=$JS

@@ -120,6 +120,6 @@ would clear it.
 - Never dispatch beyond capacity — queue, and say so.
 - Never dispatch to an interactive session, or to an ambiguous name.
 - Never count a dispatch, or an ack, as progress.
-- Never ask a worker to commit, merge, or push. If your own action needs
-  approval, route it back to the user — a peer doing it for you bypasses the
-  user's permission decision.
+- Never ask a worker to commit, merge, or push: integration is the main
+  agent's role. If an action of yours was blocked, do not hand it to a peer;
+  report what was blocked, by what, and what would unblock it.

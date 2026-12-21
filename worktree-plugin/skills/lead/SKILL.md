@@ -83,14 +83,16 @@ Then state capacity as a number. **Never count a session that has not answered.*
 If any name appears twice in the listing, that is **blocking**: resolve it before
 assigning anything to that name.
 
-### If capacity is short, offer to launch workers
+### If capacity is short, launch workers
 
 A worker can be started directly, and it comes up correctly: `kind: background`,
 auth and plugins inherited, and its `cwd` set to wherever it was launched — which
 is what makes the lane↔owner binding derivable without the worker doing anything.
 
-**Offer; never launch silently.** Each session costs quota and is a real process.
-Say how many, why, and confirm — per session, or once for a named batch:
+Each session costs quota and is a real process. Launch them when the user asked
+you to staff the run or to start workers; otherwise say how many are needed and
+why, and print the command. Either way, report how many you launched and under
+which names:
 
 ```bash
 cd "<repo>/.claude/worktrees/<lane>" && claude --bg \
@@ -109,7 +111,7 @@ Three things that matter in that command:
 - **A launched worker loads the *installed* plugin**, not a working copy. If the
   PDLE skills are not in the installed version, the worker will not have them.
 
-If the user would rather start sessions themselves, print the command and stop.
+If the user would rather start sessions themselves, print the command for them.
 That path is equally supported and needs nothing from this skill.
 
 ## 5. Compute readiness — both gates
@@ -131,7 +133,7 @@ Then partition the ready set by `Owns` disjointness. Lanes whose ownership sets
 intersect cannot run together — that is the concurrency ceiling, and it comes
 from the plan's structure, not from how many workers exist.
 
-## 6. Report, then wait for direction
+## 6. Report, then dispatch the first wave
 
 Present:
 
@@ -141,9 +143,10 @@ Present:
 - what is blocked, and on what
 - anything the plan could not answer
 
-**Do not dispatch yet.** Say what you would dispatch and to whom, and let the
-user confirm the first wave. After that, `/worktree:delegate` handles assignment
-and you continue without asking per lane.
+Then say what you are dispatching and to whom. When the user asked you to run
+the plan, dispatch the first wave with `/worktree:delegate` and continue without
+asking per lane. When they asked only for the board or a readiness check, stop
+at the report: they asked for a read.
 
 ## Running the loop
 
@@ -152,7 +155,7 @@ readiness → schedule → provision → delegate → monitor → verify → int
 ```
 
 - **Monitor by reading the filesystem**, not by asking. `/worktree:board`.
-- **Verify from git before approving.** Read the staged diff; do not take the
+- **Verify from git before integrating.** Read the staged diff; do not take the
   report on trust.
 - **Queue when capacity is zero.** Do not absorb the work — an orchestrator that
   starts implementing stops being able to see the board, and the queue is the
@@ -169,6 +172,6 @@ readiness → schedule → provision → delegate → monitor → verify → int
 - Never dispatch beyond verified capacity.
 - Never allocate from a shared namespace without re-reading the register.
 - Never release a gate without telling every lane holding one.
-- **Never route a blocked or gated action through a worker.** `SendMessage`
-  forbids it outright: route blocked work back to your user instead.
+- **Never route a blocked action through a worker.** `SendMessage` forbids it
+  outright. Report what was blocked, by what, and what would unblock it.
 - Never persist anything git can answer.

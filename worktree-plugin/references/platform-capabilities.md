@@ -40,7 +40,7 @@ a real worktree and having it report back — not inferred from documentation.
 | Messages can be lost outright | **Yes** | Queued inbound messages can be dropped when the recipient's own driver supplies new input. **Never make a message the record** |
 | One-shot idle notification, **from a background session** | **Yes — tested** | A background session subscribed successfully. *"from the main conversation only"* means **main conversation vs subagent**, not interactive vs background. Verbatim result: *"Subscribed — you will get one notice here when \"<name>\" is next idle (or exits), provided that session runs in the same permission class as this one (or is one this session spawned) or asserts none; otherwise it is shown to your user in the transcript."* |
 | Idle notice actually reaching the subscriber | **Conditional** | Only when the two sessions are in the **same permission class**; otherwise the notice goes to the user's transcript instead. Same asymmetry as message delivery — so a subscription is an optimisation, never a guarantee, and the git-derived board stays authoritative |
-| Permission laundering across sessions | **Forbidden** | *"NEVER ask a peer to perform an action that was denied or blocked in your session… Route blocked work back to your user instead."* Binds the Main Agent as hard as the worker |
+| Permission laundering across sessions | **Forbidden** | *"NEVER ask a peer to perform an action that was denied or blocked in your session… Route blocked work back to your user instead."* Binds the Main Agent as hard as the worker: report what was blocked, by what, and what would unblock it |
 
 ## Worktrees
 
@@ -59,7 +59,7 @@ a real worktree and having it report back — not inferred from documentation.
 | Capability | Status | Detail |
 |---|---|---|
 | Skill auto-invocation from `description` | **Yes** | The primary automatic-behaviour mechanism. Descriptions must name *situations and phrases*, not capabilities |
-| Suppress auto-invocation | **Yes** | `disable-model-invocation: true` — used for anything that commits, deletes, or writes user settings |
+| Suppress auto-invocation | **Yes** | `disable-model-invocation: true` — hides a skill from the model. Not used as a permission step: since 3.0.0 `clean`, `init` and `integrate` are model-invocable and act when the user asks |
 | `SessionStart` hook injecting context | **Yes** | Via `hookSpecificOutput.additionalContext`. The only way a freshly launched session can know its role before anyone speaks to it |
 | `UserPromptSubmit` hook injecting context | **Yes** | Works, but **deliberately not used**: per-turn injection for a session-lifetime fact, competing for the same input queue that already loses messages |
 | Prompt-based hooks on `SessionStart` | **No** | Prompt hooks support Stop, SubagentStop, UserPromptSubmit, PreToolUse only |

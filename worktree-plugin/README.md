@@ -28,7 +28,9 @@ drives Claude Code's native tools rather than replacing them.
   on request, and `--remove` takes it back out.
 - **No session modes.** No reader/writer split, no artificial edit locks.
 - **The main checkout stays valid.** Worktrees are optional.
-- **Conservative cleanup.** Nothing meaningful is ever deleted silently.
+- **Conservative cleanup.** A bare `/worktree:clean` removes only worktrees that
+  are clean and merged; anything else goes when you name it, and the report
+  lists what was removed and what was kept, and why.
 - **Windows is first-class.** No WSL required.
 
 ## Install
@@ -45,9 +47,9 @@ Then, once:
 ```
 
 `init` is optional — every command works without it. It installs the status
-line (a plugin cannot ship one itself) and offers a few defaults. Each change
-is shown as a diff and confirmed separately, and `/worktree:init --remove`
-reverses all of it.
+line (a plugin cannot ship one itself) and sets the defaults you ask for. Each
+change is shown as a diff and reported, and `/worktree:init --remove` reverses
+it.
 
 **Requirements:** git, and a POSIX shell. On Windows that means Git for
 Windows, which you already have if git works. Nothing else.
@@ -59,13 +61,13 @@ Windows, which you already have if git works. Nothing else.
 | `/worktree:list` | Every worktree, its state, attached sessions, and what you can do with it. Read-only. |
 | `/worktree:new [name]` | Create an isolated worktree and move this session into it. |
 | `/worktree:switch [name]` | Move this session to another worktree. Other sessions are untouched. |
-| `/worktree:clean` | Retire finished worktrees. Dry-run first, always. |
+| `/worktree:clean` | Retire finished worktrees. Previews every verdict, removes what you asked for, reports what was kept. |
 | `/worktree:init` | One-time setup. `--remove` to undo. |
 
-All five run sensibly with no arguments. `list`, `new`, and `switch` also
-respond to plain language — "create an isolated worktree for the wallet issue",
-"switch to voucher-refactor", "which worktree am I in?". `clean` and `init`
-are deliberately user-invoked only, because they have side effects.
+All five run sensibly with no arguments, and all respond to plain language —
+"create an isolated worktree for the wallet issue", "switch to
+voucher-refactor", "which worktree am I in?", "clean up my merged worktrees",
+"install the worktree status line".
 
 **If worktrees are all you want, you are done — stop reading here.** Everything
 below is opt-in and inert until you use it.
@@ -113,8 +115,9 @@ cd .claude/worktrees/<lane> && claude --bg 'You are PDLE worker "agent 2".
 ```
 
 Then talk only to the main agent. It discovers the workers, checks each is
-reachable, provisions lanes, and dispatches. If capacity is short it will offer
-to launch workers for you — one confirmation each, never silently.
+reachable, provisions lanes, and dispatches. If capacity is short and you asked
+it to staff the run, it launches workers and reports how many and under which
+names; otherwise it tells you how many are needed and prints the command.
 
 Three things worth knowing:
 
@@ -129,7 +132,9 @@ Three things worth knowing:
 ### The rules that make it safe
 
 - **Workers never commit, merge, or push.** A packet ends *staged* and reported.
-  The main agent integrates centrally, once you approve.
+  The main agent integrates centrally when you ask it to. This is role design,
+  not a permission step: a worker that you tell directly to commit does, and
+  reports the commit.
 - **Two lanes may not run concurrently if their ownership sets intersect.** That
   single rule is what prevents two agents editing the same component.
 - **Directives flow by message; durable state flows by file and git.** Messages

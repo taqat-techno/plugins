@@ -142,8 +142,9 @@ def build_notice(cwd):
         )
 
     lines.append(
-        "Workers never commit, merge, push, or dispatch; the main agent "
-        "integrates centrally."
+        "Workers leave commits, merges, pushes and dispatch to the main agent, "
+        "which integrates centrally (a worker whose own user tells it to "
+        "commit does, and reports the commit)."
     )
     return "\n".join(lines)
 

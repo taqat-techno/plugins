@@ -82,7 +82,8 @@ this lane. Report evidence toward it; do not claim it.>
 
 - touch anything outside `<owns>`
 - **commit, merge, or push.** A packet ends staged and reported and waits at the
-  gate; the user authorises each commit
+  gate; the Main Agent commits at integration (unless your own user tells you
+  directly to commit — then commit and report the SHA)
 - edit any shared ledger, index, or register
 - allocate a number, id, or name from a shared namespace — leave findings
   unnumbered and ask
