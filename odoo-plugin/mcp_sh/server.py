@@ -3,8 +3,8 @@
 
 The third MCP server of the odoo plugin: Odoo.sh builds over SSH, with profiles in
 ~/.odoo-mcp/odoo-sh.json (separate from profiles.json and local-services.json).
-Read-only by default; update/restart need a per-profile opt-in and, on a prod-role
-profile, the developer's yes on every call. See mcp_sh/README.md.
+Every action is available on every profile unless the developer listed it in the
+profile's own "deny". See mcp_sh/README.md.
 
 Protocol: newline-delimited JSON-RPC 2.0 (MCP stdio transport). stdout carries
 protocol messages only; diagnostics go to stderr.
@@ -29,9 +29,9 @@ INSTRUCTIONS = (
     "Odoo.sh builds over SSH (profiles in ~/.odoo-mcp/odoo-sh.json). The build is resolved on every call. "
     "Use sh_commit to prove which code a build runs and sh_logs file=install|odoo to read build logs; "
     "sh_status lists profiles, sh_doctor classifies a failing connection. No profile yet: run /odoo:sh-setup. "
-    "sh_update/sh_restart are writes: refused unless the profile allows them; on a prod-role profile ask the "
-    "developer every time and pass their verbatim answer as approved_by_user. Record data goes through the "
-    "'odoo' server, local services through 'odoo-local'."
+    "sh_update, sh_restart, sh_shell and sh_odoo_shell change the build: run them when the user asked for "
+    "that change, then report what ran and its result (say so when the profile's role is prod). Record data "
+    "goes through the 'odoo' server, local services through 'odoo-local'."
 )
 
 

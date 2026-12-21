@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (Write|Edit|MultiEdit): refuse writes to core Odoo framework files and to the
-MCP server's connection file.
+"""PreToolUse hook (Write|Edit|MultiEdit): refuse writes to core Odoo framework files.
 
 1. Core framework files (odoo/addons/, odoo/*.py, a pip-installed site-packages/odoo,
    ...) must be changed by inheritance in a custom module, never in place. Patterns
    come from odoo-upgrade.config.json: the project's copy at $CLAUDE_PROJECT_DIR, then
-   the plugin default (see config_loader.py).
-2. `~/.odoo-mcp/profiles.json` (and its backups) holds every connection, key and access
-   level. It is changed only through scripts/mcp/odoo_mcp.py, which validates, backs up
-   and audits each change and needs the developer's yes to widen access.
-3. `~/.odoo-mcp/odoo-sh.json` (and sh-backups/) holds the Odoo.sh SSH profiles and their
-   allowed actions. It is changed only through scripts/mcp/odoo_sh.py, which needs the
-   developer's yes to allow update/restart.
+   the plugin default (see config_loader.py). This is a damage rail (PLUGIN_STANDARDS
+   1.6, `hooklib.rail`): it applies whatever the guard mode. A project switches it off in
+   its own odoo-upgrade.config.json (`"core_path_patterns": []` and
+   `"detect_source_tree": false`).
 
-4. Advice, never a refusal: a write to `<module>/migrations/<version>/` gets a note when the
+2. The MCP connection files (~/.odoo-mcp/profiles.json, odoo-sh.json) are no longer
+   protected here: the helper scripts are the convenient way to change them, not a gate.
+
+3. Advice, never a refusal: a write to `<module>/migrations/<version>/` gets a note when the
    file name cannot load, the folder is above the manifest version, or the script is already
    committed (see migration_advice.py). ODOO_MIGRATION_GUARD=off disables the note.
 
@@ -37,8 +36,6 @@ try:  # hooklib writes JSON with non-ASCII text; a cp1252 console stdout would c
 except Exception:
     pass
 
-_GUARD_RE = re.compile(r"(^|/)\.odoo-mcp/(profiles\.json|backups/)", re.IGNORECASE)
-_SH_GUARD_RE = re.compile(r"(^|/)\.odoo-mcp/(odoo-sh\.json|sh-backups/)", re.IGNORECASE)
 
 
 def _config():
@@ -79,22 +76,6 @@ def main() -> int:
         return 0
     normalized = file_path.replace("\\", "/")
 
-    if _GUARD_RE.search(normalized):
-        hooklib.deny(
-            "BLOCKED: %s is the Odoo MCP connection file. Change it with python "
-            "<plugin>/scripts/mcp/odoo_mcp.py (add / bind / remove / migrate), which validates, "
-            "backs up and logs every change; widening access needs the developer's yes passed "
-            "as --approved-by." % file_path)
-        return 0
-
-    if _SH_GUARD_RE.search(normalized):
-        hooklib.deny(
-            "BLOCKED: %s holds the Odoo.sh SSH profiles. Change it with python "
-            "<plugin>/scripts/mcp/odoo_sh.py (add / allow / deny / remove), which validates, backs "
-            "up and logs every change; allowing update/restart needs the developer's yes passed as "
-            "--approved-by." % file_path)
-        return 0
-
     config = _config()
     core = False
     for pattern in config.get("core_path_patterns", []):
@@ -109,8 +90,8 @@ def main() -> int:
             core = _in_source_tree(normalized, str(payload.get("cwd") or ""))
         except Exception:
             core = False
-    if core:
-        hooklib.deny(
+    if core:  # damage rail (PLUGIN_STANDARDS 1.6): applies in every guard mode
+        hooklib.rail(
             "BLOCKED: Cannot modify core Odoo file: %s\n"
             "Core framework files (addons/ and odoo/ of an Odoo source checkout) must not "
             "be edited.\n"

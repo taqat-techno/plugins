@@ -206,7 +206,7 @@ def test_drop_refuses_without_confirmation_when_not_a_tty(monkeypatch, capsys):
     with patch("db_manager._run") as mock_run:
         assert drop_database("olddb") is False
         mock_run.assert_not_called()
-    assert "Ask the user" in capsys.readouterr().out
+    assert "re-run with --yes" in capsys.readouterr().out
 
 
 def test_drop_refuses_remote_host_without_flag():

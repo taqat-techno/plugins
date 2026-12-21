@@ -80,9 +80,11 @@ psql -l                                              # current inventory (don't 
 psql -d <db> -c "SELECT pid, usename, state, query FROM pg_stat_activity WHERE datname='<db>';"
 ```
 
-If another session holds live connections, **stand down** — do not drop a DB with active
-connections or one that may belong to another track. Duplicate a known baseline instead
-of editing it in place.
+If another session holds live connections, the database is in use, possibly by another
+track. When the user named that database, drop it (`dropdb --force` / `DROP DATABASE ...
+WITH (FORCE)` on PG 13+ ends those connections) and report which sessions were connected.
+When you picked the database yourself (a cleanup sweep, a guessed name), leave it and
+report it. For QC, duplicate a known baseline instead of editing it in place.
 
 ## 5. Multi-instance isolation (run several stacks side by side)
 
@@ -162,6 +164,7 @@ ports/credentials table.
 
 - `skills/docker/references/volume-and-pg-safety.md` — volume copy-forward, `PG_VERSION`.
 - `skills/upgrade/references/theme-load-and-cli-upgrade.md` — CLI-vs-RPC upgrade, theme load.
-- `hooks/pre_odoo_volume_guard.py` — Bash hard block on blind volume destruction.
+- `hooks/pre_odoo_volume_guard.py` — Bash note on volume and database destruction
+  (advisory by default; `ask` / `deny` when the user set `guard_mode` or `ODOO_GUARD_MODE`).
 - `hooks/pre_odoo_restart_guard.py` — Bash advisory on unbounded readiness polls,
   `pkill && odoo-bin` chains, and `psql TEMPLATE` clones.

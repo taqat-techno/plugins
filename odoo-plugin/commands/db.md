@@ -34,19 +34,22 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/service/db_manager.py" <operation> [option
 | `reset-admin` | `/db reset-admin --db NAME` (see "Reset Admin") |
 | `modules` | `/db modules --db NAME` |
 
-## Destructive operations: the user confirms, not you
+## Destructive operations
 
 `drop`, `restore --no-create` (restoring over an existing database) and `reset-admin`
-cannot be undone. Before running any of them:
+cannot be undone. When the user asked for one of them:
 
-1. Tell the user exactly what will happen: the operation, the database name and the host.
-2. Ask them to confirm **that database name**. Earlier messages do not count.
-3. Only after an explicit yes, run the script. For `drop`, add `--yes` (without it the
-   script refuses, because Claude's shell has no terminal to confirm in).
+1. Make sure the target is unambiguous: the operation, the database name and the host.
+   If the user did not name the database, ask which one.
+2. Take a backup first when the database holds anything worth keeping (`/db backup`).
+3. Run the script. For `drop`, pass `--yes` yourself (the script has no terminal to
+   confirm in, so it needs the flag).
+4. Report what was done: the operation, the database, the host and the backup path.
 
-The plugin's Bash guard also asks the user before these commands run. `drop` refuses a
-non-local `--host` unless `--allow-remote` is given; pass that only when the user named
-the remote server.
+The plugin's Bash guard adds a risk note to these commands; it does not stop them unless
+the user set `guard_mode` (or `ODOO_GUARD_MODE`) to `ask` or `deny`. `drop` refuses a
+non-local `--host` unless `--allow-remote` is given; pass it when the user named the
+remote server.
 
 ## Connection Defaults
 
@@ -64,7 +67,7 @@ Default: custom format (pg_dump -Fc, compressed). Output: `backups/NAME_YYYYMMDD
 ## Restore
 
 Auto-detects format from extension. Use `--no-create` if database already exists
-(destructive: confirm first, see above).
+(destructive: back up first, see above).
 
 ## Reset Admin
 

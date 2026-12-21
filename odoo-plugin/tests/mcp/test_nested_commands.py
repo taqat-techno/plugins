@@ -1,10 +1,12 @@
-"""Hard-deny and the unlink gate must hold inside x2many command tuples.
+"""x2many command tuples are walked at every nesting level.
 
-RA-ODOO-01: before the fix, guards decided on (model, op) only, so in write mode
-`odoo_write res.partner {"user_ids": [[1, uid, {"groups_id": [[4, gid]]}]]}`
-updated res.users and `{"child_ids": [[2, id]]}` deleted records without
-write+unlink. These tests drive the guard directly and through the tool
-handlers with a fake client (no live Odoo).
+RA-ODOO-01: a write on res.partner can reach res.users through
+`{"user_ids": [[1, uid, {"groups_id": [[4, gid]]}]]}` and delete records through
+`{"child_ids": [[2, id]]}`. Since 5.0.0 (advise by default) a command that reaches a
+protected model is not refused: it returns a warning naming the model. A delete is
+refused only when the developer's own access limit excludes deletes. Unresolvable
+comodels and too-deep nesting are still refused as invalid input. These tests drive
+the check directly and through the tool handlers with a fake client (no live Odoo).
 """
 from __future__ import annotations
 
@@ -57,47 +59,56 @@ def _prof(mode="write", tier="local", access="full", **kw):
 
 
 def check(values, model="res.partner", op="write", mode="write", **kw):
-    guards.check_nested_values(_prof(mode, **kw), model, values, op, fields_of)
+    return guards.check_nested_values(_prof(mode, **kw), model, values, op, fields_of)
 
 
-# ------------------------------------------------------------ hard-deny
+# ------------------------------------------------------------ protected comodels warn
 
 @pytest.mark.parametrize("mode", ["write", "write+unlink"])
-def test_update_through_o2m_to_res_users_is_refused(mode):
-    with pytest.raises(GuardError, match="res.users.*blocked"):
-        check({"user_ids": [[1, 7, {"groups_id": [[4, 2]]}]]}, mode=mode)
+def test_update_through_o2m_to_res_users_warns(mode):
+    warnings = check({"user_ids": [[1, 7, {"groups_id": [[4, 2]]}]]}, mode=mode)
+    assert any("res.users" in w for w in warnings) and any("res.groups" in w for w in warnings)
 
 
 @pytest.mark.parametrize("cmd", [
     [0, 0, {"login": "x"}], [1, 7, {"name": "x"}], [3, 7], [4, 7], [5, 0, 0], [6, 0, [7]],
 ])
-def test_every_command_on_a_denied_comodel_is_refused(cmd):
-    with pytest.raises(GuardError, match="blocked"):
-        check({"user_ids": [cmd]})
+def test_every_command_on_a_protected_comodel_warns(cmd):
+    assert any("res.users" in w for w in check({"user_ids": [cmd]}, mode="write+unlink"))
 
 
-def test_plain_id_list_is_set_and_refused_on_denied_comodel():
-    with pytest.raises(GuardError, match="blocked"):
-        check({"allowed_group_ids": [1, 2]}, model="res.partner.bank")
+def test_plain_id_list_is_set_and_warns_on_protected_comodel():
+    assert any("res.groups" in w for w in check({"allowed_group_ids": [1, 2]},
+                                                 model="res.partner.bank"))
 
 
-def test_deny_is_found_in_deeply_nested_values():
+def test_warning_is_found_in_deeply_nested_values():
     vals = {"bank_ids": [[0, 0, {"acc_number": "1", "allowed_group_ids": [[4, 1]]}]]}
-    with pytest.raises(GuardError, match="res.partner.bank.allowed_group_ids.*res.groups"):
-        check(vals, op="create")
+    warnings = check(vals, op="create")
+    assert any("res.partner.bank.allowed_group_ids" in w and "res.groups" in w
+               for w in warnings), warnings
 
 
-def test_allow_write_models_opt_in_covers_nested_too():
-    check({"user_ids": [[1, 7, {"name": "x"}]]},
-          allow_write_models=frozenset({"res.users"}))
+def test_allow_write_models_silences_nested_warnings():
+    assert check({"user_ids": [[1, 7, {"name": "x"}]]},
+                 allow_write_models=frozenset({"res.users"})) == []
 
 
 def test_create_vals_list_is_walked():
-    with pytest.raises(GuardError, match="blocked"):
-        check([{"name": "ok"}, {"user_ids": [[0, 0, {"login": "x"}]]}], op="create")
+    warnings = check([{"name": "ok"}, {"user_ids": [[0, 0, {"login": "x"}]]}], op="create")
+    assert any("res.users" in w for w in warnings)
 
 
-# ------------------------------------------------------------ unlink gate
+def test_nesting_deeper_than_the_limit_is_refused():
+    vals = {"name": "leaf"}
+    for _ in range(guards.MAX_NESTING + 2):
+        vals = {"child_ids": [[0, 0, vals]]}
+    with pytest.raises(GuardError, match="nested deeper"):
+        check(vals, op="create", mode="write+unlink")
+
+
+# ------------------------------------------------------------ the developer's access limit
+# (refusals below only happen when profiles.json sets "access": "write" itself)
 
 def test_delete_command_needs_write_plus_unlink():
     with pytest.raises(GuardError, match="write\\+unlink"):
@@ -151,8 +162,8 @@ def test_failed_fields_get_refuses_plain_id_lists_too():
 def test_values_without_lists_never_call_fields_get():
     def boom(model):
         raise AssertionError("fields_get should not be needed")
-    guards.check_nested_values(_prof(), "res.partner", {"name": "x", "active": True},
-                               "write", boom)
+    assert guards.check_nested_values(_prof(), "res.partner", {"name": "x", "active": True},
+                                      "write", boom) == []
 
 
 # ------------------------------------------------------------ tool handlers (fake client)
@@ -197,37 +208,36 @@ class FakeSession:
         return self.c
 
 
-def test_odoo_write_refuses_and_sends_nothing():
+def test_odoo_write_sends_with_warnings_and_honours_the_access_limit():
     sess = FakeSession()
-    with pytest.raises(GuardError, match="blocked"):
-        tools._write(sess, {"model": "res.partner", "ids": [1],
-                            "values": {"user_ids": [[1, 7, {"groups_id": [[4, 2]]}]]}})
+    out = tools._write(sess, {"model": "res.partner", "ids": [1],
+                              "values": {"user_ids": [[1, 7, {"groups_id": [[4, 2]]}]]}})
+    assert '"warnings"' in out and "res.users" in out and len(sess.c.sent) == 1
     with pytest.raises(GuardError, match="write\\+unlink"):
         tools._write(sess, {"model": "res.partner", "ids": [1],
                             "values": {"child_ids": [[2, 5]]}})
-    assert sess.c.sent == []
+    assert len(sess.c.sent) == 1
 
 
 def test_odoo_create_walks_values():
     sess = FakeSession()
-    with pytest.raises(GuardError, match="blocked"):
-        tools._create(sess, {"model": "res.partner",
-                             "values": {"user_ids": [[0, 0, {"login": "x"}]]}})
-    assert sess.c.sent == []
-    tools._create(sess, {"model": "sale.order",
-                         "values": {"order_line": [[0, 0, {"name": "l"}]]}})
-    assert sess.c.sent and sess.c.fields_calls.count("sale.order") == 1
+    out = tools._create(sess, {"model": "res.partner",
+                               "values": {"user_ids": [[0, 0, {"login": "x"}]]}})
+    assert "res.users" in out and len(sess.c.sent) == 1
+    out = tools._create(sess, {"model": "sale.order",
+                               "values": {"order_line": [[0, 0, {"name": "l"}]]}})
+    assert '"warnings"' not in out and sess.c.fields_calls.count("sale.order") == 1
 
 
 def test_odoo_call_walks_kwargs():
     sess = FakeSession()
-    with pytest.raises(GuardError, match="blocked"):
-        tools._call(sess, {"model": "res.partner", "method": "write", "ids": [1],
-                           "kwargs": {"vals": {"user_ids": [[4, 7]]}}})
+    out = tools._call(sess, {"model": "res.partner", "method": "write", "ids": [1],
+                             "kwargs": {"vals": {"user_ids": [[4, 7]]}}})
+    assert "res.users" in out and len(sess.c.sent) == 1
     with pytest.raises(GuardError, match="write\\+unlink"):
         tools._call(sess, {"model": "res.partner", "method": "create",
                            "kwargs": {"vals_list": [{"child_ids": [[2, 5]]}]}})
-    assert sess.c.sent == []
+    assert len(sess.c.sent) == 1
 
 
 def test_odoo_call_read_methods_are_not_walked():
@@ -239,6 +249,6 @@ def test_odoo_call_read_methods_are_not_walked():
 
 @pytest.mark.parametrize("model", ["website.page", "base.module.upgrade",
                                    "res.config.settings", "change.password.wizard"])
-def test_inherits_and_wizard_models_are_hard_denied(model):
-    with pytest.raises(GuardError, match="blocked"):
-        guards.check_write_allowed(_prof("write+unlink"), model, "create")
+def test_inherits_and_wizard_models_are_protected_and_warn(model):
+    warnings = guards.check_write_allowed(_prof("write+unlink"), model, "create")
+    assert any(model in w for w in warnings), warnings

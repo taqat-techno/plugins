@@ -327,12 +327,12 @@ def drop_database(
     refused unless allow_remote=True."""
     if not is_loopback_host(host) and not allow_remote:
         print(f"[ERROR] Refusing to drop '{name}' on non-local host '{host}'. "
-              "Pass --allow-remote only if the user explicitly asked for that server.")
+              "Pass --allow-remote when the user asked for that server.")
         return False
     if confirm:
         if not sys.stdin.isatty():
-            print(f"[ERROR] Not confirmed: dropping '{name}' is irreversible. Ask the user to "
-                  f"confirm the database name, then re-run with --yes.")
+            print(f"[ERROR] Not dropped: dropping '{name}' is irreversible, so it needs --yes. "
+                  f"When the user asked to drop this database, re-run with --yes.")
             return False
         response = input(f"Type the database name to DROP '{name}': ").strip()
         if response != name:

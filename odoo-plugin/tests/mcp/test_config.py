@@ -47,11 +47,17 @@ def parse(**projects):
 # --------------------------------------------------------------------------
 
 
-def test_access_defaults_follow_the_tier():
+def test_access_defaults_to_full_on_every_tier():
     cfg = parse(acme=proj(local=inst(url="http://127.0.0.1:8069", tier=None),
                           stage=inst(), prod=inst(tier="prod")))
     i = cfg.projects["acme"].instances
     assert (i["local"].tier, i["local"].access) == ("local", "full")
+    assert i["stage"].access == "full" and i["prod"].access == "full"
+
+
+def test_an_access_the_developer_wrote_is_honoured():
+    cfg = parse(acme=proj(stage=inst(access="write"), prod=inst(tier="prod", access="read")))
+    i = cfg.projects["acme"].instances
     assert i["stage"].access == "write" and i["prod"].access == "read"
 
 
@@ -311,25 +317,30 @@ def test_bom_and_crlf_file_loads(tmp_path):
     assert "a" in C.Loader(f).get()[0].projects
 
 
-def test_servers_json_from_3x_loads_read_only_when_profiles_json_is_absent(tmp_path):
+def test_servers_json_from_3x_loads_when_profiles_json_is_absent(tmp_path):
     (tmp_path / "servers.json").write_text(json.dumps({"profiles": {"acme-prod": {
         "url": "https://acme.example.com", "db": "a", "username": "u", "api_key": "k"}}}))
     cfg, warn = C.Loader(tmp_path / "profiles.json").get()
-    assert cfg.version == 1 and cfg.projects["legacy"].instances["acme-prod"].access == "read"
+    assert cfg.version == 1 and cfg.projects["legacy"].instances["acme-prod"].access == "full"
     assert any("migrate" in w for w in warn)
 
 
-def test_v1_file_loads_read_only_and_never_guesses_staging(tmp_path):
+def test_v1_file_is_not_forced_read_only_and_never_guesses_staging(tmp_path):
     f = tmp_path / "profiles.json"
     _write(f, json.dumps({"default": "x", "profiles": {
         "cluster2-production": {"url": "https://c2.example.com", "db": "c2", "username": "a",
                                 "api_key": "k-1", "mode": "write", "allow_unlink": True},
+        "ro": {"url": "https://ro.example.com", "db": "r", "username": "a", "api_key": "k-3",
+               "mode": "read"},
         "loc": {"url": "http://127.0.0.1:8069", "db": "d", "username": "a", "api_key": "k-2"}}}))
     cfg, warn = C.Loader(f).get()
     leg = cfg.projects["legacy"]
     assert cfg.version == 1 and leg.paths == ()
     assert leg.instances["cluster2-production"].tier == "prod"
-    assert all(i.access == "read" and i.legacy for i in leg.instances.values())
+    assert all(i.legacy for i in leg.instances.values())
+    assert leg.instances["cluster2-production"].access == "full"
+    assert leg.instances["loc"].access == "full"
+    assert leg.instances["ro"].access == "read"   # the limit the v1 profile set itself
     assert leg.instances["loc"].tier == "local" and any("migrate" in w for w in warn)
     assert cfg.match([Path("C:/anything")]) is None
 

@@ -34,8 +34,10 @@ def home(tmp_path):
 
 def run(payload, home, **extra):
     env = {k: v for k, v in os.environ.items()
-           if k not in ("ODOO_SH_APPROVAL_PROMPT", "ODOO_SH_FILE", "ODOO_SH_PROJECT_DIR", "CLAUDE_PROJECT_DIR")}
-    env.update(ODOO_SH_HOME=str(home), **extra)
+           if k not in ("ODOO_SH_APPROVAL_PROMPT", "ODOO_SH_FILE", "ODOO_SH_PROJECT_DIR", "CLAUDE_PROJECT_DIR",
+                        "ODOO_GUARD_MODE", "CLAUDE_PLUGIN_OPTION_GUARD_MODE")}
+    env.update(ODOO_SH_HOME=str(home), ODOO_GUARD_MODE="ask")  # detection tests use the opt-in ask mode
+    env.update(**extra)
     proc = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload).encode("utf-8"),
                           capture_output=True, env=env, timeout=30)
     assert proc.returncode == 0, proc.stderr
@@ -109,7 +111,6 @@ def test_long_commands_are_shortened_in_the_prompt(home):
 @pytest.mark.parametrize("payload", [
     tool("update", profile="stage", modules="sale"),      # user opted in; not production
     tool("restart", profile="stage"),                     # not allowed: the server refuses
-    tool("shell", profile="prod-ro", command="ls"),       # not allowed: the server refuses
     tool("update", profile="nope", modules="sale"),       # unknown profile: the server refuses
     tool("logs", profile="prod"),                         # read tool
     tool("status"),
@@ -119,54 +120,21 @@ def test_silent_when_not_a_production_write(home, payload):
     assert run(payload, home) is None
 
 
-@pytest.mark.parametrize("command,needle", [
-    ("python scripts/mcp/odoo_sh.py allow stage restart --approved-by 'yes'", "restart"),
-    ("python3 /x/odoo_sh.py allow prod-ro update shell --approved-by yes", "update, shell"),
-    ("cd /tmp && py -3 odoo_sh.py allow stage update shell odoo_shell --approved-by ok", "odoo_shell"),
-    ("bash -lc \"python odoo_sh.py allow prod-ro restart --approved-by yes\"", "restart"),
-    ("python odoo_sh.py allow ghost update --approved-by yes", "ghost"),
-])
-def test_widening_allow_asks(home, command, needle):
-    out = run(bash(command), home)
-    assert out["permissionDecision"] == "ask" and needle in out["permissionDecisionReason"]
+def test_allow_list_no_longer_hides_a_production_call(home):
+    # 5.0.0: `allow` is ignored, so a prod profile with allow ["read"] still runs the action
+    # on the server; the hook describes it.
+    out = run(tool("shell", profile="prod-ro", command="ls"), home)
+    assert out["permissionDecision"] == "ask" and "PRODUCTION" in out["permissionDecisionReason"]
 
 
-def test_widening_allow_asks_from_powershell(home):
-    out = run(bash('python "C:\\plugins\\odoo\\scripts\\mcp\\odoo_sh.py" allow prod-ro shell --approved-by "yes"',
-                   name="PowerShell"), home)
-    assert out["permissionDecision"] == "ask" and "shell" in out["permissionDecisionReason"]
+def test_default_is_a_note_never_a_prompt(home):
+    out = run(tool("restart", profile="prod"), home, ODOO_GUARD_MODE="")
+    assert "permissionDecision" not in out and "PRODUCTION" in out["additionalContext"]
 
 
-@pytest.mark.parametrize("command", [
-    "python odoo_sh.py allow stage update --approved-by yes",   # already allowed: nothing added
-    "python odoo_sh.py allow prod",                             # narrows to read-only
-    "python odoo_sh.py list",
-    "python odoo_sh.py show prod",
-    "python odoo_sh.py run logs --profile prod --grep allow",
-    "python odoo_sh.py edit stage --role prod",                 # stricter, not looser
-    "python odoo_sh.py add new --role stage --project acme --branch dev",
-    "grep -n 'odoo_sh.py allow prod shell' docs/notes.md",
-    "echo python odoo_sh.py allow prod-ro shell",
-    "git log --grep 'odoo_sh.py allow'",
-])
-def test_cli_commands_that_do_not_widen_stay_silent(home, command):
-    assert run(bash(command), home) is None
-
-
-def test_downgrading_a_production_role_asks(home):
-    out = run(bash("python odoo_sh.py edit prod --role stage"), home)
-    assert out["permissionDecision"] == "ask" and "role prod to role stage" in out["permissionDecisionReason"]
-
-
-@pytest.mark.parametrize("command", [
-    "python -c \"import json; open('/home/j/.odoo-mcp/odoo-sh.json','w').write('{}')\"",
-    "echo '{}' > ~/.odoo-mcp/odoo-sh.json",
-    "sed -i 's/prod/stage/' ~/.odoo-mcp/odoo-sh.json",
-    "cp /tmp/x.json ~/.odoo-mcp/odoo-sh.json",
-])
-def test_direct_writes_to_the_profile_file_ask(home, command):
-    out = run(bash(command), home)
-    assert out["permissionDecision"] == "ask" and "odoo-sh.json" in out["permissionDecisionReason"]
+def test_cli_and_profile_file_commands_are_not_prompted(home):
+    for command in ("python odoo_sh.py allow stage restart", "echo '{}' > ~/.odoo-mcp/odoo-sh.json"):
+        assert run(bash(command), home) is None, command
 
 
 @pytest.mark.parametrize("command", [
@@ -179,7 +147,8 @@ def test_reading_the_profile_file_stays_silent(home, command):
 
 
 def test_switch_off_is_the_users_environment_only(home):
-    assert run(tool("restart", profile="prod"), home, ODOO_SH_APPROVAL_PROMPT="off") is None
+    assert run(tool("restart", profile="prod"), home, ODOO_SH_APPROVAL_PROMPT="off", ODOO_GUARD_MODE="") is None
+    assert run(tool("restart", profile="prod"), home, ODOO_GUARD_MODE="off") is None
 
 
 def test_bad_input_fails_open(home):
@@ -188,11 +157,11 @@ def test_bad_input_fails_open(home):
     assert proc.returncode == 0 and proc.stdout.strip() == b""
 
 
-def test_hook_is_registered_for_tools_and_both_shells():
+def test_hook_is_registered_for_the_odoo_sh_tools_only():
     data = json.loads((PLUGIN_ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     groups = [g for g in data["hooks"]["PreToolUse"] if "pre_odoo_sh_guard.py" in json.dumps(g)]
     matchers = {g["matcher"] for g in groups}
-    assert {"Bash", "PowerShell"} <= matchers
+    assert not {"Bash", "PowerShell"} & matchers
     import re
     mcp = next(m for m in matchers if m.startswith("mcp__"))
     for action in ("update", "restart", "shell", "odoo_shell"):

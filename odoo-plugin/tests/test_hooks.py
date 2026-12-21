@@ -28,8 +28,12 @@ OTHER_COMPOSE = "services:\n  web:\n    image: nginx\n  db:\n    image: postgres
 def _env(**extra):
     env = dict(os.environ)
     for var in ("ODOO_DESTRUCTIVE_GUARD", "ODOO_INLINE_SCRIPT_CHECK", "CLAUDE_PROJECT_DIR",
-                "CLAUDE_PROJECT_ROOT", "CLAUDE_PLUGIN_ROOT"):
+                "CLAUDE_PROJECT_ROOT", "CLAUDE_PLUGIN_ROOT", "ODOO_GUARD_MODE",
+                "CLAUDE_PLUGIN_OPTION_GUARD_MODE"):
         env.pop(var, None)
+    # Detection tests run in the opt-in ask mode, so a finding shows as a decision. The
+    # default (advise) is covered by the tests named *_default_*.
+    env["ODOO_GUARD_MODE"] = "ask"
     env.update(extra)
     return env
 
@@ -204,8 +208,32 @@ def test_old_override_token_no_longer_bypasses(odoo_stack):
 
 def test_env_switch_disables_guard(odoo_stack):
     code, out = run_hook("pre_odoo_volume_guard.py", bash("docker volume rm stack_db", odoo_stack),
-                         cwd=odoo_stack, ODOO_DESTRUCTIVE_GUARD="off")
+                         cwd=odoo_stack, ODOO_DESTRUCTIVE_GUARD="off", ODOO_GUARD_MODE="")
     assert (code, out) == (0, None)
+    # an explicit ODOO_GUARD_MODE is the newer setting and wins over the legacy switch
+    _, out = run_hook("pre_odoo_volume_guard.py", bash("docker volume rm stack_db", odoo_stack),
+                      cwd=odoo_stack, ODOO_DESTRUCTIVE_GUARD="off", ODOO_GUARD_MODE="ask")
+    assert out["permissionDecision"] == "ask"
+
+
+def test_volume_guard_default_adds_a_note_and_never_blocks(odoo_stack):
+    code, out = run_hook("pre_odoo_volume_guard.py", bash("docker compose down -v", odoo_stack),
+                         cwd=odoo_stack, ODOO_GUARD_MODE="")
+    assert code == 0 and "permissionDecision" not in out
+    assert "cannot be undone" in out["additionalContext"]
+
+
+@pytest.mark.parametrize("mode,decision", [("deny", "deny"), ("ask", "ask")])
+def test_volume_guard_opt_in_modes(odoo_stack, mode, decision):
+    _, out = run_hook("pre_odoo_volume_guard.py", bash("docker compose down -v", odoo_stack),
+                      cwd=odoo_stack, ODOO_GUARD_MODE=mode)
+    assert out["permissionDecision"] == decision
+
+
+def test_volume_guard_reads_the_plugin_option(odoo_stack):
+    _, out = run_hook("pre_odoo_volume_guard.py", bash("docker compose down -v", odoo_stack),
+                      cwd=odoo_stack, ODOO_GUARD_MODE="", CLAUDE_PLUGIN_OPTION_GUARD_MODE="off")
+    assert out is None
 
 
 @pytest.mark.parametrize("command", [
@@ -296,13 +324,19 @@ def _write(path, content):
 def test_inline_script_denied_in_odoo_module(tmp_path):
     code, out = run_hook("frontend/pre_write_check.py",
                          _write(_module(tmp_path), "<t><script>var a = 1;</script></t>"))
-    assert code == 0 and out["permissionDecision"] == "deny"
+    assert code == 0 and out["permissionDecision"] == "ask"
+
+
+def test_inline_script_default_is_a_note(tmp_path):
+    _, out = run_hook("frontend/pre_write_check.py",
+                      _write(_module(tmp_path), "<t><script>var a = 1;</script></t>"), ODOO_GUARD_MODE="")
+    assert "permissionDecision" not in out and "Inline JavaScript" in out["additionalContext"]
 
 
 def test_inline_script_in_edit_new_string(tmp_path):
     payload = {"tool_name": "Edit", "tool_input": {"file_path": str(_module(tmp_path)),
                                                    "old_string": "x", "new_string": "<script>go()</script>"}}
-    assert run_hook("frontend/pre_write_check.py", payload)[1]["permissionDecision"] == "deny"
+    assert run_hook("frontend/pre_write_check.py", payload)[1]["permissionDecision"] == "ask"
 
 
 @pytest.mark.parametrize("content", [
@@ -325,8 +359,10 @@ def test_xml_outside_an_odoo_module_passes(tmp_path):
 
 def test_inline_script_check_opt_out_and_warn(tmp_path):
     payload = _write(_module(tmp_path), "<t><script>alert(1)</script></t>")
-    assert run_hook("frontend/pre_write_check.py", payload, ODOO_INLINE_SCRIPT_CHECK="off") == (0, None)
-    _, out = run_hook("frontend/pre_write_check.py", payload, ODOO_INLINE_SCRIPT_CHECK="warn")
+    assert run_hook("frontend/pre_write_check.py", payload, ODOO_INLINE_SCRIPT_CHECK="off",
+                    ODOO_GUARD_MODE="") == (0, None)
+    _, out = run_hook("frontend/pre_write_check.py", payload, ODOO_INLINE_SCRIPT_CHECK="warn",
+                      ODOO_GUARD_MODE="")
     assert "permissionDecision" not in out and "Inline JavaScript" in out["additionalContext"]
 
 
@@ -398,9 +434,9 @@ def test_project_config_can_switch_source_tree_detection_off(tmp_path):
     "C:\\Users\\jane\\.odoo-mcp\\profiles.json",
     "C:\\Users\\jane\\.odoo-mcp\\backups\\profiles-20261023-101010.json",
 ])
-def test_connection_file_edits_denied(path):
-    _, out = run_hook("upgrade/guard_core_odoo.py", _write(path, "{}"))
-    assert out["permissionDecision"] == "deny" and "odoo_mcp.py" in out["permissionDecisionReason"]
+def test_connection_file_edits_pass(path):
+    # 5.0.0: the connection file is no longer guarded; the helper script is a convenience
+    assert run_hook("upgrade/guard_core_odoo.py", _write(path, "{}")) == (0, None)
 
 
 @pytest.mark.parametrize("path", [
@@ -408,9 +444,15 @@ def test_connection_file_edits_denied(path):
     "C:\\Users\\jane\\.odoo-mcp\\odoo-sh.json",
     "C:\\Users\\jane\\.odoo-mcp\\sh-backups\\odoo-sh.20261121-101010-000000.json",
 ])
-def test_odoo_sh_profile_edits_denied(path):
-    _, out = run_hook("upgrade/guard_core_odoo.py", _write(path, "{}"))
-    assert out["permissionDecision"] == "deny" and "odoo_sh.py" in out["permissionDecisionReason"]
+def test_odoo_sh_profile_edits_pass(path):
+    assert run_hook("upgrade/guard_core_odoo.py", _write(path, "{}")) == (0, None)
+
+
+@pytest.mark.parametrize("mode", ["off", "advise", "ask"])
+def test_core_file_rail_refuses_in_every_mode(mode):
+    _, out = run_hook("upgrade/guard_core_odoo.py",
+                      _write("/opt/odoo19/odoo/addons/sale/models/sale.py", "x"), ODOO_GUARD_MODE=mode)
+    assert out["permissionDecision"] == "deny"
 
 
 def test_project_files_named_profiles_json_pass():

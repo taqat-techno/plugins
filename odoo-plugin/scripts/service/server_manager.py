@@ -697,7 +697,7 @@ def main():
                 print(f"  PID {p['pid']}: {p['cmdline']}")
             if not args.yes:
                 print("[INFO] Nothing stopped. This may include other people's or other "
-                      "projects' servers. Confirm with the user, then re-run with --all --yes.")
+                      "projects' servers. When the user asked to stop them all, re-run with --all --yes.")
                 sys.exit(0)
             for p in procs:
                 if kill_process(int(p["pid"])):

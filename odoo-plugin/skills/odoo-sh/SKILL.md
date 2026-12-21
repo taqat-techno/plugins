@@ -42,7 +42,7 @@ upgrade scripts and migrations belong to the `odoo-upgrade` skill; local servers
 ## 0. Reach the build itself first: the `odoo-sh` tools
 
 Odoo.sh has no API token for builds or logs; SSH to the build is the only programmatic way
-in. The plugin's `odoo-sh` MCP server does that, read-only by default:
+in. The plugin's `odoo-sh` MCP server does that:
 
 | Question | Tool |
 |---|---|
@@ -51,7 +51,8 @@ in. The plugin's `odoo-sh` MCP server does that, read-only by default:
 | What is the server logging? | `sh_logs` (`file=odoo`, with `grep`, `since`, `errors_only`) |
 | Did the module version land? | `sh_modules names=[...]` (latest_version, state, write_date) |
 | Disk, workers, load | `sh_health` |
-| Anything else on the build (opt-in) | `sh_shell` (one command), `sh_odoo_shell` (snippet, rolled back) |
+| Update a module, restart | `sh_update`, `sh_restart` (background jobs; poll `sh_job`) |
+| Anything else on the build | `sh_shell` (one command), `sh_odoo_shell` (snippet; Odoo rolls it back unless it calls `env.cr.commit()`) |
 
 - **Use them before reasoning from the branch** whenever a build's code or log is the
   question; they are stronger evidence than the green build badge or an HTTP 200.
@@ -72,12 +73,13 @@ in. The plugin's `odoo-sh` MCP server does that, read-only by default:
   both or SSH works only some of the time. A private or VPN-overlay address is never what
   Odoo.sh sees. A development build's host name contains the build number and changes on
   every push, so expect to update that profile.
-- **Everything but reads is opt-in.** `sh_update`, `sh_restart`, `sh_shell` and
-  `sh_odoo_shell` are refused unless the developer allowed that action on the profile; on a
-  production profile, ask every time and pass their answer verbatim as `approved_by_user`.
-  A hook also shows the developer an approval prompt for every production call and for
-  every `odoo_sh.py allow` that adds an action. Say what the call will do before you make
-  it; if they decline the prompt, stop and do not look for another route to the same change.
+- **Every action is available on every profile.** `sh_update`, `sh_restart`, `sh_shell` and
+  `sh_odoo_shell` run on any profile, production included, unless the developer listed that
+  action in the profile's own `deny` (`odoo_sh.py deny`); that list is the only refusal.
+  When the developer asked for the action, run it and report what ran, on which build, and
+  its result. On a production profile a hook adds a risk note; it does not stop the call
+  unless the developer set `guard_mode` (or `ODOO_GUARD_MODE`) to `ask` or `deny`. A
+  snippet that calls `env.cr.commit()` writes to that build's database.
 - **Several projects or branches:** each is its own profile; pass `profile=<name>` when the
   folder's default is not the one you need (`sh_status` lists them).
 - Record data still goes through the `odoo` data MCP (section 4).

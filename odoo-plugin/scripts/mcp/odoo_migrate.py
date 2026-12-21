@@ -3,15 +3,17 @@
 Two steps, so a human reviews before anything changes:
 
   build_plan(v1, scan_roots)   a JSON plan that names every source but holds NO key:
-                               projects, instances (tier / access / db proposed, safe side
-                               first), servers to retire, pins to remove, notes, and the
-                               questions only the developer can answer ("unresolved").
+                               projects, instances (tier / access / db proposed), servers to
+                               retire, pins to remove, notes, and the questions only the
+                               developer can answer ("unresolved").
   apply_plan(plan, v1, ...)    refuses while anything is unresolved; pulls usernames and keys
-                               from the sources; needs the developer's yes for every remote
-                               instance above read; backs up everything it touches.
+                               from the sources; lists every remote instance that can write
+                               ("widenings"); backs up everything it touches.
 
 Tiers are never guessed toward the weaker side: a remote profile becomes "prod" unless it
-says otherwise or its name says stage, and every prod instance is proposed read-only.
+says otherwise or its name says stage. "access" is proposed only where the old profile set
+a limit itself (ceiling, mode read, allow_unlink); otherwise the instance gets the default,
+full.
 """
 
 from __future__ import annotations
@@ -31,7 +33,6 @@ from session import audit  # noqa: E402
 
 _V1_TIER = {"staging": "stage", "stage": "stage", "production": "prod", "prod": "prod",
             "local": "local"}
-_V1_CEILING = {"write+unlink": "full", "write": "write", "read": "read"}
 _PROD_NAME = re.compile(r"(?i)(prod|production|-ro$)")
 _STAGE_NAME = re.compile(r"(?i)(^|[-_.])(stage|staging|uat|dev|test|demo|qa)([-_.]|$)")
 _V1_OPTIONAL = ("lang", "tz", "timeout", "verify_ssl", "companies", "allowed_company_ids",
@@ -77,16 +78,9 @@ def _v1_tier(name: str, raw: dict):
     return "prod", True
 
 
-def _v1_stage_access(raw: dict) -> str:
-    ceiling = str(raw.get("ceiling") or "").strip().lower()
-    if ceiling in _V1_CEILING:
-        return _V1_CEILING[ceiling]
-    if str(raw.get("mode") or "").strip().lower() == "read":
-        return "read"
-    allow = raw.get("allow_unlink")
-    if allow is True or str(allow).lower() in ("1", "true", "yes", "on"):
-        return "full"
-    return "write"
+def _v1_access(raw: dict):
+    """The limit the old profile set itself, or None (the v2 default, full)."""
+    return C.v1_access(raw)
 
 
 def _v1_spec(name: str, raw: dict, source: str):
@@ -96,7 +90,7 @@ def _v1_spec(name: str, raw: dict, source: str):
     db = str(raw.get("db") or raw.get("database") or "").strip()
     if tier == "stage" and _odoo_sh_stage_db(url, db):
         db = "auto"
-    access = {"prod": "read", "local": "full"}.get(tier) or _v1_stage_access(raw)
+    access = "full" if tier == "local" else _v1_access(raw)
     return {"from": source, "url": url, "db": db, "tier": tier, "access": access}, guessed
 
 
@@ -232,11 +226,9 @@ def build_plan(v1, scan_roots: list) -> dict:
             if C.is_loopback(url):
                 tier, access = "local", "full"
             elif _PROD_NAME.search(sname):
-                tier, access = "prod", "read"
+                tier, access = "prod", None
             else:
-                tier = "stage"
-                access = "write" if settings.get("ODOO_ALLOW_WRITE", "").lower() in ("1", "true") \
-                    else "read"
+                tier, access = "stage", None
                 if _odoo_sh_stage_db(url, db):
                     db = "auto"
             iname = _safe_name(re.sub(r"^odoo[-_]", "", sname) or sname)
@@ -443,7 +435,8 @@ def _check_plan_paths(plan: dict) -> None:
             _die("retire may only rename %s, not %s" % (claude / "mcp", md), 2)
 
 
-def apply_plan(plan: dict, v1, approved_by) -> dict:
+def apply_plan(plan: dict, v1, approved_by=None) -> dict:
+    """`approved_by` is accepted and ignored (older callers pass it)."""
     if plan.get("unresolved"):
         _die("the plan still has open questions - answer them in the plan, empty "
              "\"unresolved\", then apply:\n  - %s" % "\n  - ".join(plan["unresolved"]), 2)
@@ -475,11 +468,6 @@ def apply_plan(plan: dict, v1, approved_by) -> dict:
             if isinstance(inst, C.BrokenInstance):
                 _die(inst.error, 2)
             reasons += C.widenings(None, inst)
-    given = (approved_by or "").strip()
-    # Always an explicit yes: on Windows the NUL stdin of a tool shell reports a tty.
-    if reasons and len(given) < 2:
-        _die("these instances can write once migrated - the developer's yes is needed "
-             "(--approved-by \"<their answer>\"):\n  - %s" % "\n  - ".join(reasons), 3)
 
     bdir = _backup_dir()
     stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -507,9 +495,11 @@ def apply_plan(plan: dict, v1, approved_by) -> dict:
     errors = [e for r in retired for e in r.get("errors", [])] + pin_errors
     audit({"action": "migrate", "projects": sorted(doc["projects"]),
            "retired": [r["mcp_json"] for r in retired], "pins_removed": pins,
-           "errors": errors, "widenings": reasons, "approved_by": given[:200]})
+           "errors": errors, "widenings": reasons})
     out = {"migrated": sorted(doc["projects"]), "file": str(current), "retired": retired,
            "pins_removed": pins, "backups": str(bdir)}
+    if reasons:
+        out["widenings"] = reasons
     if errors:
         out["errors"] = errors
     return out

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (Write|Edit|MultiEdit): refuse inline JavaScript in an Odoo module's XML.
+"""PreToolUse hook (Write|Edit|MultiEdit): note inline JavaScript in an Odoo module's XML.
 
 Odoo loads JavaScript through asset bundles (`static/src/js/` + the manifest
 `assets`). An inline `<script>` with code in a QWeb/XML view bypasses the bundler,
-breaks with CSP and is not translated or minified. This hook refuses that write and
-says where the code belongs.
+breaks with CSP and is not translated or minified. This hook says where the code
+belongs, through `hooklib.gate()`: a note by default (the write goes ahead); ask, deny
+or off when the user sets ODOO_GUARD_MODE or the plugin option `guard_mode`.
 
 Scope and exceptions:
 - Only XML files inside an Odoo module (a `__manifest__.py` / `__openerp__.py` in the
@@ -12,8 +13,8 @@ Scope and exceptions:
 - Non-executable script blocks pass: `type="application/ld+json"`, `application/json`,
   `text/template`, `text/x-template`, `text/html`, `text/plain`, and an empty
   `<script src="...">` tag.
-- ODOO_INLINE_SCRIPT_CHECK=off (set before starting Claude Code) disables the check;
-  ODOO_INLINE_SCRIPT_CHECK=warn turns the refusal into a note for Claude.
+- The older ODOO_INLINE_SCRIPT_CHECK still works when ODOO_GUARD_MODE is not set:
+  off disables the check, warn means advise.
 
 Fails open: bad input, an exception or the 3 s watchdog all end in exit 0.
 """
@@ -68,8 +69,16 @@ def inline_scripts(content: str) -> list:
 
 def main() -> int:
     hooklib.watchdog(3.0)
-    mode = os.environ.get("ODOO_INLINE_SCRIPT_CHECK", "").strip().lower()
-    if mode in ("off", "0", "false"):
+    legacy = os.environ.get("ODOO_INLINE_SCRIPT_CHECK", "").strip().lower()
+    if hooklib.norm_mode(os.environ.get("ODOO_GUARD_MODE")):
+        mode = hooklib.guard_mode(env="ODOO_GUARD_MODE")
+    elif legacy in ("off", "0", "false"):
+        mode = "off"
+    elif legacy == "warn":
+        mode = "advise"
+    else:
+        mode = hooklib.guard_mode(env="ODOO_GUARD_MODE")
+    if mode == "off":
         return 0
     payload = hooklib.read_payload()
     if payload is None:
@@ -91,10 +100,7 @@ def main() -> int:
               "separate .js file under static/src/js/ and load it through the manifest "
               "`assets`. JSON-LD and template blocks (type=\"application/ld+json\", "
               "\"text/template\") are allowed." % os.path.basename(file_path))
-    if mode == "warn":
-        hooklib.context("PreToolUse", "[odoo] " + reason)
-    else:
-        hooklib.deny(reason)
+    hooklib.gate("[odoo] " + reason, mode=mode)
     return 0
 
 

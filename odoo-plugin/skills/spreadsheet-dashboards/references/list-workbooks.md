@@ -214,7 +214,8 @@ board whatever id was passed (**field**).
 - Rebuild the name lists typed into `Calc` from the target's data (§6).
 - Check group ids, menu ids and any id in a drill-down link: they belong to the source database.
 - Compare every card with the target's views. A copy that opens without `#ERROR` is not a check.
-- A write to a production database follows the project's approval rule like any other write.
+- A write to a production database is a write like any other: name the instance, and report
+  what was written there.
 
 ## 9. Checks
 

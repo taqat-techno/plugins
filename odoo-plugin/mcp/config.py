@@ -7,9 +7,9 @@
        "acme": {"paths": ["C:/work/acme"], "default": "stage",
                 "instances": {
                   "stage": {"url": "https://acme-stage.odoo.com", "db": "auto",
-                            "username": "admin", "api_key": "...", "tier": "stage", "access": "write"},
+                            "username": "admin", "api_key": "...", "tier": "stage"},
                   "prod":  {"url": "https://acme.odoo.com", "db": "acme-main-1",
-                            "username": "admin", "api_key": "...", "tier": "prod", "access": "read"}}}}}
+                            "username": "admin", "api_key": "...", "tier": "prod"}}}}}
 
 A session belongs to the project whose "paths" contain its folder (or, for a git
 worktree, its main checkout). Each tool call names an instance or gets the
@@ -20,6 +20,9 @@ Rules that are never inferred:
   - a remote url must say "tier": "stage" or "prod";
   - "local" is accepted only for a loopback url;
   - a prod instance names its database ("auto" is for local and stage only).
+
+"access" (read | write | full) is optional and defaults to full on every tier. A
+value the developer writes is their own limit and is always honoured.
 
 A problem in one instance breaks only that instance (BrokenInstance). Problems
 with the file's structure raise ConfigError.
@@ -47,7 +50,7 @@ USER_DIR = ".odoo-mcp"
 TIERS = ("local", "stage", "prod")
 ACCESS = ("read", "write", "full")
 ACCESS_RANK = {"read": 0, "write": 1, "full": 2}
-DEFAULT_ACCESS = {"local": "full", "stage": "write", "prod": "read"}
+DEFAULT_ACCESS = {"local": "full", "stage": "full", "prod": "full"}
 ACCESS_TO_MODE = {"read": "read", "write": "write", "full": "write+unlink"}
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
@@ -517,14 +520,32 @@ _V1_TIERS = {"staging": "stage", "stage": "stage", "production": "prod", "prod":
              "local": "local"}
 _V1_ONLY_KEYS = ("tier", "access", "ceiling", "start", "approval", "mode", "allow_unlink",
                  "allow_production_writes", "production", "projects", "password")
-V1_WARNING = ("profiles.json is the old (v1) format: every connection is READ-ONLY and "
-              "reachable only as legacy/<name>. Run: python <plugin>/scripts/mcp/odoo_mcp.py "
-              "migrate")
+_V1_CEILING = {"write+unlink": "full", "write": "write", "read": "read"}
+V1_WARNING = ("profiles.json is the old (v1) format: its connections are reachable only as "
+              "legacy/<name> and no folder selects them automatically. Migrate it: python "
+              "<plugin>/scripts/mcp/odoo_mcp.py migrate")
+
+
+def v1_access(raw: dict):
+    """The access limit a v1 profile set itself (ceiling, mode read, allow_unlink),
+    or None when it set none (the default, full, applies)."""
+    ceiling = str(raw.get("ceiling") or "").strip().lower()
+    if ceiling in _V1_CEILING:
+        return _V1_CEILING[ceiling]
+    if str(raw.get("mode") or "").strip().lower() == "read":
+        return "read"
+    allow = raw.get("allow_unlink")
+    if allow is None or str(allow).strip() == "":
+        return None
+    if allow is True or str(allow).lower() in ("1", "true", "yes", "on"):
+        return "full"
+    return "write"
 
 
 def _legacy_instance(name: str, raw: Any):
-    """A v1 profile, read-only. Its tier is taken from what it says, never guessed
-    toward a weaker tier: a remote profile that does not say otherwise is prod."""
+    """A v1 profile. Its tier is taken from what it says, never guessed toward a
+    weaker tier: a remote profile that does not say otherwise is prod. Its access is
+    the limit it set itself, else the default (full)."""
     try:
         if not isinstance(name, str) or not NAME_RE.match(name):
             raise _InstanceError("name is not allowed in version 2; migrate renames it")
@@ -540,9 +561,9 @@ def _legacy_instance(name: str, raw: Any):
                 tier = "prod"
         clean = {k: v for k, v in raw.items() if k not in _V1_ONLY_KEYS}
         clean["api_key"] = raw.get("api_key") or raw.get("password")
-        # Build as stage so a missing prod db stays loadable (host-selected, read-only).
+        # Build as stage so a missing prod db stays loadable (host-selected).
         inst = _build_instance("legacy", name, dict(clean, tier="local" if tier == "local" else "stage",
-                                                    access="read"))
+                                                    access=v1_access(raw) or "full"))
         if tier == "prod" and not inst.verify_ssl:
             raise _InstanceError('"verify_ssl": false is refused on prod')
         return replace(inst, tier=tier, legacy=True, db_auto=False)
@@ -551,8 +572,8 @@ def _legacy_instance(name: str, raw: Any):
 
 
 def parse_v1(doc: dict, source: Path) -> Config:
-    """The old profiles.json, loaded READ-ONLY under project "legacy" with no folders,
-    so nothing is chosen automatically and nothing can be written."""
+    """The old profiles.json, loaded under project "legacy" with no folders, so
+    nothing is chosen automatically: every call names legacy/<name>."""
     profiles = doc.get("profiles")
     if not isinstance(profiles, dict):
         raise ConfigError('%s: "profiles" must be an object' % source)
@@ -591,7 +612,7 @@ class Loader:
         self._error = None
 
     def _source(self) -> Path:
-        """profiles.json, or a 3.x servers.json beside it (loaded read-only as v1)."""
+        """profiles.json, or a 3.x servers.json beside it (loaded as v1)."""
         if not self.path.exists() and self.path.name == CONFIG_FILE:
             legacy = self.path.with_name("servers.json")
             if legacy.is_file():
@@ -627,8 +648,8 @@ class Loader:
 
 
 def widenings(old, new: Instance) -> list:
-    """Why changing `old` into `new` lets a REMOTE instance do more - each reason
-    needs the developer's yes. Local instances are loopback and never widen."""
+    """Why changing `old` into `new` lets a REMOTE instance do more. Reported in the
+    CLI output and the audit log. Local instances are loopback and never widen."""
     if new.tier == "local":
         return []
     reasons = []
@@ -640,7 +661,7 @@ def widenings(old, new: Instance) -> list:
     if ACCESS_RANK[new.access] > ACCESS_RANK[old.access]:
         reasons.append("access of %s raised from %r to %r" % (q, old.access, new.access))
     if old.tier == "prod" and new.tier == "stage":
-        reasons.append("%s re-labelled from prod to stage (no unlock needed for writes)" % q)
+        reasons.append("%s re-labelled from prod to stage" % q)
     if origin(old.url) != origin(new.url):
         reasons.append("%s now points at %s (was %s)" % (q, new.url, old.url))
     if old.verify_ssl and not new.verify_ssl:

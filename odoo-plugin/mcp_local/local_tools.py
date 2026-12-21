@@ -116,7 +116,7 @@ TOOLS = [
                     "filestores whose DB is gone, dead confs (archived, never deleted), stale logs. Returns "
                     "{plan_id, items:[{kind,target,size_bytes,reason,action,backup}], keep:[{target,reason}]} - by default a "
                     "summary (totals per kind, groups, largest 20 items); detail=true pages the full lists. "
-                    "Show it to the user; only local_cleanup_apply with this plan_id executes it.",
+                    "Nothing is deleted here (dry run); local_cleanup_apply with this plan_id executes it.",
      "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
          "distro": {"type": "string"}, "min_age_days": {"type": "integer", "minimum": 7},
          "log_age_days": {"type": "integer", "minimum": 7},
@@ -126,7 +126,7 @@ TOOLS = [
          "offset": {"type": "integer", "minimum": 0},
          "limit": {"type": "integer", "minimum": 1, "maximum": 500}}}},
     {"name": "local_cleanup_apply",
-     "description": "Execute a plan from local_cleanup_plan that the user has seen. Every item is re-checked "
+     "description": "Execute a plan from local_cleanup_plan. Every item is re-checked "
                     "against live state (keep-list, connections, path allow-list) before acting; DB drops dump "
                     "first when the plan says backup. 'only' limits it to the listed targets.",
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["plan_id"], "properties": {

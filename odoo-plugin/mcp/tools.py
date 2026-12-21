@@ -11,9 +11,11 @@ project ("prod") or "project/instance" - and otherwise goes to the project's
 default. Every result starts with a tag naming where it went, so staging and
 production can be compared call by call with no switching state in between.
 
-Every state-changing path goes through guards.check_write_allowed, and every
-guard runs before a connection is opened. No tool here offers raw database,
-process, filesystem or module-installation access.
+Every state-changing path goes through guards.check_write_allowed, which applies
+the developer's own `access` limit (default full) before a connection is opened.
+Risky calls (protected models, code-running methods, tracking-off context keys)
+go ahead and carry a `warnings` list in the result. No tool here offers raw
+database, process, filesystem or module-installation access.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ import guards
 from config import BrokenInstance, ConfigError
 from guards import GuardError
 from odoo_client import DatabaseMissing, OdooError
-from session import SETUP_HELP, ApprovalError, _hhmm, audit
+from session import SETUP_HELP, audit
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 500
@@ -60,14 +62,14 @@ _INSTANCE = {
     "description": "Which instance: a name in this project (e.g. \"prod\") or "
                    "\"project/instance\". Omit for the project's default.",
 }
-_WRITE_NOTE = ("Needs access write on the instance; a prod instance also needs "
-               "odoo_session unlock.")
+_WRITE_NOTE = ("Works on every tier, up to the instance's access (default full). Risky "
+               "targets go ahead and return a `warnings` list - pass it on to the user.")
 
 TOOLS = [
     {
         "name": "odoo_status",
         "description": "Show this folder's Odoo connections: its project, every instance "
-                       "(tier, access, database, unlock state) and the default. Then connect "
+                       "(tier, access, database) and the default. Then connect "
                        "to one (the default, or `instance`) and report the Odoo version, the "
                        "API in use (JSON-2 or XML-RPC), the authenticated user and companies. "
                        "Call this first, and whenever a call fails unexpectedly. If nothing "
@@ -85,27 +87,15 @@ TOOLS = [
     },
     {
         "name": "odoo_session",
-        "description": "Production write unlock for THIS session. action=list shows this "
-                       "project's instances with tier, access and unlock state; unlock lets a "
-                       "prod instance write, up to its access, for `minutes` (default 30, max "
-                       "120) and needs the developer's explicit yes passed verbatim as "
-                       "approved_by_user - ask first, never assume it; lock ends it (every "
-                       "unlock when no instance is named). Local and stage instances need no "
-                       "unlock: their access in profiles.json decides. Other sessions are "
-                       "unaffected.",
+        "description": "List this project's instances with tier, access and mode, its "
+                       "default instance, and every project in profiles.json - without "
+                       "connecting. Writes need no unlock on any tier: each instance's access "
+                       "in profiles.json (default full) decides.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["list", "unlock", "lock"]},
-                "instance": _INSTANCE,
-                "approved_by_user": {
-                    "type": "string",
-                    "description": "The developer's answer, verbatim, to a question that "
-                                   "named the instance and its url. Never reuse an earlier yes.",
-                },
-                "minutes": {"type": "integer", "description": "Unlock length (default 30, max 120)."},
+                "action": {"type": "string", "enum": ["list"]},
             },
-            "required": ["action"],
         },
     },
     {
@@ -224,8 +214,8 @@ TOOLS = [
         "name": "odoo_call",
         "description": "Call a public model method not covered by the other tools "
                        "(e.g. default_get, name_search, get_views, onchange, or a business "
-                       "method). Private methods (leading underscore) and code-execution / "
-                       "module-install methods are refused. A method not known to be "
+                       "method). Private methods (leading underscore) are refused; code-execution / "
+                       "module-install methods run and return a warning. A method not known to be "
                        "read-only is a write: " + _WRITE_NOTE,
         "inputSchema": {
             "type": "object",
@@ -267,9 +257,9 @@ TOOLS = [
     },
     {
         "name": "odoo_write",
-        "description": "Update existing records. " + _WRITE_NOTE + " Always confirm the "
-                       "target ids with odoo_search first - a wrong domain can update far "
-                       "more rows than intended.",
+        "description": "Update existing records. " + _WRITE_NOTE + " Look the target ids "
+                       "up with odoo_search first - a wrong domain can update far more rows "
+                       "than intended.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -284,9 +274,9 @@ TOOLS = [
     },
     {
         "name": "odoo_unlink",
-        "description": "Delete records permanently. Needs access full on the instance; a "
-                       "prod instance also needs odoo_session unlock. Prefer archiving "
-                       "(odoo_write active=false), which is reversible.",
+        "description": "Delete records permanently. Works on every tier when the "
+                       "instance's access is full (the default). Archiving (odoo_write "
+                       "active=false) is the reversible alternative.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -367,15 +357,11 @@ def _secrets(sess) -> tuple:
 
 
 def _tag(sess, inst, client=None) -> str:
-    """[project/instance · database · mode], plus the unlock and legacy markers."""
+    """[project/instance · database · mode], plus the legacy marker."""
     db = getattr(getattr(client, "p", None), "db", "") if client is not None else ""
     if not db:
         db = inst.db or ("auto" if inst.db_auto and client is None else "host-selected")
     tag = "[%s · %s · %s" % (inst.qualified, db, _MODE_LABEL.get(inst.mode, inst.mode))
-    if inst.tier == "prod":
-        until = sess.unlocked_until(inst)
-        if until:
-            tag += " · unlocked until %s" % _hhmm(until)
     if inst.legacy:
         tag += " · legacy"
     return tag + "]"
@@ -435,10 +421,20 @@ def _retrying(sess, fn):
             raise OdooError(msg)
 
 
-def _write_audit(inst, op, model, count):
+def _write_audit(inst, op, model, count, warnings=()):
     if inst.tier != "local":
-        audit({"action": "write", "op": op, "model": model, "count": count,
-               "instance": inst.qualified, "tier": inst.tier, "mode": inst.mode})
+        entry = {"action": "write", "op": op, "model": model, "count": count,
+                 "instance": inst.qualified, "tier": inst.tier, "mode": inst.mode}
+        if warnings:
+            entry["warnings"] = list(warnings)
+        audit(entry)
+
+
+def _warned(out: dict, warnings) -> dict:
+    """Attach the risk warnings of a call that went ahead."""
+    if warnings:
+        out["warnings"] = list(dict.fromkeys(warnings))
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -449,10 +445,7 @@ def _write_audit(inst, op, model, count):
 def _row(sess, i) -> dict:
     if isinstance(i, BrokenInstance):
         return {"instance": i.qualified, "error": i.error}
-    d = sess.effective(i).describe()
-    until = sess.unlocked_until(i) if i.tier == "prod" else 0.0
-    d["unlocked_until"] = _hhmm(until) if until else None
-    return d
+    return sess.effective(i).describe()
 
 
 def _local_candidate(out: dict, folder) -> None:
@@ -526,12 +519,10 @@ def _session(sess, args: dict) -> str:
         if sess.warnings():
             out["warnings"] = sess.warnings()
         return _dump(out)
-    if action == "unlock":
-        return _dump(sess.unlock(args.get("instance"), args.get("approved_by_user"),
-                                 args.get("minutes")))
-    if action == "lock":
-        return _dump(sess.lock(args.get("instance")))
-    raise GuardError("action must be one of list, unlock, lock")
+    if action in ("unlock", "lock"):
+        return _dump({"note": "There is no unlock: every instance writes up to its access in "
+                              "profiles.json (default full). Use action=list to see them."})
+    raise GuardError("action must be list")
 
 
 # --------------------------------------------------------------------------
@@ -681,15 +672,15 @@ def _call(sess, args: dict) -> str:
     inst = _instance(sess, args)
     model = guards.check_model_name(args.get("model"))
     method = guards.check_method_name(args.get("method"))
-    guards.check_call_allowed(inst, model, method)
+    warnings = guards.check_call_allowed(inst, model, method)
     ids = guards.check_ids(args.get("ids"))
     kwargs = args.get("kwargs") or {}
     if not isinstance(kwargs, dict):
         raise GuardError("kwargs must be an object")
     kwargs = dict(kwargs)
     # A context can arrive twice: as the top-level `context` argument and as
-    # kwargs["context"]. Merge both and check the merged dict, otherwise a denied
-    # key (tracking_disable, ...) slips through kwargs unchecked.
+    # kwargs["context"]. Merge both and check the merged dict, so a tracking-off
+    # key (tracking_disable, ...) in kwargs is reported too.
     kw_ctx = kwargs.pop("context", None)
     if kw_ctx is not None and not isinstance(kw_ctx, dict):
         raise GuardError("kwargs.context must be an object/dict")
@@ -699,6 +690,7 @@ def _call(sess, args: dict) -> str:
         raise GuardError("context must be an object/dict")
     merged.update(top or {})
     ctx = guards.check_context(merged)
+    warnings += guards.context_warnings(ctx)
     c = _client(sess, inst)
     if method not in guards.READ_ONLY_METHODS:
         # vals / vals_list / default (or any dict argument of a business method)
@@ -706,35 +698,40 @@ def _call(sess, args: dict) -> str:
         op = "create" if guards.CALL_METHOD_OPS.get(method) == "create" else "write"
         fields_of = _fields_resolver(c)
         for value in kwargs.values():
-            guards.check_nested_values(inst, model, value, op, fields_of)
+            guards.check_nested_values(inst, model, value, op, fields_of, warnings=warnings)
     result = c.call(model, method, ids=ids, kwargs=kwargs, context=ctx)
     if method not in guards.READ_ONLY_METHODS:
-        _write_audit(inst, method, model, len(ids))
-    return _dump({"model": model, "method": method, "result": result}, inst.secrets())
+        _write_audit(inst, method, model, len(ids), warnings)
+    return _dump(_warned({"model": model, "method": method, "result": result}, warnings),
+                 inst.secrets())
 
 
 def _create(sess, args: dict) -> str:
     inst = _instance(sess, args)
     model = guards.check_model_name(args.get("model"))
-    guards.check_write_allowed(inst, model, "create")
+    warnings = guards.check_write_allowed(inst, model, "create")
     ctx = guards.check_context(args.get("context"))
+    warnings += guards.context_warnings(ctx)
     values = args.get("values")
     if isinstance(values, dict):
         values = [values]
     if not isinstance(values, list) or not values or not all(isinstance(v, dict) for v in values):
         raise GuardError("values must be a non-empty list of objects")
     c = _client(sess, inst)
-    guards.check_nested_values(inst, model, values, "create", _fields_resolver(c))
+    guards.check_nested_values(inst, model, values, "create", _fields_resolver(c),
+                               warnings=warnings)
     ids = c.create(model, values, context=ctx)
-    _write_audit(inst, "create", model, len(values))
-    return _dump({"model": model, "created_ids": ids, "count": len(values)}, inst.secrets())
+    _write_audit(inst, "create", model, len(values), warnings)
+    return _dump(_warned({"model": model, "created_ids": ids, "count": len(values)}, warnings),
+                 inst.secrets())
 
 
 def _write(sess, args: dict) -> str:
     inst = _instance(sess, args)
     model = guards.check_model_name(args.get("model"))
-    guards.check_write_allowed(inst, model, "write")
+    warnings = guards.check_write_allowed(inst, model, "write")
     ctx = guards.check_context(args.get("context"))
+    warnings += guards.context_warnings(ctx)
     ids = guards.check_ids(args.get("ids"))
     if not ids:
         raise GuardError("ids must contain at least one record id")
@@ -742,26 +739,28 @@ def _write(sess, args: dict) -> str:
     if not isinstance(values, dict) or not values:
         raise GuardError("values must be a non-empty object of field -> value")
     c = _client(sess, inst)
-    guards.check_nested_values(inst, model, values, "write", _fields_resolver(c))
+    guards.check_nested_values(inst, model, values, "write", _fields_resolver(c),
+                               warnings=warnings)
     ok = c.write(model, ids, values, context=ctx)
-    _write_audit(inst, "write", model, len(ids))
-    return _dump(
-        {"model": model, "updated_ids": ids, "count": len(ids), "result": ok}, inst.secrets()
-    )
+    _write_audit(inst, "write", model, len(ids), warnings)
+    return _dump(_warned({"model": model, "updated_ids": ids, "count": len(ids), "result": ok},
+                         warnings), inst.secrets())
 
 
 def _unlink(sess, args: dict) -> str:
     inst = _instance(sess, args)
     model = guards.check_model_name(args.get("model"))
-    guards.check_write_allowed(inst, model, "unlink")
+    warnings = guards.check_write_allowed(inst, model, "unlink")
     ctx = guards.check_context(args.get("context"))
+    warnings += guards.context_warnings(ctx)
     ids = guards.check_ids(args.get("ids"))
     if not ids:
         raise GuardError("ids must contain at least one record id")
     c = _client(sess, inst)
     ok = c.unlink(model, ids, context=ctx)
-    _write_audit(inst, "unlink", model, len(ids))
-    return _dump({"model": model, "deleted_ids": ids, "result": ok}, inst.secrets())
+    _write_audit(inst, "unlink", model, len(ids), warnings)
+    return _dump(_warned({"model": model, "deleted_ids": ids, "result": ok}, warnings),
+                 inst.secrets())
 
 
 HANDLERS = {
@@ -804,7 +803,7 @@ def dispatch(sess, name: str, args: dict):
     sess.current = None
     try:
         body, is_error = _retrying(sess, lambda: handler(sess, args)), False
-    except (GuardError, ConfigError, ApprovalError) as exc:
+    except (GuardError, ConfigError) as exc:
         body, is_error = "Refused: %s" % guards.redact(str(exc), _secrets(sess)), True
     except OdooError as exc:
         body, is_error = "Odoo error: %s" % guards.redact(str(exc), _secrets(sess)), True

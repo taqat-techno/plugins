@@ -12,11 +12,11 @@ argument-hint: '[--version VERSION] [--project NAME] [--port PORT] [--docker] [-
 
 When invoked with no arguments, gather the missing pieces interactively rather than refusing:
 
-1. **`--version`** — if `$CWD/odoo/release.py` exists, parse `version_info` from it. Otherwise default to `19` (the latest Odoo version this plugin knows about) and confirm.
+1. **`--version`** — if `$CWD/odoo/release.py` exists, parse `version_info` from it. Otherwise default to `19` (the latest Odoo version this plugin knows about) and say which version you used.
 2. **`--project`** — if `$CWD` looks like a project root (contains `projects/` or has a `__manifest__.py` in a child), use the basename of `$CWD` as the project name. Otherwise prompt for a name.
 3. **`--port`**, **`--docker`**, **`--db`**, **`--no-venv`** — apply documented defaults (port `8069`, no docker, db = project name, venv enabled).
 
-Show the resolved configuration and ask for confirmation before creating any files. This makes `/init` work from any reasonable starting point without forcing the user to type every flag.
+Create the files with the resolved configuration, then report the values used and what was created. This makes `/init` work from any reasonable starting point without forcing the user to type every flag.
 
 ## Explicit form
 

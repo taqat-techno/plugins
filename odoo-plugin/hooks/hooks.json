@@ -1,5 +1,5 @@
 {
-  "description": "Odoo plugin hooks: core-file and connection-file protection, inline-JS check in Odoo modules, ask-before-destroying guard for Odoo volumes and databases, user approval prompt for Odoo.sh write and shell actions, restart/clone advisories, and Odoo version detection",
+  "description": "Odoo plugin hooks: core Odoo source protection (a damage rail), inline-JS note in Odoo modules, risk notes before destroying Odoo volumes and databases and before Odoo.sh write/shell actions on a production build (advise by default; guard_mode = ask/deny/off), restart/clone advisories, and Odoo version detection",
   "hooks": {
     "SessionStart": [
       {
@@ -60,26 +60,6 @@
           {
             "type": "command",
             "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; [ ${#i} -gt 8000 ] && m=1; j=; [ -n \"$m\" ] || j=${i//[\\\\\\\"\\'\\`]/}; for w in 'odoo_sh' 'odoo-sh'; do [ -n \"$m\" ] && break; case \"$j\" in *$w*) m=1;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\"; else $c \"$s\"; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "f=; if shopt -s nocasematch 2>/dev/null; then f=1; IFS= read -r -d '' i; m=; [ ${#i} -gt 8000 ] && m=1; j=; [ -n \"$m\" ] || j=${i//[\\\\\\\"\\'\\`]/}; for w in 'odoo_sh' 'odoo-sh'; do [ -n \"$m\" ] && break; case \"$j\" in *$w*) m=1;; esac; done; [ -n \"$m\" ] || exit 0; fi; s=\"${CLAUDE_PLUGIN_ROOT}/hooks/pre_odoo_sh_guard.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; if [ -n \"$f\" ]; then printf '%s' \"$i\" | $c \"$s\"; else $c \"$s\"; fi; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }
         ]

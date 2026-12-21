@@ -31,8 +31,9 @@ def _env():
     env = dict(os.environ)
     for var in ("PYTHONIOENCODING", "PYTHONUTF8", "CLAUDE_PROJECT_DIR",
                 "CLAUDE_PROJECT_ROOT", "CLAUDE_PLUGIN_ROOT", "ODOO_DESTRUCTIVE_GUARD",
-                "ODOO_INLINE_SCRIPT_CHECK"):
+                "ODOO_INLINE_SCRIPT_CHECK", "CLAUDE_PLUGIN_OPTION_GUARD_MODE"):
         env.pop(var, None)
+    env["ODOO_GUARD_MODE"] = "ask"  # opt-in mode, so a finding shows as a decision
     return env
 
 
@@ -94,7 +95,7 @@ def test_pre_write_check_blocks_inline_script_with_arabic_payload(tmp_path):
     })
     assert code == 0, err
     d = _decision(out)
-    assert d["permissionDecision"] == "deny" and "Inline JavaScript" in d["permissionDecisionReason"]
+    assert d["permissionDecision"] == "ask" and "Inline JavaScript" in d["permissionDecisionReason"]
 
 
 def test_pre_write_check_covers_multiedit_edits(tmp_path):
@@ -110,7 +111,7 @@ def test_pre_write_check_covers_multiedit_edits(tmp_path):
         },
     })
     assert code == 0, err
-    assert _decision(out)["permissionDecision"] == "deny"
+    assert _decision(out)["permissionDecision"] == "ask"
 
 
 def test_registered_write_guards_match_multiedit():

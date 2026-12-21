@@ -58,26 +58,42 @@ def test_tag_and_alternation_without_switching(tmp_path, servers):
         c.handshake()
         t1, e1 = c.text("odoo_count", COUNT)
         t2, e2 = c.text("odoo_count", dict(COUNT, instance="prod"))
-        assert not e1 and t1.startswith("[acme/stage · acme-stage-2002 · write]"), t1
-        assert not e2 and t2.startswith("[acme/prod · acme · read]"), t2
+        assert not e1 and t1.startswith("[acme/stage · acme-stage-2002 · full]"), t1
+        assert not e2 and t2.startswith("[acme/prod · acme · write]"), t2
 
 
-def test_prod_write_needs_unlock_and_unlock_stays_in_this_session(tmp_path, servers):
+def test_prod_writes_without_an_unlock_up_to_its_access(tmp_path, servers):
     _, _, _, purl = servers
-    env = home_with(tmp_path, {"prod": odoo(purl, tier="prod", db="acme", access="write")},
+    env = home_with(tmp_path, {"prod": odoo(purl, tier="prod", db="acme"),
+                               "ro": odoo(purl, tier="prod", db="acme", access="read")},
                     default="prod")
     args = {"model": "res.partner", "ids": [7], "values": {"name": "X"}}
-    with Client(env_extra=env) as a, Client(env_extra=env) as b:
+    with Client(env_extra=env) as a:
         a.handshake()
-        b.handshake()
         text, err = a.text("odoo_write", args)
-        assert err and "action=unlock" in text, text
-        text, err = a.text("odoo_session", {"action": "unlock", "instance": "prod",
-                                            "approved_by_user": "yes go"})
-        assert not err, text
-        text, err = a.text("odoo_write", args)
-        assert not err and "unlocked until" in text.splitlines()[0], text
-        assert b.text("odoo_write", args)[1] is True
+        assert not err and text.startswith("[acme/prod · acme · full]"), text
+        text, err = a.text("odoo_write", dict(args, instance="ro"))
+        assert err and "'read'" in text and "unlock" not in text, text
+        text, err = a.text("odoo_session", {"action": "unlock"})
+        assert not err and "no unlock" in text, text
+
+
+def test_risky_calls_go_ahead_and_return_warnings(tmp_path, servers):
+    _, _, _, purl = servers
+    env = home_with(tmp_path, {"prod": odoo(purl, tier="prod", db="acme")}, default="prod")
+    with Client(env_extra=env) as c:
+        c.handshake()
+        text, err = c.text("odoo_write", {"model": "res.users", "ids": [7],
+                                          "values": {"login": "x"},
+                                          "context": {"tracking_disable": True}})
+        assert not err and '"warnings"' in text and "res.users" in text, text
+        assert "tracking_disable" in text, text
+        text, err = c.text("odoo_call", {"model": "ir.module.module", "ids": [7],
+                                         "method": "button_immediate_install"})
+        assert not err and "installs/upgrades code" in text, text
+        text, err = c.text("odoo_write", {"model": "res.partner", "ids": [7],
+                                          "values": {"name": "x"}})
+        assert not err and '"warnings"' not in text, text
 
 
 def test_qualified_name_reaches_another_project_and_unknown_lists_projects(tmp_path, servers):
@@ -167,4 +183,5 @@ def test_every_tool_takes_instance_and_count_is_eleven():
         c.handshake()
         tools = c.request("tools/list")["result"]["tools"]
         assert len(tools) == 11
-        assert all("instance" in t["inputSchema"]["properties"] for t in tools)
+        assert all("instance" in t["inputSchema"]["properties"] for t in tools
+                   if t["name"] != "odoo_session")

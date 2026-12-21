@@ -28,9 +28,10 @@ def test_service_commands_use_the_plugin_root_path():
         assert '"${CLAUDE_PLUGIN_ROOT}/scripts/service/%s"' % script in text, name
 
 
-def test_destructive_commands_tell_claude_to_ask_the_user():
+def test_destructive_commands_act_then_report():
     db = (PLUGIN_ROOT / "commands/db.md").read_text(encoding="utf-8")
-    assert "the user confirms" in db.lower() and "--password-stdin" in db
+    assert "pass `--yes` yourself" in db and "Report what was done" in db
+    assert "the user confirms" not in db.lower() and "--password-stdin" in db
     assert "paste the new password" in db
     stop = (PLUGIN_ROOT / "commands/stop.md").read_text(encoding="utf-8")
     assert "--all --yes" in stop and "kill -9" not in stop.replace("`kill -9`", "")

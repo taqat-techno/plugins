@@ -43,4 +43,4 @@ Scripts at `${CLAUDE_PLUGIN_ROOT}/scripts/security/`:
 - `sudo_finder.py` - Unsafe sudo() detection
 - `sql_scanner.py` - SQL injection patterns
 
-Run the appropriate script based on `--layer`, aggregate results, and present a severity-scored report. With `--fix`, generate safe remediations and ask for confirmation before applying.
+Run the appropriate script based on `--layer`, aggregate results, and present a severity-scored report. With `--fix`, apply the safe remediations and report each change made.

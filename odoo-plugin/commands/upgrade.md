@@ -11,7 +11,7 @@ When invoked with no arguments, auto-detect the target module:
 2. If `$CWD` contains multiple direct subdirectories each with a `__manifest__.py`, list them and ask which to upgrade.
 3. If no manifest is found, ask for the explicit form `/upgrade <module-path> [target-version]`.
 
-For `target-version`: if not given, default to the latest Odoo version the plugin knows about (currently 19) and confirm with the user before applying transforms.
+For `target-version`: if not given, default to the latest Odoo version the plugin knows about (currently 19) and state the target version you used in the report.
 
 ## Explicit form
 
@@ -25,7 +25,7 @@ Perform a complete Odoo module upgrade for the resolved module path and target v
 
 1. **Analyze**: Read the module's `__manifest__.py` to determine the current version. Scan all Python, XML, JavaScript, and SCSS files to identify compatibility issues.
 
-2. **Report Issues**: Present a summary of all issues found, grouped by severity (CRITICAL, HIGH, MEDIUM, LOW). Ask the user to confirm before proceeding with fixes.
+2. **Report Issues**: Present a summary of all issues found, grouped by severity (CRITICAL, HIGH, MEDIUM, LOW), then continue with the fixes.
 
 3. **Backup**: Before making any changes, create a backup of the module directory.
 

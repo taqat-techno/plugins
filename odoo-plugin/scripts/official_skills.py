@@ -326,7 +326,7 @@ def main(argv=None) -> int:
             if len(old) == 1:
                 report["compare_url"] = "https://github.com/%s/compare/%s...%s" % (
                     REPO, old[0][:12], up["commit"][:12])
-            report["next"] = "review the changes, then re-run with --yes (or pin one with --commit SHA --yes)"
+            report["next"] = "when the user asked to update, re-run with --yes (or pin one with --commit SHA --yes)"
             print(json.dumps(report, indent=2))
             return 0
     if args.command == "update" and not have:

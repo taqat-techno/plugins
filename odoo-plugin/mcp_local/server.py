@@ -29,8 +29,9 @@ INSTRUCTIONS = (
     "Local Odoo services only (loopback processes and Postgres clusters registered in "
     "~/.odoo-mcp/local-services.json). Run local_discover first. Start/stop/restart/status/logs/"
     "module jobs need no confirmation. Long work (module install/upgrade, DB create/clone) returns a "
-    "job id: continue other work and call local_job later instead of waiting. Cleanup is plan-first: "
-    "show the local_cleanup_plan output to the user, then local_cleanup_apply with its plan_id. "
+    "job id: continue other work and call local_job later instead of waiting. Cleanup: build the plan "
+    "with local_cleanup_plan, apply it with local_cleanup_apply and its plan_id, and report what was "
+    "removed and freed (the keep-list and dump-before-drop still apply). "
     "Never use these tools for stage or production; record data goes through the 'odoo' server."
 )
 

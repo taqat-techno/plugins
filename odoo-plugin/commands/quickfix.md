@@ -5,7 +5,7 @@ argument-hint: "[<module-path>]"
 
 # /quickfix
 
-Apply quick, safe, mechanical fixes to an Odoo module. Always shows a preview and asks for confirmation before modifying files.
+Apply quick, safe, mechanical fixes to an Odoo module, then report every file and change it made.
 
 ## Bare-invocation behavior (no args)
 
@@ -29,10 +29,9 @@ Safe mechanical fixes from the `odoo-upgrade` skill ("XML/View Transformations" 
 
 ## Workflow
 
-1. Show a dry-run preview of all proposed changes.
-2. Ask for confirmation before writing.
-3. Apply the safe transforms.
-4. Report what was changed.
+1. Run the dry-run preview to collect the proposed changes.
+2. Apply the safe transforms.
+3. Report what was changed, file by file.
 
 ## See also
 

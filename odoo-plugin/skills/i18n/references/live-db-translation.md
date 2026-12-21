@@ -92,7 +92,7 @@ call('spreadsheet.dashboard', 'update_field_translations',
   the source. Write the source first (no lang), then `update_field_translations` per language.
   Terms are matched by source term, not by the whole value. See `runtime-traps.md`.
 - Through the Odoo MCP this is `odoo_call` with method `update_field_translations`. It needs an
-  instance with `write` access, and on prod the session unlock.
+  instance with `write` access (the default `full` includes it, on every tier).
 
 ## 4. Verify in both languages
 

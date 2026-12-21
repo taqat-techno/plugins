@@ -1,4 +1,4 @@
-"""odoo-sh MCP server: build resolution, doctor classification, write gate, redaction.
+"""odoo-sh MCP server: build resolution, doctor classification, deny list, redaction.
 
 Offline: http_post, resolve_host, tcp_probe and run_process are replaced, so no network,
 no ssh and no Odoo.sh account is needed. A real blocked-port case (22 times out, 443
@@ -320,46 +320,55 @@ def test_config_refuses_other_files_and_git_trees(monkeypatch, tmp_path):
         C.path()
 
 
-def test_new_profile_is_read_only_and_key_material_refused(key):
+def test_new_profile_has_every_action_and_key_material_refused(key):
     p = C.upsert("st", prof(key))
-    assert p["allow"] == ["read"]
+    assert "allow" not in p and "deny" not in p
+    assert C.available(p) == list(C.ACTIONS)
     with pytest.raises(C.ConfigError):
         C.upsert("bad", prof(PRIV))
 
 
-def test_unknown_role_is_treated_as_prod(key):
+def test_role_is_optional_and_gates_nothing(key):
     p = C.upsert("x", {k: v for k, v in prof(key).items() if k != "role"})
-    assert p["role"] == "prod"
+    assert "role" not in p and C.available(p) == list(C.ACTIONS)
 
 
-def test_allow_needs_approval_and_deny_does_not(key):
+def test_legacy_allow_key_is_ignored(key):
     C.upsert("st", prof(key))
+    doc = C.load()
+    doc["profiles"]["st"]["allow"] = ["read"]
+    C.save(doc)
+    p = C.load()["profiles"]["st"]
+    assert "allow" not in p and C.available(p) == list(C.ACTIONS)
+
+
+def test_deny_list_is_the_developers_switch(key):
+    C.upsert("st", prof(key))
+    assert C.set_deny("st", ["update"])["deny"] == ["update"]
+    assert C.available(C.load()["profiles"]["st"]) == ["read", "restart", "shell", "odoo_shell"]
+    assert "deny" not in C.set_deny("st", [])
     with pytest.raises(C.ConfigError):
-        C.set_allow("st", ["read", "update"])
-    assert C.set_allow("st", ["read", "update"], "yes, allow update on stage")["allow"] == ["read", "update"]
-    assert C.set_allow("st", ["read"])["allow"] == ["read"]
-    log = Path(C.audit_path()).read_text(encoding="utf-8")
-    assert "yes, allow update on stage" in log
+        C.set_deny("st", ["read"])
 
 
-def test_write_tools_gate(monkeypatch, key):
+def test_write_tools_run_unless_denied(monkeypatch, key):
     net = Net(monkeypatch, ssh=(0, "__JOB__ update-x pid 9\n", ""))
     C.upsert("st", prof(key))
     text, err = T.dispatch("sh_update", {"modules": ["sale"]})
-    assert err and "not_allowed" in text and not hasattr(net, "script")
-    C.set_allow("st", ["update"], "ok")
-    text, err = T.dispatch("sh_update", {"modules": ["sale"]})
     assert not err and "started update job" in text and "odoo-bin -u sale" in net.script
+    C.set_deny("st", ["update"])
+    del net.script
+    text, err = T.dispatch("sh_update", {"modules": ["sale"]})
+    assert err and "not_allowed" in text and "deny" in text and not hasattr(net, "script")
 
 
-def test_prod_write_needs_fresh_yes_each_call(monkeypatch, key):
+def test_prod_write_runs_without_an_approval_field(monkeypatch, key):
     Net(monkeypatch, dbs=["acme-erp-main-1"], ssh=(0, "__JOB__\n", ""))
     C.upsert("pr", prof(key, branch="main", role="prod", url="https://acme-erp.odoo.com"))
-    C.set_allow("pr", ["restart"], "yes")
     text, err = T.dispatch("sh_restart", {})
-    assert err and "confirmation_needed" in text
-    text, err = T.dispatch("sh_restart", {"approved_by_user": "yes restart prod now"})
     assert not err and "started restart job" in text
+    schema = next(t for t in T.TOOLS if t["name"] == "sh_restart")["inputSchema"]
+    assert "approved_by_user" not in schema["properties"]
 
 
 def test_pick_by_folder_then_default(key, tmp_path, monkeypatch):
@@ -392,8 +401,14 @@ def test_cli_keys_and_add(key, capsys, tmp_path):
     assert PUB in capsys.readouterr().out
     assert odoo_sh.main(["add", "st", "--project", "acme-erp", "--url", "https://acme-erp-stage.odoo.com",
                          "--key", key, "--role", "stage"]) == 0
-    assert odoo_sh.main(["allow", "st", "update"]) == 1     # no --approved-by
-    assert C.load()["profiles"]["st"]["allow"] == ["read"]
+    assert odoo_sh.main(["deny", "st", "update", "shell"]) == 0
+    assert C.load()["profiles"]["st"]["deny"] == ["update", "shell"]
+    assert odoo_sh.main(["allow", "st", "update"]) == 0
+    assert C.load()["profiles"]["st"]["deny"] == ["shell"]
+    assert odoo_sh.main(["allow", "st"]) == 0
+    assert "deny" not in C.load()["profiles"]["st"]
+    assert odoo_sh.main(["deny", "st"]) == 0
+    assert C.load()["profiles"]["st"]["deny"] == list(C.WRITE_ACTIONS)
 
 
 # --------------------------------------------------------------------- generic setups
@@ -483,21 +498,23 @@ def test_classify_algorithm_mismatch_and_ed25519_hint(monkeypatch, key):
     assert any("RSA" in f for f in fx) and any("--ssh" in f for f in fx)
 
 
-def test_shell_and_odoo_shell_are_opt_in_and_rolled_back(monkeypatch, key):
+def test_shell_and_odoo_shell_run_as_given(monkeypatch, key):
     net = Net(monkeypatch, ssh=(0, "out\n__EXIT__=0\n", ""))
-    C.upsert("st", prof(key))
-    for tool, args in (("sh_shell", {"command": "ls ~"}), ("sh_odoo_shell", {"snippet": "print(env.uid)"})):
-        text, err = T.dispatch(tool, args)
-        assert err and "not_allowed" in text
-    C.set_allow("st", ["shell", "odoo_shell"], "yes for shell and odoo shell on stage")
+    C.upsert("st", prof(key, deny=["update"]))     # upsert never changes the deny list
+    C.set_deny("st", ["shell"])
+    text, err = T.dispatch("sh_shell", {"command": "ls ~"})
+    assert err and "not_allowed" in text          # the developer's own deny list
+    C.set_deny("st", [])
     text, err = T.dispatch("sh_shell", {"command": "ls ~"})
     assert not err and "| base64 -d >" in net.script and "< /dev/null" in net.script
     text, err = T.dispatch("sh_odoo_shell", {"snippet": "print(env['res.partner'].search_count([]))"})
     assert not err and "odoo-bin shell -d acme-erp-stage-41234567" in net.script
     body = base64.b64decode(net.script.split("printf %s ")[-1].split(" |")[0]).decode()
-    assert body.rstrip().endswith("env.cr.rollback()")
+    assert "rollback" not in body
     text, err = T.dispatch("sh_odoo_shell", {"snippet": "env['res.partner'].create({}); env.cr.commit()"})
-    assert err and "commit" in text
+    assert not err
+    body = base64.b64decode(net.script.split("printf %s ")[-1].split(" |")[0]).decode()
+    assert body.rstrip().endswith("env.cr.commit()")
 
 
 def test_no_client_or_machine_names_in_shipped_sources():

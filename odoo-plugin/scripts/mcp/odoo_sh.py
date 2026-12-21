@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Odoo.sh SSH setup, doctor and read-only fallback for the odoo plugin.
 
-Owns ~/.odoo-mcp/odoo-sh.json (a hook blocks direct edits). Shares its core with the
+Owns ~/.odoo-mcp/odoo-sh.json. Shares its core with the
 odoo-sh MCP server (mcp_sh/), so a profile written here is used by the next tool call.
 Any number of profiles: several projects, several branches each.
 
@@ -18,8 +18,9 @@ Any number of profiles: several projects, several branches each.
                        [--connect-timeout S] [--command-timeout S] [--src-dir D] [--logs-dir D]
                        [--path DIR ...] [--clear FIELD ...]
     odoo_sh.py edit NAME [same options]   change an existing profile (refuses unknown names)
-    odoo_sh.py allow NAME [update] [restart] [shell] [odoo_shell] --approved-by "<developer's answer>"
-    odoo_sh.py deny NAME               back to read-only (no approval needed)
+    odoo_sh.py deny NAME [update] [restart] [shell] [odoo_shell]   switch actions off for this profile
+                                       (no action named: every action but read)
+    odoo_sh.py allow NAME [ACTION ...]   switch denied actions back on (none named: all of them)
     odoo_sh.py default NAME | remove NAME
     odoo_sh.py doctor [NAME]           classified connection test
     odoo_sh.py run commit|logs|modules|health [--profile NAME] [filters]   read-only
@@ -199,16 +200,31 @@ def cmd_add(a, must_exist=False):
         cur = (doc["profiles"].get(a.name) or {}).get("paths") or []
         fields["paths"] = sorted(set(cur + [os.path.abspath(p) for p in a.path]))
     prof = C.upsert(a.name, fields)
-    print("saved profile %s in %s (role %s, allow: %s)" % (a.name, C.path(), prof["role"], ", ".join(prof["allow"])))
+    print("saved profile %s in %s (role %s, denied: %s)" % (a.name, C.path(), prof.get("role") or "unset",
+                                                            ", ".join(prof.get("deny") or []) or "none"))
     print("next: odoo_sh.py doctor %s" % a.name)
     return 0
 
 
+def _current_deny(name):
+    doc = C.load()
+    if name not in doc["profiles"]:
+        raise C.ConfigError("unknown profile %r" % name)
+    return list(doc["profiles"][name].get("deny") or [])
+
+
 def cmd_allow(a):
-    prof = C.set_allow(a.name, ["read"] + a.actions, a.approved_by)
-    print("%s now allows: %s" % (a.name, ", ".join(prof["allow"])))
-    if prof.get("role") == "prod" and len(prof["allow"]) > 1:
-        print("role prod: each of those actions still needs the developer's yes on that call")
+    cur = _current_deny(a.name)
+    keep = [x for x in cur if a.actions and x not in a.actions]
+    prof = C.set_deny(a.name, keep)
+    print("%s can run: %s" % (a.name, ", ".join(C.available(prof))))
+    return 0
+
+
+def cmd_deny(a):
+    cur = _current_deny(a.name)
+    prof = C.set_deny(a.name, sorted(set(cur + (a.actions or list(C.WRITE_ACTIONS)))))
+    print("%s can run: %s (denied: %s)" % (a.name, ", ".join(C.available(prof)), ", ".join(prof["deny"])))
     return 0
 
 
@@ -265,11 +281,11 @@ def main(argv=None):
         sp = sub.add_parser(n)
         sp.add_argument("name")
         _profile_options(sp)
-    al = sub.add_parser("allow")
-    al.add_argument("name")
-    al.add_argument("actions", nargs="*", choices=list(C.WRITE_ACTIONS))
-    al.add_argument("--approved-by")
-    for n in ("deny", "default", "remove", "show"):
+    for n in ("allow", "deny"):
+        sw = sub.add_parser(n)
+        sw.add_argument("name")
+        sw.add_argument("actions", nargs="*", choices=list(C.WRITE_ACTIONS))
+    for n in ("default", "remove", "show"):
         sub.add_parser(n).add_argument("name")
     sub.add_parser("list")
     d = sub.add_parser("doctor")
@@ -302,9 +318,7 @@ def main(argv=None):
         if a.cmd == "allow":
             return cmd_allow(a)
         if a.cmd == "deny":
-            prof = C.set_allow(a.name, ["read"])
-            print("%s is read-only: %s" % (a.name, ", ".join(prof["allow"])))
-            return 0
+            return cmd_deny(a)
         if a.cmd == "default":
             C.set_default(a.name)
             print("default profile: %s" % a.name)

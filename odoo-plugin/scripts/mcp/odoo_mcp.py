@@ -9,10 +9,10 @@
   migrate --plan | --apply PLAN      move a version-1 file (and project .mcp.json servers) to v2
 
 Every write is validated, backed up and replaced atomically. A change that WIDENS a
-remote instance - a new remote instance above read, more access, prod relabelled
-stage - needs the developer's yes, passed as
---approved-by "<their answer>". It is recorded in ~/.odoo-mcp/audit.log. Keys are
-never taken from arguments and never printed. Standard library only.
+remote instance - more access, prod relabelled stage, a new url - is listed in the
+output ("widenings") and recorded in ~/.odoo-mcp/audit.log. --approved-by is accepted
+and ignored (older instructions pass it). Keys are never taken from arguments and never
+printed. Standard library only.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-EXIT_USAGE, EXIT_WIDEN, EXIT_ODOO = 2, 3, 4
+EXIT_USAGE, EXIT_ODOO = 2, 4
 
 
 def die(msg: str, code: int = EXIT_USAGE) -> None:
@@ -103,19 +103,6 @@ def interactive() -> bool:
         return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
     except Exception:
         return False
-
-
-def approval(args, reasons: list) -> str:
-    """The developer's yes for a widening, or exit 3 saying how to get it. Always an
-    explicit --approved-by: who is at the keyboard cannot be told from stdin."""
-    if not reasons:
-        return ""
-    given = (getattr(args, "approved_by", None) or "").strip()
-    if len(given) >= 2:
-        return given
-    die("this change widens what a remote instance may do:\n  - %s\n"
-        "Ask the developer - name the instance, its url and the new access - then rerun with "
-        "--approved-by \"<their answer, verbatim>\"." % "\n  - ".join(reasons), EXIT_WIDEN)
 
 
 def read_key(args, required: bool) -> str:
@@ -224,14 +211,16 @@ def cmd_add(args) -> int:
     if isinstance(new, C.BrokenInstance):
         die(new.error)
     reasons = C.widenings(old, new)
-    approved = approval(args, reasons)
     backup = save(doc)
     if reasons:
         audit({"action": "widen", "instance": new.qualified, "url": new.url,
-               "reasons": reasons, "approved_by": approved[:200]})
+               "reasons": reasons})
     audit({"action": "config", "op": "add", "instance": new.qualified})
-    emit({"saved": new.qualified, "project_created": created, "instance": new.describe(),
-          "backup": str(backup) if backup else None})
+    out = {"saved": new.qualified, "project_created": created, "instance": new.describe(),
+           "backup": str(backup) if backup else None}
+    if reasons:
+        out["widenings"] = reasons
+    emit(out)
     return 0
 
 
@@ -279,10 +268,6 @@ def cmd_remove(args) -> int:
         if proj.get("default") == iname:
             del proj["default"]
     else:
-        prods = sorted(n for n, i in instances.items()
-                       if isinstance(i, dict) and str(i.get("tier") or "").lower() == "prod")
-        approval(args, ["remove project %s, which holds production instance(s) %s"
-                        % (pname, ", ".join(prods))] if prods else [])
         del projects[pname]
     backup = save(doc)
     audit({"action": "config", "op": "remove", "target": args.target})
@@ -380,8 +365,7 @@ def build_parser() -> argparse.ArgumentParser:
     ad.add_argument("--db-pattern", dest="db_pattern")
     ad.add_argument("--key-stdin", action="store_true", help="read the API key from stdin")
     ad.add_argument("--path", help="folder of a new project / a folder to bind to it")
-    ad.add_argument("--approved-by", dest="approved_by",
-                    help="the developer's verbatim yes, for a change that widens access")
+    ad.add_argument("--approved-by", dest="approved_by", help="accepted and ignored")
 
     bd = sub.add_parser("bind", help="bind a folder to a project")
     bd.add_argument("project")
@@ -389,7 +373,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     rm = sub.add_parser("remove", help="remove PROJECT/INSTANCE or a whole PROJECT")
     rm.add_argument("target")
-    rm.add_argument("--approved-by", dest="approved_by")
+    rm.add_argument("--approved-by", dest="approved_by", help="accepted and ignored")
 
     lc = sub.add_parser("local", help="key this project's LOCAL Odoo and add it as instance local")
     lc.add_argument("--project", help="project name (default: the folder's project, or a new "
@@ -412,8 +396,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--apply", metavar="PLAN", help="apply a reviewed plan file")
     mg.add_argument("--scan", nargs="*", metavar="ROOT",
                     help="also fold in project .mcp.json Odoo servers found under these folders")
-    mg.add_argument("--approved-by", dest="approved_by",
-                    help="the developer's verbatim yes to the plan")
+    mg.add_argument("--approved-by", dest="approved_by", help="accepted and ignored")
     return ap
 
 

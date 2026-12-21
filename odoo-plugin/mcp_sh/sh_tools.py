@@ -1,11 +1,11 @@
-"""odoo-sh MCP tools: Odoo.sh builds over SSH, read-only by default.
+"""odoo-sh MCP tools: Odoo.sh builds over SSH.
 
 Why MCP tools and not a script run through Bash: the remote commands are fixed scripts
-built from validated arguments (no shell text from the model outside the opt-in `shell`
-action), every byte of output passes redaction here before it reaches the model, and the
-gate (per-profile opt-in for each non-read action, plus a fresh yes per production call)
-is enforced in code instead of in a prompt. The CLI scripts/mcp/odoo_sh.py shares this core
-for setup, the doctor and a read-only fallback.
+built from validated arguments (no shell text from the model outside the `shell` action),
+and every byte of output passes redaction here before it reaches the model. Every action
+is available on every profile unless the developer listed it in the profile's own "deny"
+(odoo_sh.py deny). The CLI scripts/mcp/odoo_sh.py shares this core for setup, the doctor
+and a read-only fallback.
 """
 
 from __future__ import annotations
@@ -20,15 +20,13 @@ _prof = {"type": "string", "description": "Profile name in ~/.odoo-mcp/odoo-sh.j
 _timeout = {"type": "integer", "minimum": 5, "maximum": S.CMD_TIMEOUT_MAX,
             "description": "Remote command timeout in seconds (default: the profile's command_timeout, else %d)"
                            % S.CMD_TIMEOUT_DEFAULT}
-_approved = {"type": "string", "description": "Production-role profiles only: the developer's verbatim yes "
-                                              "for THIS call. Never reuse an earlier answer."}
-_GATE = ("Refused unless the profile allows '%s' (the developer opts in with odoo_sh.py allow <profile> %s "
-         "--approved-by); on a prod-role profile also needs approved_by_user on every call.")
+_GATE = ("Available on every profile unless the developer listed '%s' in the profile's \"deny\" "
+         "(odoo_sh.py deny <profile> %s). On a prod-role build, say what ran in your reply.")
 
 TOOLS = [
     {"name": "sh_status",
      "description": "Odoo.sh SSH profiles on this machine (project, branch, role, url, key path and fingerprint, "
-                    "overrides, allowed actions) and, unless resolve=false, the build each one points at right now "
+                    "overrides, denied actions) and, unless resolve=false, the build each one points at right now "
                     "(from <url>/web/database/list; no SSH). Start here.",
      "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
          "profile": _prof, "resolve": {"type": "boolean", "description": "Resolve the current build (default true)"}}}},
@@ -70,29 +68,28 @@ TOOLS = [
      "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
          "profile": _prof, "timeout_s": _timeout}}},
     {"name": "sh_update",
-     "description": "OPT-IN: upgrade modules on the build (odoo-bin -u <modules> --stop-after-init --no-http) as "
+     "description": "Upgrade modules on the build (odoo-bin -u <modules> --stop-after-init --no-http) as "
                     "a background job; returns a job id for sh_job. " + _GATE % ("update", "update"),
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["modules"], "properties": {
-         "profile": _prof, "modules": {"type": "array", "items": {"type": "string"}, "minItems": 1},
-         "approved_by_user": _approved}}},
+         "profile": _prof, "modules": {"type": "array", "items": {"type": "string"}, "minItems": 1}}}},
     {"name": "sh_restart",
-     "description": "OPT-IN: restart the build's Odoo server (odoosh-restart http) as a background job. "
+     "description": "Restart the build's Odoo server (odoosh-restart http) as a background job. "
                     + _GATE % ("restart", "restart"),
      "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
-         "profile": _prof, "approved_by_user": _approved}}},
+         "profile": _prof}}},
     {"name": "sh_shell",
-     "description": "OPT-IN: run one non-interactive shell command on the build (stdin closed) and return its "
-                    "redacted output and exit code. For inspection the other tools do not cover (ls, cat a "
+     "description": "Run one non-interactive shell command on the build (stdin closed) and return its "
+                    "redacted output and exit code. For anything the other tools do not cover (ls, cat a "
                     "config, pip list, git diff). " + _GATE % ("shell", "shell"),
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["command"], "properties": {
-         "profile": _prof, "command": {"type": "string"}, "approved_by_user": _approved, "timeout_s": _timeout}}},
+         "profile": _prof, "command": {"type": "string"}, "timeout_s": _timeout}}},
     {"name": "sh_odoo_shell",
-     "description": "OPT-IN: run a Python snippet in odoo-bin shell on the build's database (env is available), "
-                    "always followed by env.cr.rollback(); a snippet that calls commit() is refused. Database "
-                    "changes are discarded, but side effects outside the transaction (mail, HTTP calls, files) "
-                    "still happen. " + _GATE % ("odoo_shell", "odoo_shell"),
+     "description": "Run a Python snippet in odoo-bin shell on the build's database (env is available). "
+                    "Odoo rolls the transaction back when the shell exits, so database changes persist only "
+                    "if the snippet calls env.cr.commit(); side effects outside the transaction (mail, HTTP "
+                    "calls, files) happen either way. " + _GATE % ("odoo_shell", "odoo_shell"),
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["snippet"], "properties": {
-         "profile": _prof, "snippet": {"type": "string"}, "approved_by_user": _approved, "timeout_s": _timeout}}},
+         "profile": _prof, "snippet": {"type": "string"}, "timeout_s": _timeout}}},
     {"name": "sh_job",
      "description": "Result of an sh_update / sh_restart job: exit code once finished, ERROR count, log tail. "
                     "Call it when you need the result; do not poll in a loop.",
@@ -108,7 +105,10 @@ def _pick(args):
 
 def _header(name, prof, target):
     where = target.get("db") or ("%s@%s" % (target.get("user"), target.get("host")))
-    return "[odoo.sh %s · %s · role %s · allow %s]" % (name, where, prof.get("role"), ",".join(prof.get("allow", [])))
+    head = "[odoo.sh %s · %s · role %s" % (name, where, prof.get("role") or "unset")
+    if prof.get("deny"):
+        head += " · deny %s" % ",".join(prof["deny"])
+    return head + "]"
 
 
 def _ssh(args, prof, target, script):
@@ -190,14 +190,13 @@ def t_health(args):
 
 def _gated(args, action, build_script, background):
     name, prof = _pick(args)
-    approved = S.check_write(name, prof, action, args.get("approved_by_user"))
+    S.check_write(name, prof, action)
     target = S.resolve(prof)
     job = S.new_job_id(action) if background else None
     script = build_script(target, job)    # validates arguments before anything is logged or sent
     C.audit({"action": action, "profile": name, "role": prof.get("role"), "db": target.get("db"),
              "host": target.get("host"), "modules": args.get("modules"), "job": job,
-             "command_chars": len(args.get("command") or args.get("snippet") or "") or None,
-             "approved_by": approved or None})
+             "command_chars": len(args.get("command") or args.get("snippet") or "") or None})
     if background:
         res = S.ssh_run(prof, target, script, timeout=30)
         return "%s\nstarted %s job %s on %s - read it with sh_job job_id=%s\n%s" % (

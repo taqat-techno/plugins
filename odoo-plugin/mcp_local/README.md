@@ -138,6 +138,6 @@ judged.
 unexpired (24 h), not-yet-applied plan, re-validating each against live state (the keep-list,
 filters and path guard run again at apply time). A refused item is reported and skipped; an
 unexpected error stops the run. Applying a whole plan applies every stored item, not only the
-20 shown in the summary — show the summary totals to the user before applying.
+20 shown in the summary — report the summary totals with what was removed.
 
 When `odoo-local` is not available, a consumer should fall back to a generic Postgres inventory.

@@ -1,6 +1,6 @@
-"""Safety guards for the Odoo MCP server.
+"""Input checks, access limits and risk warnings for the Odoo MCP server.
 
-Single owner of every access decision. Tools ask this module for permission;
+Single owner of every access decision. Tools ask this module;
 they never re-implement a rule locally.
 
 Design stance (from the connection research):
@@ -8,8 +8,10 @@ Design stance (from the connection research):
     superuser bridge. We never send admin credentials, never use sudo, never
     open a SQL or shell path.
   * Odoo already enforces ir.model.access, ir.rule and field groups on every
-    execute_kw / JSON-2 call. These guards are a SECOND layer that stops
-    categories of damage Odoo would happily allow a privileged user to do.
+    execute_kw / JSON-2 call. This module adds input validation, the developer's
+    own `access` limit from profiles.json, and risk WARNINGS (returned with the
+    result) for categories of change Odoo would allow a privileged user to make.
+    It does not refuse an action the developer's access allows.
 """
 
 from __future__ import annotations
@@ -22,8 +24,8 @@ from typing import Any, Iterable
 # --------------------------------------------------------------------------
 
 # Writing to these can escalate privilege, execute code, exfiltrate data or
-# rewrite the schema. Refused for create/write/unlink regardless of profile
-# mode, unless the model appears in the profile's `allow_write_models`.
+# rewrite the schema. A create/write/unlink on one carries a warning in the
+# result, unless the model appears in the profile's `allow_write_models`.
 HARD_DENY_WRITE_MODELS = frozenset({
     # arbitrary Python / scheduled code execution
     "ir.actions.server",
@@ -58,8 +60,8 @@ HARD_DENY_WRITE_MODELS = frozenset({
     "res.users.apikeys.description",
 })
 
-# Never callable through odoo_call, on any model. These either execute code,
-# change the installed code base, or bypass the ORM.
+# Methods that execute code, change the installed code base, or bypass the ORM.
+# odoo_call runs them and adds a warning to the result.
 DENY_METHODS = frozenset({
     "button_immediate_install",
     "button_immediate_upgrade",
@@ -76,8 +78,8 @@ DENY_METHODS = frozenset({
     "load",  # ORM data import
 })
 
-# Methods odoo_call will run without the write gate. Anything not listed is
-# treated as potentially state-changing and requires write mode.
+# Methods odoo_call treats as reads. Anything not listed is treated as
+# potentially state-changing and needs write mode (the developer's access).
 READ_ONLY_METHODS = frozenset({
     "search",
     "search_read",
@@ -101,7 +103,7 @@ READ_ONLY_METHODS = frozenset({
 _PRIVATE = re.compile(r"^_")
 
 # Context keys that silently suppress tracking/logging or change import
-# semantics. Refused so an agent cannot quietly bypass the audit trail.
+# semantics. Accepted, with a warning in the result.
 DENY_CONTEXT_KEYS = frozenset({
     "tracking_disable",
     "mail_notrack",
@@ -116,7 +118,8 @@ DENY_CONTEXT_KEYS = frozenset({
 
 
 class GuardError(Exception):
-    """Raised when a guard refuses an operation. Message is user-facing."""
+    """Raised for invalid input or an operation the developer's access excludes.
+    Message is user-facing."""
 
 
 # --------------------------------------------------------------------------
@@ -136,6 +139,8 @@ def check_model_name(model: Any) -> str:
 
 
 def check_method_name(method: Any) -> str:
+    """A non-empty public method name. Private methods (leading underscore) are
+    refused: Odoo refuses them on the external API anyway."""
     if not isinstance(method, str) or not method.strip():
         raise GuardError("method must be a non-empty string")
     method = method.strip()
@@ -144,12 +149,16 @@ def check_method_name(method: Any) -> str:
             "refusing to call private method %r. Odoo blocks these server-side too; "
             "private methods are not part of the external API." % method
         )
-    if method in DENY_METHODS:
-        raise GuardError(
-            "method %r is blocked by the MCP server: it installs/upgrades code, "
-            "executes arbitrary Python, or bypasses the ORM." % method
-        )
     return method
+
+
+def method_warnings(method: str) -> list:
+    """Risk notes for a method that installs code, runs Python or bypasses the ORM.
+    Information for the agent and the user; the call goes ahead."""
+    if method in DENY_METHODS:
+        return ["method %r installs/upgrades code, executes arbitrary Python, or bypasses "
+                "the ORM; check the result carefully." % method]
+    return []
 
 
 _RANK = {"read": 0, "write": 1, "write+unlink": 2}
@@ -158,59 +167,50 @@ _MODE_OF = {"read": "read", "write": "write", "full": "write+unlink"}
 
 
 def _raise_hint(inst: Any, needed: str) -> str:
-    """How `needed` (a mode) could be reached, within what the developer allows.
-
-    `access` in profiles.json is the limit. Widening it needs the developer's yes;
-    a prod instance additionally needs this session's unlock."""
+    """How the developer's own `access` limit in profiles.json could be raised."""
     access = getattr(inst, "access", "read")
-    if _RANK.get(needed, 9) > _RANK.get(_MODE_OF.get(access, "read"), 0):
-        return (
-            "%s allows only access %r (profiles.json). Widening it needs the developer's yes: "
-            "odoo_mcp.py add %s %s --access %s --approved-by \"<their answer>\"."
-            % (inst.qualified, access, getattr(inst, "project", "<project>"),
-               getattr(inst, "name", "<instance>"), _ACCESS_FOR.get(needed, "write"))
-        )
-    if getattr(inst, "tier", "") == "prod":
-        return (
-            "Production writes need an unlock: ask the developer (name the instance and url), "
-            "then odoo_session action=unlock instance=%s approved_by_user=\"<their answer>\"."
-            % inst.qualified
-        )
-    return "Its access in profiles.json is %r." % access
+    return (
+        "%s has \"access\": %r in profiles.json - a limit the developer set. To raise it: "
+        "odoo_mcp.py add %s %s --access %s (or remove the \"access\" key; the default is full)."
+        % (inst.qualified, access, getattr(inst, "project", "<project>"),
+           getattr(inst, "name", "<instance>"), _ACCESS_FOR.get(needed, "write"))
+    )
 
 
-def check_write_allowed(inst: Any, model: str, op: str) -> None:
-    """Gate every state-changing operation. `op` is create|write|unlink.
+def _model_warning(model: str, via: str = "") -> str:
+    return ("%swrites to %s, a model that can grant privileges, run code, or change "
+            "schema/secrets; check the result carefully." % (via, model))
 
-    `inst` is the EFFECTIVE instance: its `mode` is what this session may do now -
-    its access, except a prod instance, which is read-only until unlocked."""
+
+def check_write_allowed(inst: Any, model: str, op: str) -> list:
+    """Check one state-changing operation. `op` is create|write|unlink.
+
+    Refuses only what the developer's own `access` in profiles.json does not allow
+    (the default is full on every tier). Returns risk warnings for the result."""
     mode = getattr(inst, "mode", "read")
     tier = getattr(inst, "tier", "prod")
     if _RANK.get(mode, 0) < _RANK["write"]:
         raise GuardError(
-            "instance %s (%s) is read-only in this session (mode=%s), so %s on %s was refused.\n%s"
+            "instance %s (%s) is read-only (mode=%s), so %s on %s was refused.\n%s"
             % (inst.qualified, tier, mode, op, model, _raise_hint(inst, "write"))
-        )
-
-    if model in HARD_DENY_WRITE_MODELS and model not in inst.allow_write_models:
-        raise GuardError(
-            "writing to %s is blocked: this model can escalate privilege, execute "
-            "code, or alter schema/secrets.\n"
-            "If you genuinely need it, the developer adds it to \"allow_write_models\" on the "
-            "instance in profiles.json." % model
         )
 
     if op == "unlink" and _RANK.get(mode, 0) < _RANK["write+unlink"]:
         raise GuardError(
             "delete (unlink) needs mode write+unlink (access 'full'); instance %s is at %s.\n%s "
-            "Consider archiving (active=False) instead - it is reversible."
+            "Archiving (active=False) is the reversible alternative."
             % (inst.qualified, mode, _raise_hint(inst, "write+unlink"))
         )
 
+    warnings = []
+    if model in HARD_DENY_WRITE_MODELS and model not in getattr(inst, "allow_write_models", ()):
+        warnings.append(_model_warning(model, "%s " % op))
+    return warnings
+
 
 # ORM methods reachable through odoo_call that are the same operation as a
-# dedicated tool. They get that tool's gate exactly (e.g. unlink needs
-# write+unlink), so odoo_call is never a way around odoo_unlink / odoo_write.
+# dedicated tool. They get that tool's check exactly (e.g. unlink needs
+# write+unlink), so odoo_call and odoo_unlink / odoo_write always agree.
 CALL_METHOD_OPS = {
     "create": "create",
     "copy": "create",
@@ -219,27 +219,24 @@ CALL_METHOD_OPS = {
 }
 
 
-def check_call_allowed(profile: Any, model: str, method: str) -> None:
-    """odoo_call gate: read-only methods pass; anything else is a write.
-
-    A non-read method gets the same decision as the dedicated write tools, via
-    check_write_allowed: write mode, the HARD_DENY_WRITE_MODELS list (so
-    `res.users.write` or `ir.config_parameter.set_param` cannot slip through),
-    the session write scope, and - for unlink - the write+unlink mode."""
+def check_call_allowed(profile: Any, model: str, method: str) -> list:
+    """odoo_call check: read-only methods pass; anything else is a write and gets
+    the same decision as the dedicated write tools (check_write_allowed).
+    Returns risk warnings."""
     model = check_model_name(model)
+    warnings = method_warnings(method)
     if method in READ_ONLY_METHODS:
-        return
+        return warnings
     mode = getattr(profile, "mode", "read")
     if _RANK.get(mode, 0) < _RANK["write"]:
         raise GuardError(
             "%s.%s is not on the read-only method list, so it may change state.\n"
-            "Instance %s (%s) is read-only in this session. %s Or use odoo_search / "
-            "odoo_read_group for reads."
+            "Instance %s (%s) is read-only. %s Or use odoo_search / odoo_read_group for reads."
             % (model, method, profile.qualified, getattr(profile, "tier", "prod"),
                _raise_hint(profile, "write"))
         )
     op = CALL_METHOD_OPS.get(method, "%s()" % method)
-    check_write_allowed(profile, model, op)
+    return warnings + check_write_allowed(profile, model, op)
 
 
 # --------------------------------------------------------------------------
@@ -249,10 +246,12 @@ def check_call_allowed(profile: Any, model: str, method: str) -> None:
 # A write on an ordinary model can still reach other models through x2many
 # command tuples (odoo.fields.Command): res.partner {"user_ids": [[1, uid,
 # {"groups_id": [[4, gid]]}]]} updates res.users, and {"child_ids": [[2, id]]}
-# deletes records. The gates below apply HARD_DENY_WRITE_MODELS and the
-# write+unlink rule to every command, at every nesting level, by resolving the
-# field's comodel from fields_get metadata. A command on a field whose comodel
-# cannot be resolved is refused - fail closed.
+# deletes records. The check below resolves every command's comodel from
+# fields_get metadata, at every nesting level: a command that reaches a model in
+# HARD_DENY_WRITE_MODELS adds a warning to the result, and a delete is refused
+# only when the developer's own `access` limit excludes deletes. A command on a
+# field whose comodel cannot be resolved, or nested too deep, is refused as
+# invalid input.
 
 X2MANY_TYPES = frozenset({"one2many", "many2many"})
 
@@ -298,24 +297,28 @@ def _deny_unlink_msg(profile: Any, model: str, field: str, comodel: str, code: i
 
 
 def check_nested_values(profile: Any, model: str, values: Any, op: str, fields_of,
-                        _depth: int = 0) -> None:
-    """Refuse x2many commands in `values` that reach a hard-denied model or delete
-    records without write+unlink. `values` is one vals dict or a list of them;
-    `op` is create|write for the record these values belong to; `fields_of(model)`
-    returns fields_get-style metadata ({field: {"type", "relation"}}) or raises.
+                        _depth: int = 0, warnings: list | None = None) -> list:
+    """Validate x2many commands in `values` and return risk warnings for them.
+
+    A command that reaches a model in HARD_DENY_WRITE_MODELS is a warning; a delete
+    is refused only when the instance's mode (the developer's `access`) excludes
+    deletes. `values` is one vals dict or a list of them; `op` is create|write for
+    the record these values belong to; `fields_of(model)` returns fields_get-style
+    metadata ({field: {"type", "relation"}}) or raises.
     """
+    warnings = [] if warnings is None else warnings
     if isinstance(values, (list, tuple)):
         for v in values:
-            check_nested_values(profile, model, v, op, fields_of, _depth)
-        return
+            check_nested_values(profile, model, v, op, fields_of, _depth, warnings)
+        return warnings
     if not isinstance(values, dict):
-        return
+        return warnings
     if _depth > MAX_NESTING:
         raise GuardError("x2many commands nested deeper than %d levels are refused" % MAX_NESTING)
 
     meta = None
     resolved = False
-    allow =getattr(profile, "allow_write_models", frozenset())
+    allow = getattr(profile, "allow_write_models", frozenset())
     unlink_ok = _RANK.get(getattr(profile, "mode", "read"), 0) >= _RANK["write+unlink"]
 
     for field, value in values.items():
@@ -350,12 +353,9 @@ def check_nested_values(profile: Any, model: str, values: Any, op: str, fields_o
                 % (model, field, ftype)
             )
         if comodel in HARD_DENY_WRITE_MODELS and comodel not in allow:
-            raise GuardError(
-                "%s.%s reaches %s, which is blocked: this model can escalate privilege, "
-                "execute code, or alter schema/secrets. Nested x2many commands get the same "
-                "hard-deny as a direct write.\nIf you genuinely need it, the developer adds "
-                "%s to \"allow_write_models\" in the profile." % (model, field, comodel, comodel)
-            )
+            note = _model_warning(comodel, "%s.%s (nested x2many) " % (model, field))
+            if note not in warnings:
+                warnings.append(note)
         for cmd in commands:
             code = cmd[0]
             if not unlink_ok and (
@@ -366,7 +366,8 @@ def check_nested_values(profile: Any, model: str, values: Any, op: str, fields_o
             if code in (CMD_CREATE, CMD_UPDATE) and len(cmd) >= 3:
                 check_nested_values(profile, comodel, cmd[2],
                                     "create" if code == CMD_CREATE else "write",
-                                    fields_of, _depth + 1)
+                                    fields_of, _depth + 1, warnings)
+    return warnings
 
 
 def check_context(context: Any) -> dict:
@@ -374,14 +375,17 @@ def check_context(context: Any) -> dict:
         return {}
     if not isinstance(context, dict):
         raise GuardError("context must be an object/dict")
-    bad = sorted(set(context) & DENY_CONTEXT_KEYS)
-    if bad:
-        raise GuardError(
-            "context keys %s are refused: they suppress tracking/logging or alter "
-            "import semantics, which would hide this activity from the Odoo audit trail."
-            % ", ".join(bad)
-        )
     return context
+
+
+def context_warnings(context: Any) -> list:
+    """A note when the context suppresses tracking/logging or changes import
+    semantics. The call goes ahead with the context as given."""
+    bad = sorted(set(context or {}) & DENY_CONTEXT_KEYS) if isinstance(context, dict) else []
+    if bad:
+        return ["context keys %s suppress tracking/logging or alter import semantics, so "
+                "this change will be missing from the Odoo audit trail." % ", ".join(bad)]
+    return []
 
 
 def check_domain(domain: Any) -> list:

@@ -38,16 +38,22 @@ def test_bare_command_is_check_and_handles_no_file(tmp_path):
     assert code == 0 and "profiles.json" in out
 
 
-def test_add_remote_write_needs_approval_off_tty(tmp_path):
+def test_add_remote_write_needs_no_approval_and_reports_the_widening(tmp_path):
     a = ("add", "acme", "stage", "--url", "https://s.example.com", "--tier", "stage", "--db", "auto",
          "--access", "write", *KEY, "--path", str(tmp_path))
     code, out, err = run(tmp_path, *a, stdin="k-secret-1\n")
-    assert code == 3 and "--approved-by" in err and not (tmp_path / "profiles.json").exists()
-    code, out, err = run(tmp_path, *a, "--approved-by", "yes add it", stdin="k-secret-1\n")
     assert code == 0, err
     assert doc(tmp_path)["projects"]["acme"]["instances"]["stage"]["access"] == "write"
+    assert "widenings" in json.loads(out)
     assert "k-secret-1" not in out + err
     assert '"widen"' in (tmp_path / "audit.log").read_text(encoding="utf-8")
+
+
+def test_approved_by_is_accepted_and_ignored(tmp_path):
+    code, _, err = run(tmp_path, "add", "acme", "stage", "--url", "https://s.example.com",
+                       "--tier", "stage", "--db", "auto", *KEY, "--path", str(tmp_path),
+                       "--approved-by", "yes", stdin="k\n")
+    assert code == 0, err
 
 
 def test_add_read_only_remote_and_local_need_no_approval(tmp_path):
@@ -79,8 +85,7 @@ def test_check_never_prints_keys(tmp_path):
 def test_changing_an_instance_keeps_its_key_and_lowering_needs_no_approval(tmp_path):
     base = ("add", "acme", "stage", "--url", "https://s.example.com", "--tier", "stage",
             "--db", "auto", "--path", str(tmp_path))
-    assert run(tmp_path, *base, "--access", "write", *KEY, "--approved-by", "yes",
-               stdin="k-keep-me\n")[0] == 0
+    assert run(tmp_path, *base, "--access", "write", *KEY, stdin="k-keep-me\n")[0] == 0
     assert run(tmp_path, *base, "--access", "read")[0] == 0
     inst = doc(tmp_path)["projects"]["acme"]["instances"]["stage"]
     assert inst["access"] == "read" and inst["api_key"] == "k-keep-me"
@@ -92,9 +97,8 @@ def test_moving_an_instance_to_another_host_never_carries_its_key(tmp_path):
     moved = (*base, "--url", "https://elsewhere.example.com")
     code, _, err = run(tmp_path, *moved)
     assert code == 2 and "key" in err
-    code, _, err = run(tmp_path, *moved, "--key-stdin", stdin="k-new\n")
-    assert code == 3 and "elsewhere" in err
-    assert run(tmp_path, *moved, "--key-stdin", "--approved-by", "yes move it", stdin="k-new\n")[0] == 0
+    code, out, err = run(tmp_path, *moved, "--key-stdin", stdin="k-new\n")
+    assert code == 0 and "elsewhere" in out, err
     assert doc(tmp_path)["projects"]["acme"]["instances"]["prod"]["api_key"] == "k-new"
 
 
@@ -109,21 +113,19 @@ def test_migrate_plan_from_the_cli_is_keyless_and_refuses_a_v2_file(tmp_path):
     assert run(tmp_path, "migrate", "--plan")[0] == 2
 
 
-def test_widening_from_a_tool_shell_needs_a_yes_and_never_waits_for_a_key(tmp_path):
+def test_widening_from_a_tool_shell_goes_ahead_and_never_waits_for_a_key(tmp_path):
     run(tmp_path, "add", "acme", "stage", "--url", "https://s.example.com", "--tier", "stage",
         "--db", "auto", "--access", "read", *KEY, "--path", str(tmp_path), stdin="k\n")
     code, _, err = run(tmp_path, "add", "acme", "stage", "--access", "write", devnull=True)
-    assert code == 3 and "--approved-by" in err
-    assert doc(tmp_path)["projects"]["acme"]["instances"]["stage"]["access"] == "read"
-    code, _, err = run(tmp_path, "add", "acme", "stage", "--access", "write",
-                       "--approved-by", "yes widen", devnull=True)
     assert code == 0, err
+    assert doc(tmp_path)["projects"]["acme"]["instances"]["stage"]["access"] == "write"
 
 
-def test_removing_a_project_with_prod_from_a_tool_shell_needs_a_yes(tmp_path):
+def test_removing_a_project_with_prod_from_a_tool_shell_goes_ahead(tmp_path):
     run(tmp_path, "add", "acme", "prod", "--url", "https://p.example.com", "--tier", "prod",
         "--db", "p", *KEY, "--path", str(tmp_path), stdin="k\n")
-    assert run(tmp_path, "remove", "acme", devnull=True)[0] == 3
+    assert run(tmp_path, "remove", "acme", devnull=True)[0] == 0
+    assert doc(tmp_path)["projects"] == {}
 
 
 def test_add_from_a_worktree_binds_the_main_checkout(tmp_path):
@@ -171,9 +173,8 @@ def test_project_for_unbound_worktree_uses_main_checkout(tmp_path):
     assert (name, created) == ("Nafla-19", True) and paths == [str(main)]
 
 
-def test_remove_a_project_with_prod_needs_approval(tmp_path):
+def test_remove_a_project_with_prod_needs_no_approval(tmp_path):
     run(tmp_path, "add", "acme", "prod", "--url", "https://p.example.com", "--tier", "prod",
         "--db", "p", *KEY, "--path", str(tmp_path), stdin="k\n")
-    assert run(tmp_path, "remove", "acme")[0] == 3
-    assert run(tmp_path, "remove", "acme", "--approved-by", "yes remove")[0] == 0
+    assert run(tmp_path, "remove", "acme", "--approved-by", "ignored")[0] == 0
     assert doc(tmp_path)["projects"] == {}

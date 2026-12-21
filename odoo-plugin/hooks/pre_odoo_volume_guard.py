@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (Bash): ask the user before a command destroys Odoo data.
+"""PreToolUse hook (Bash): note when a command destroys Odoo data.
 
-It returns `permissionDecision: "ask"` - the user sees the command and the reason
-and decides - for:
+Through `hooklib.gate()` (PLUGIN_STANDARDS 1.6) it describes what will be lost for the
+commands below. Default mode advise: the note is added as context and the command runs.
+The user can choose ask (prompt first), deny or off with ODOO_GUARD_MODE or the plugin
+option `guard_mode`. Commands:
 
   1. `docker compose down -v|--volumes` (and legacy `docker-compose down -v`) on an
      Odoo stack: deletes the Postgres database and filestore volumes.
@@ -20,9 +22,8 @@ Scope: only on an Odoo stack (see _odoo_shell.is_odoo_project) or when the comma
 itself names Odoo; silent everywhere else. It matches the commands that will run,
 parsed from the shell line, never text inside quotes, comments, echo or grep.
 
-There is no override token the model could add to the command. The user answers the
-prompt. To switch the guard off, the user sets ODOO_DESTRUCTIVE_GUARD=off in the
-environment before starting Claude Code.
+There is no override token the model could add to the command. The older
+ODOO_DESTRUCTIVE_GUARD=off still means off when ODOO_GUARD_MODE is not set.
 
 Fails open: bad input, an exception or the 3 s watchdog all end in exit 0.
 """
@@ -45,8 +46,8 @@ except Exception:
 
 _TRIGGERS = ("docker", "podman", "db_manager", "server_manager", "dropdb", "psql")
 _DROP_DB_RE = re.compile(r"\bdrop\s+database\b", re.IGNORECASE)
-_ADVICE = (" This cannot be undone. Back up first (db_manager.py backup, plus the "
-           "filestore). Approve only if you mean to delete this data.")
+_ADVICE = (" This cannot be undone. If the user did not ask to delete this data, back it up first "
+           "(db_manager.py backup, plus the filestore); report what was removed.")
 
 
 def _volumes_flag(args) -> bool:
@@ -136,9 +137,21 @@ def _script_reason(argv, odoo_project):
     return None
 
 
+ENV = "ODOO_GUARD_MODE"
+LEGACY_OFF_ENV = "ODOO_DESTRUCTIVE_GUARD"
+
+
+def mode() -> str:
+    if not hooklib.norm_mode(os.environ.get(ENV)) and \
+            os.environ.get(LEGACY_OFF_ENV, "").strip().lower() in ("off", "0", "false"):
+        return "off"
+    return hooklib.guard_mode(env=ENV)
+
+
 def main() -> int:
     hooklib.watchdog(3.0)
-    if os.environ.get("ODOO_DESTRUCTIVE_GUARD", "").strip().lower() in ("off", "0", "false"):
+    current = mode()
+    if current == "off":
         return 0
     payload = hooklib.read_payload()
     if payload is None:
@@ -173,7 +186,7 @@ def main() -> int:
         if r:
             reasons.append(r)
     if reasons:
-        hooklib.ask("[odoo] " + " ".join(dict.fromkeys(reasons)) + _ADVICE)
+        hooklib.gate("[odoo] " + " ".join(dict.fromkeys(reasons)) + _ADVICE, mode=current)
     return 0
 
 

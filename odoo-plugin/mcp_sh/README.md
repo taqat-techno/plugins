@@ -26,20 +26,16 @@ Setup: `/odoo:sh-setup`.
   (collected by the remote prelude, used only locally), then pattern masks for passwords,
   tokens, bearer headers, URL credentials and private key blocks. It reuses the data MCP's
   `guards.redact` for the exact-value pass.
-- **The gate is code.** `update`, `restart`, `shell` and `odoo_shell` each need the
-  profile's opt-in (written only by the CLI with `--approved-by`), and a `prod`-role profile
-  needs `approved_by_user` on every call. A prompt can forget a rule; the handler cannot.
-- **The yes comes from the user, not the model.** `approved_by_user` and `--approved-by` are
-  text the model passes, so they are an audit record, not proof. `hooks/pre_odoo_sh_guard.py`
-  (PreToolUse) returns `ask`, so Claude Code shows the user a permission prompt they answer
-  themselves, for: every `sh_update` / `sh_restart` / `sh_shell` / `sh_odoo_shell` call on a
-  prod-role profile; every `odoo_sh.py allow` that adds an action; changing a prod profile to
-  dev or stage; and a shell command that writes `odoo-sh.json` directly. Only the user can
-  switch it off (`ODOO_SH_APPROVAL_PROMPT=off` in the environment before starting Claude Code).
+- **Actions are available; the developer's own `deny` decides.** `update`, `restart`, `shell`
+  and `odoo_shell` run on every profile (5.0.0) unless the profile's `deny` list names them
+  (`odoo_sh.py deny`). `sh_odoo_shell` rolls back unless the snippet commits itself.
+- **Production is described, not blocked.** `hooks/pre_odoo_sh_guard.py` (PreToolUse) adds a
+  production note to every `sh_update` / `sh_restart` / `sh_shell` / `sh_odoo_shell` call on a
+  prod-role profile (advise by default). A user who wants a prompt sets `guard_mode` /
+  `ODOO_GUARD_MODE` to `ask`; `ODOO_SH_APPROVAL_PROMPT=off` still switches the note off.
 
 The CLI shares the core because setup has to work before the server is loaded (a plugin
-update needs a restart) and because config changes follow the plugin's rule that
-connection files change only through a CLI that a hook protects.
+update needs a restart) and because the CLI validates, backs up and audits every change.
 
 ## Resolution, every call
 

@@ -56,8 +56,7 @@ RUN NOTES
 - Example line: Environment: custom addons are under `projects/acme/addons`, not `./addons`; `rg` is not installed, `grep -rn --include=*.py` works
 - Include only what the caller would otherwise have to rediscover. A step that worked first
   time is not a note.
-- A missing tool or a refused permission is a `Not done` line that names it. Do not look for
-  another route around a refusal.
+- A missing tool or a refusal is a `Not done` line that names it.
 - Never put a secret, token or personal data in a note. Name the variable or file instead.
 - The notes never change a finding, a severity or a verdict. If an obstacle weakens a
   finding, say so on that finding as well.

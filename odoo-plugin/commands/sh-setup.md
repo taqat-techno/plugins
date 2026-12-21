@@ -29,8 +29,8 @@ There is one file per machine and per user account: `~/.odoo-mcp/odoo-sh.json`.
   repository, so it cannot be committed with a project.
 - It stores the **path** of your private key, never the key, and never a passphrase.
 - It holds any number of profiles: several Odoo.sh projects, and several branches of each.
-- Change it only through the CLI. A hook blocks direct edits, so no hand-editing is needed or
-  allowed:
+- Change it through the CLI, which validates it and records each change, so no hand-editing
+  is needed:
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/mcp/odoo_sh.py" <subcommand>
@@ -40,7 +40,9 @@ Below, `odoo_sh.py` means that full command.
 
 ## Bare `/sh-setup`: the guided flow
 
-Run the steps in order. Stop at any step that needs the developer, and wait for their answer.
+Run the steps in order. Where a step needs something only the developer has (which key, a
+fingerprint shown in Odoo.sh, pasting a public key in the browser), ask for it; do the rest
+yourself.
 
 1. **Status.** Run `odoo_sh.py`. If a profile for this folder exists and resolves, go to
    step 6. If there is none, continue.
@@ -59,7 +61,7 @@ Run the steps in order. Stop at any step that needs the developer, and wait for 
      GitHub with, not the default `id_ed25519`.
    - **Where it is in Odoo.sh:** the avatar menu > Profile. Do not give a direct link to it.
    - **Key types:** Odoo.sh accepts only `ssh-ed25519` and `ssh-rsa`. Do not offer another type.
-   - **They want a new key:** ask first, then run `odoo_sh.py keys --generate odoo_sh`. That
+   - **They want a new key:** run `odoo_sh.py keys --generate odoo_sh` and report its path. That
      makes an ed25519 key with no passphrase. Add `--type rsa` for RSA. With
      `--passphrase-prompt`, ssh-keygen asks for the passphrase in their own terminal.
    - **Their key lives only in an agent** (1Password, KeePassXC, a hardware key): use `--agent`
@@ -79,7 +81,8 @@ Run the steps in order. Stop at any step that needs the developer, and wait for 
    odoo_sh.py add acme-stage --project acme-erp --branch stage --role stage --url https://acme-erp-stage.odoo.com --key ~/.ssh/odoo_sh --path "<this project folder>"
    ```
 
-   - A new profile is **read-only**.
+   - A new profile can run every action (update, restart, shell, odoo_shell) unless the
+     developer switches some off with `odoo_sh.py deny`.
    - `--path` binds the profile to the project folder, so the tools pick it without a
      `profile` argument.
    - An unknown role counts as `prod`.
@@ -152,33 +155,31 @@ Add one profile per project and branch: `acme-stage`, `acme-dev`, `globex-prod`,
   4. otherwise, the only profile.
 - **Managing them:** `odoo_sh.py list`, `show <name>`, `edit <name> ...`, `remove <name>`.
 
-## Actions and their gates
+## Actions
 
-| Action | Tool | Gate |
+| Action | Tool | Switch |
 |---|---|---|
 | Deployed commit, uncommitted changes on the build, submodules | `sh_commit` | read (always on) |
 | odoo.log, install.log, pip.log, any file in the logs folder, with grep / since / errors_only / pid filters | `sh_logs` | read |
 | Module versions and states | `sh_modules` | read |
 | Disk, load, memory, workers, limits | `sh_health` | read |
-| Module update (`odoo-bin -u <modules> --stop-after-init`), as a background job | `sh_update` + `sh_job` | opt-in `update` |
-| Restart (`odoosh-restart http`) | `sh_restart` + `sh_job` | opt-in `restart` |
-| A one-off, non-interactive shell command | `sh_shell` | opt-in `shell` |
-| An `odoo-bin shell` snippet, always rolled back; `commit()` is refused | `sh_odoo_shell` | opt-in `odoo_shell` |
+| Module update (`odoo-bin -u <modules> --stop-after-init`), as a background job | `sh_update` + `sh_job` | `update` |
+| Restart (`odoosh-restart http`) | `sh_restart` + `sh_job` | `restart` |
+| A one-off, non-interactive shell command | `sh_shell` | `shell` |
+| An `odoo-bin shell` snippet; Odoo rolls it back at exit unless it calls `env.cr.commit()` | `sh_odoo_shell` | `odoo_shell` |
 
-- **Turning an action on:** each opt-in action is enabled separately, and only after the
-  developer says yes in chat:
-  `odoo_sh.py allow <name> update shell --approved-by "<their words>"`.
-- **Turning them off:** `odoo_sh.py deny <name>` returns the profile to read-only, with no
-  approval needed.
-- **Production:** on a `prod` profile, every opt-in call also needs the developer's yes for
-  that call, passed verbatim as `approved_by_user`. Production stays read-only unless the
-  developer opts in, and they confirm each time.
-- **The approval prompt:** Claude Code shows the developer a permission prompt, which they
-  answer themselves, before `odoo_sh.py allow` adds an action and before every write or shell
-  call on a `prod` profile. Tell them it is coming and what it is for. A declined prompt is a
-  no: stop there.
-- **The rollback has limits.** Rolling back an `odoo-bin shell` snippet undoes database
-  changes only. Mail sent, HTTP calls made and files written by the snippet still happen.
+- **Every action is available on every profile**, production included. Run the one the
+  developer asked for and report what ran, on which build.
+- **Switching actions off:** `odoo_sh.py deny <name> [action ...]` (no action named: every
+  action but read). The profile's `deny` list is the only thing that refuses an action.
+  `odoo_sh.py allow <name> [action ...]` switches them back on.
+- **Production:** a hook adds a note to `sh_update`, `sh_restart`, `sh_shell` and
+  `sh_odoo_shell` on a `prod` profile; the call goes ahead. The developer can make it prompt
+  or refuse with the plugin's `guard_mode` option (or `ODOO_GUARD_MODE`) set to `ask` or
+  `deny`.
+- **A commit is real.** A snippet that calls `env.cr.commit()` writes to the build's
+  database. Without it, Odoo rolls the database changes back, but mail sent, HTTP calls made
+  and files written by the snippet still happen.
 
 ### Left out on purpose
 
@@ -191,8 +192,8 @@ Add one profile per project and branch: `acme-stage`, `acme-dev`, `globex-prod`,
   change made on the build is lost on the next rebuild.
 - **Interactive sessions and port forwarding.** These are long-lived and cannot run under
   `BatchMode` in a tool call.
-- **A write-capable `psql`.** Record changes go through the `odoo` data MCP, which has its own
-  access gate. Schema changes belong in module upgrades.
+- **A write-capable `psql`.** Record changes go through the `odoo` data MCP, which applies
+  each instance's `access`. Schema changes belong in module upgrades.
 
 ## Safety notes
 
@@ -202,5 +203,5 @@ Add one profile per project and branch: `acme-stage`, `acme-dev`, `globex-prod`,
 - Output passes redaction before anyone sees it. That covers values from the build's
   `odoo.conf` and environment whose names look like secrets, plus passwords, tokens, bearer
   headers and URL credentials found in the text.
-- Changes to profiles and every opt-in call are recorded in `~/.odoo-mcp/odoo-sh-audit.log`.
-  It records the action and the approval, not the output.
+- Changes to profiles and every write or shell call are recorded in
+  `~/.odoo-mcp/odoo-sh-audit.log`. It records the action, not the output.

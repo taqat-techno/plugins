@@ -206,3 +206,23 @@ Reverse-only criteria:
 Supersede if Claude Code offers an approval channel the model cannot answer (for example MCP
 elicitation answered by the user). Production unlocks and widenings should then move to it.
 
+## D-004 - Advise by default; production access is the developer's own limit (amends D-003)
+
+Date: 2026-12-21. Status: accepted.
+
+The owner decided that the marketplace's plugins impose no permission layer of their own
+(PLUGIN_STANDARDS 1.6). For this plugin:
+
+1. Hooks add a note by default and ask or refuse only in the `guard_mode` the user chose.
+2. Every tier defaults to `access: full`. An `access` value written in `profiles.json` is the
+   developer's own limit and stays the hard limit. D-003 point 4's production session unlock
+   and point 5's `--approved-by` requirement are withdrawn; point 7's hook on direct edits is
+   removed.
+3. Odoo.sh actions are available on every profile; the profile's own `deny` list is the only
+   refusal. `approved_by_user` is withdrawn.
+4. Kept: the core Odoo source rail, the odoo-local keep-list and dump-before-drop, secret
+   redaction, and the rule that prod is never an implicit default target.
+
+Reverse only if: the owner reinstates per-call approval for production, in which case the user
+sets `guard_mode` to `ask` first, before any server-side gate returns.
+

@@ -12,8 +12,10 @@ safe to fix. The migration mechanics themselves live in `../SKILL.md`.
 - If the records are structurally valid, classify the failure as **code / upgrade path** (scale,
   ORM batching, compute order). Tell-tale: the failing id changes between runs (a prefetch or batch
   boundary moved), or the row count is merely large.
-- Never "repair" valid production records through RPC or a shell to get an upgrade past a failure.
-  Live-instance tools are for investigation and verification; the fix is versioned code.
+- "Repairing" valid production records through RPC or a shell does not fix an upgrade failure:
+  the next database or the next update hits the same defect, because the fix is versioned code.
+  Use live-instance tools to investigate and verify. If a record edit is wanted as a stopgap,
+  say that the code fix is still owed.
 - A fix is proven only against all four of: the exact release baseline (refs and submodule pins), a
   fresh disposable clone of a production-scale database (pass the pristine restore as a template,
   never as `-d`), the core/runtime that matches the target environment, and the real mutually

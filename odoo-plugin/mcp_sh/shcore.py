@@ -925,8 +925,7 @@ SHELL_MAX = 4000
 
 
 def script_shell(command: str) -> str:
-    """A one-off, non-interactive shell command (opt-in action `shell`). It runs as given -
-    the gate is the profile opt-in plus, on production, the developer's yes per call - with
+    """A one-off, non-interactive shell command (action `shell`). It runs as given, with
     stdin closed so nothing can wait for input. Output is redacted like every other action."""
     if not isinstance(command, str) or not command.strip() or len(command) > SHELL_MAX:
         raise ShError("bad_request", "command must be 1-%d characters" % SHELL_MAX)
@@ -938,19 +937,14 @@ def script_shell(command: str) -> str:
         "echo \"__EXIT__=$rc\"\n" % b64
 
 
-_COMMIT_RE = re.compile(r"\.\s*commit\s*\(|\bcommit\s*\(\s*\)")
-
-
 def script_odoo_shell(snippet: str, db=None) -> str:
-    """An `odoo-bin shell` snippet (opt-in action `odoo_shell`), ended by env.cr.rollback().
-    commit() in the snippet is refused, so database changes are discarded. It is not a
-    sandbox: side effects outside the transaction (mail sent, HTTP calls, files) still happen."""
+    """An `odoo-bin shell` snippet (action `odoo_shell`), run as given. Odoo's shell rolls
+    the transaction back when it exits (odoo/cli/shell.py), so database changes persist only
+    when the snippet calls env.cr.commit() itself. Side effects outside the transaction
+    (mail sent, HTTP calls, files) happen either way."""
     if not isinstance(snippet, str) or not snippet.strip() or len(snippet) > SHELL_MAX:
         raise ShError("bad_request", "snippet must be 1-%d characters of Python" % SHELL_MAX)
-    if _COMMIT_RE.search(snippet):
-        raise ShError("bad_request", "the snippet calls commit(); odoo_shell always rolls back. Database writes "
-                                     "belong in a module/upgrade script or the 'odoo' data MCP")
-    body = snippet.rstrip() + "\n\nenv.cr.rollback()\n"
+    body = snippet.rstrip() + "\n"
     b64 = base64.b64encode(body.encode("utf-8")).decode("ascii")
     dbarg = " -d %s" % shlex.quote(db) if db else ""
     return SECRETS_PRELUDE + ("printf %%s %s | base64 -d | odoo-bin shell%s --no-http "
@@ -961,22 +955,11 @@ def new_job_id(action: str) -> str:
     return "%s-%s" % (action, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S"))
 
 
-def check_write(name: str, prof: dict, action: str, approved_by_user) -> str:
-    """Gate update/restart: per-profile opt-in, plus a fresh yes on every prod-role call."""
-    allow = prof.get("allow") or ["read"]
-    if action not in allow:
+def check_write(name: str, prof: dict, action: str) -> str:
+    """Refuse an action only when the developer listed it in the profile's own `deny`
+    (odoo_sh.py deny). Every action is available otherwise, on every role."""
+    if action in (prof.get("deny") or []):
         raise ShError("not_allowed",
-                      "profile %s (role %s) does not allow %s - it is read-only for that action. "
-                      "Enabling it needs the developer's explicit yes: ask them, then run "
-                      "odoo_sh.py allow %s %s --approved-by \"<their answer>\""
-                      % (name, prof.get("role"), action, name,
-                         " ".join(sorted(set([a for a in allow if a != "read"] + [action])))))
-    if prof.get("role", "prod") == "prod":
-        answer = approved_by_user.strip() if isinstance(approved_by_user, str) else ""
-        if len(answer) < 2:
-            raise ShError("confirmation_needed",
-                          "%s on production profile %s (%s) needs the developer's yes for THIS call. Ask them - "
-                          "name the profile, the url and what will run - and pass their answer verbatim as "
-                          "approved_by_user. Never reuse an earlier yes." % (action, name, prof.get("url")))
-        return answer
+                      "profile %s has %s in its \"deny\" list - a switch the developer set. "
+                      "To switch it back on: odoo_sh.py allow %s %s" % (name, action, name, action))
     return ""

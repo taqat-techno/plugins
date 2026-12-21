@@ -30,7 +30,7 @@ replacement for it.
 | `tools.py` | The eleven tool schemas, their handlers, per-call routing and the result tag |
 | `odoo_client.py` | Version-adaptive transport — JSON-2 on Odoo 19+, XML-RPC on 18 and older |
 | `config.py` | `profiles.json` schema v2, folder → project matching (git worktrees included), live reload with last-good fallback, v1 read-only loading, validated `save()` |
-| `session.py` | Per-session routing: instance → effective mode → cached client, `db: "auto"`, production unlock and expiry, audit log |
+| `session.py` | Per-session routing: instance → effective mode → cached client, `db: "auto"`, audit log |
 | `guards.py` | Single owner of every access decision, plus credential redaction |
 
 Each concern has one owner. Tools ask `guards` for permission; they never re-implement a
@@ -60,34 +60,29 @@ the store (tests use it). Full reference: `../config/odoo-mcp.profiles.json.exam
   project's `default`. The first line of every result is
   `[project/instance · database · access]`.
 - **Limits.**
-  - `access` (`read` / `write` / `full`) is the limit. Local and stage instances work at it.
-  - A `prod` instance stays read-only until `odoo_session action=unlock`. The unlock needs the
-    developer's verbatim yes, lasts 30 minutes by default (120 at most), stays in memory for
-    this session and is audited.
+  - `access` (`read` / `write` / `full`) is the limit. It defaults to `full` on every tier
+    (5.0.0); a value the developer writes is honoured. There is no session unlock.
   - `tier` must be written for any remote url. `local` needs a loopback url.
 - **Databases.** `db: "auto"` (local/stage) uses the one database the url serves, and re-checks
   it after an Odoo.sh rebuild without storing anything. A fixed database is never followed; a
   missing one is reported with what the url now serves.
 - **Reload.** The file is re-read whenever it changes. A broken edit keeps the last valid
   version serving, with a warning. A broken instance fails alone.
-- **Old files.** A version-1 file loads **read-only**, as `legacy/<name>`, until
-  `odoo_mcp.py migrate`.
+- **Old files.** A version-1 file loads as `legacy/<name>` until `odoo_mcp.py migrate`.
 
 The developer-side CLI lives outside this package, in `scripts/mcp/`. That keeps the server
 free of any process-execution path, and the tests enforce it. `odoo_mcp.py` provides
-`check | add | bind | remove | local | migrate` and is the only writer of the file:
+`check | add | bind | remove | local | migrate` and is the convenient writer of the file:
 - every write is validated, backed up to `~/.odoo-mcp/backups/` and replaced atomically;
-- a change that widens a remote instance needs the developer's yes, always passed explicitly as
-  `--approved-by`, and is written to `audit.log`;
-- a hook blocks direct edits of the file.
+- a change that widens a remote instance is listed in its output and written to `audit.log`
+  (`--approved-by` is accepted and ignored).
 
 ### What the limits do and do not guarantee
 
-`access` in the file is the hard limit: no call, unlock or session action exceeds it. The
-production unlock and `--approved-by` are procedural: they record the developer's verbatim
-answer, and Claude is instructed never to supply one itself. A process that runs as you could
-still edit the file through a shell. Keep production at `access: read` unless you need writes,
-and use a dedicated least-privilege Odoo user for every remote instance.
+`access` in the file is the hard limit: no call exceeds it. It defaults to `full`, so set it
+on an instance when you want a limit. Risky models, methods and context keys return a
+`warnings` entry with the result instead of a refusal. Use a dedicated least-privilege Odoo user
+for every remote instance: Odoo's own rights still apply.
 
 Keys may be written directly in the file, which lives in your user profile. `"${VAR}"` also
 works; an unset variable is reported for that instance, never sent as an empty key.

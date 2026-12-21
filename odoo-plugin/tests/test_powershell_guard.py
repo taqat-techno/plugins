@@ -47,8 +47,9 @@ def test_guard_asks_on_a_powershell_call(tmp_path, command):
                "tool_input": {"command": command}, "session_id": "ps-test",
                "tool_use_id": "t-" + uuid.uuid4().hex}
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(PLUGIN))
-    for var in ("ODOO_DESTRUCTIVE_GUARD", "CLAUDE_PROJECT_DIR"):
+    for var in ("ODOO_DESTRUCTIVE_GUARD", "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_OPTION_GUARD_MODE"):
         env.pop(var, None)
+    env["ODOO_GUARD_MODE"] = "ask"  # opt-in mode, so the finding shows as a decision
     proc = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(payload).encode("utf-8"),
                           capture_output=True, cwd=str(cwd), env=env, timeout=30)
     assert proc.returncode == 0, proc.stderr.decode("utf-8", "replace")

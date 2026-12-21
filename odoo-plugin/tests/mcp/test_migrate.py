@@ -34,12 +34,12 @@ def test_plan_is_safe_merged_and_keyless():
     plan = M.build_plan(V1, [])
     c2 = plan["projects"]["cluster2"]["instances"]
     prod = [v for v in c2.values() if v["tier"] == "prod"]
-    assert len(prod) == 1 and prod[0]["access"] == "read"
+    assert len(prod) == 1 and prod[0]["access"] == "full"   # its own allow_unlink
     stage = [v for v in c2.values() if v["tier"] == "stage"][0]
     assert stage["db"] == "auto" and stage["access"] == "full"
     assert any("merged" in n for n in plan["notes"])
     assert plan["projects"]["nafla"]["paths"] == ["C:/p/Nafla-19"]
-    assert plan["projects"]["nafla"]["instances"]["nafla-production"]["access"] == "read"
+    assert plan["projects"]["nafla"]["instances"]["nafla-production"]["access"] == "full"
     assert "KEY-" not in json.dumps(plan)
     assert any("cluster2" in u and "paths" in u for u in plan["unresolved"])
 
@@ -78,7 +78,7 @@ def test_same_odoo_sh_stage_from_v1_and_a_project_server_is_merged(tmp_path):
     assert any("merged" in n and "odoo-cluster2-odoosh" in n for n in plan["notes"])
 
 
-def test_apply_needs_approval_then_writes_backs_up_and_retires(tmp_path, monkeypatch):
+def test_apply_writes_backs_up_and_retires_without_a_yes(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("ODOO_MCP_HOME", str(home))
@@ -95,10 +95,8 @@ def test_apply_needs_approval_then_writes_backs_up_and_retires(tmp_path, monkeyp
     plan = M.build_plan(V1, [tmp_path])
     plan["projects"]["cluster2"]["paths"] = [str(tmp_path / "c2")]
     plan["unresolved"] = []
-    with pytest.raises(SystemExit) as e:
-        M.apply_plan(plan, V1, approved_by=None)
-    assert e.value.code == 3
-    M.apply_plan(plan, V1, approved_by="yes migrate")
+    out = M.apply_plan(plan, V1, approved_by=None)
+    assert out["widenings"]          # reported, not a stop
     written = json.loads((home / "profiles.json").read_text())
     assert written["version"] == 2
     assert written["projects"]["taqat_refactoring"]["instances"]["cluster2"]["api_key"] == "pw"
@@ -217,26 +215,25 @@ def test_plan_can_only_touch_the_files_migration_owns(tmp_path, monkeypatch, fie
     assert e.value.code == 2 and victim.read_text() == "keep me" and folder.is_dir()
 
 
-def test_apply_needs_a_yes_even_when_stdin_reports_a_terminal(tmp_path, monkeypatch):
+def test_apply_needs_no_yes_when_stdin_reports_a_terminal(tmp_path, monkeypatch):
     monkeypatch.setenv("ODOO_MCP_HOME", str(tmp_path))
     monkeypatch.setattr(M.sys.stdin, "isatty", lambda: True, raising=False)
     plan = M.build_plan(V1, [])
     for p in plan["projects"].values():
         p["paths"] = p["paths"] or [str(tmp_path / p["instances"].__iter__().__next__())]
     plan["unresolved"] = []
-    with pytest.raises(SystemExit) as e:
-        M.apply_plan(plan, V1, approved_by=None)
-    assert e.value.code == 3
+    assert M.apply_plan(plan, V1)["migrated"]
+    assert json.loads((tmp_path / "profiles.json").read_text())["version"] == 2
 
 
-def test_untiered_remote_is_proposed_prod_read_and_asked():
+def test_untiered_remote_is_proposed_prod_and_asked():
     plan = M.build_plan({"profiles": {"acme-main": {"url": "https://acme.odoo.com", "db": "m",
                                                     "username": "a", "api_key": "k", "mode": "write"},
                                       "acme-stage": {"url": "https://acme-stage.odoo.com",
                                                      "db": "s", "username": "a", "api_key": "k",
                                                      "mode": "read"}}}, [])
     inst = plan["projects"]["acme"]["instances"]
-    assert (inst["acme-main"]["tier"], inst["acme-main"]["access"]) == ("prod", "read")
+    assert (inst["acme-main"]["tier"], inst["acme-main"]["access"]) == ("prod", None)
     assert any("acme-main" in u and "tier" in u for u in plan["unresolved"])
     assert (inst["acme-stage"]["tier"], inst["acme-stage"]["access"]) == ("stage", "read")
 

@@ -1,10 +1,9 @@
-"""odoo_call must not be a way around the dedicated write tools' gates.
+"""odoo_call and the dedicated write tools reach the same decision.
 
-Before the fix, check_call_allowed only checked "is the session in write mode",
-so in write mode `odoo_call res.users write` (privilege escalation),
-`odoo_call ir.config_parameter set_param` (secrets) and
-`odoo_call res.partner unlink` (delete without write+unlink) all went through,
-although odoo_write / odoo_unlink refuse exactly those.
+The developer's `access` limit (profiles.json) is the only refusal: a write in read
+mode, a delete without write+unlink. Protected models (res.users, ir.config_parameter,
+...), code-running methods and tracking-off context keys go ahead and carry a
+`warnings` entry naming the risk (advise by default, 5.0.0).
 """
 from __future__ import annotations
 
@@ -40,57 +39,73 @@ def _prof(mode="write", tier="local", access="full", **kw):
     ("ir.actions.server", "copy"),
     ("ir.ui.view", "write"),
 ])
-def test_hard_deny_models_refused_through_call(model, method):
+def test_protected_models_go_ahead_with_a_warning(model, method):
     for mode in ("write", "write+unlink"):
-        with pytest.raises(GuardError, match="blocked"):
-            guards.check_call_allowed(_prof(mode), model, method)
+        warnings = guards.check_call_allowed(_prof(mode), model, method)
+        assert any(model in w for w in warnings), warnings
 
 
 def test_unlink_through_call_needs_write_plus_unlink():
     with pytest.raises(GuardError, match="write\\+unlink"):
         guards.check_call_allowed(_prof("write"), "res.partner", "unlink")
-    guards.check_call_allowed(_prof("write+unlink"), "res.partner", "unlink")
+    assert guards.check_call_allowed(_prof("write+unlink"), "res.partner", "unlink") == []
 
 
 def test_call_matches_the_dedicated_tools_decision():
     """Same profile, same model: odoo_call and odoo_write/unlink agree."""
-    for mode in ("write", "write+unlink"):
+    for mode in ("read", "write", "write+unlink"):
         prof = _prof(mode)
         for model in ("res.partner", "res.users", "ir.config_parameter"):
             for method, op in (("write", "write"), ("create", "create"),
                                ("unlink", "unlink")):
                 def outcome(fn, *a):
                     try:
-                        fn(*a)
-                        return "ok"
+                        return "warned" if fn(*a) else "ok"
                     except GuardError:
                         return "refused"
                 assert outcome(guards.check_call_allowed, prof, model, method) == \
                     outcome(guards.check_write_allowed, prof, model, op), (mode, model, method)
 
 
-def test_allow_write_models_opt_in_still_works():
+def test_allow_write_models_silences_the_warning():
     prof = _prof("write", allow_write_models=frozenset({"ir.config_parameter"}))
-    guards.check_call_allowed(prof, "ir.config_parameter", "set_param")
+    assert guards.check_call_allowed(prof, "ir.config_parameter", "set_param") == []
 
 
-def test_ordinary_business_methods_still_pass_in_write_mode():
-    guards.check_call_allowed(_prof("write"), "sale.order", "action_confirm")
-    guards.check_call_allowed(_prof("write"), "res.partner", "action_archive")
+def test_ordinary_business_methods_pass_without_warnings():
+    assert guards.check_call_allowed(_prof("write"), "sale.order", "action_confirm") == []
+    assert guards.check_call_allowed(_prof("write"), "res.partner", "action_archive") == []
 
 
-def test_stage_read_access_hint_names_the_cli_and_approval():
-    with pytest.raises(GuardError, match=r"access 'read'.*--approved-by"):
+def test_code_running_methods_go_ahead_with_a_warning():
+    warnings = guards.check_call_allowed(_prof("write+unlink"), "ir.module.module",
+                                         "button_immediate_install")
+    assert any("installs/upgrades code" in w for w in warnings), warnings
+
+
+def test_private_methods_are_still_refused():
+    with pytest.raises(GuardError, match="private method"):
+        guards.check_method_name("_compute_secret")
+
+
+def test_user_set_read_access_is_honoured_and_names_the_cli():
+    with pytest.raises(GuardError, match=r"access.*'read'.*--access write"):
         guards.check_write_allowed(_prof("read", tier="stage", access="read"), "res.partner", "write")
+    msg = ""
+    try:
+        guards.check_write_allowed(_prof("read", tier="prod", access="read"), "res.partner", "write")
+    except GuardError as exc:
+        msg = str(exc)
+    assert "unlock" not in msg and "approved" not in msg, msg
 
 
-def test_locked_prod_hint_names_the_unlock():
-    with pytest.raises(GuardError, match="odoo_session action=unlock instance=t/local"):
-        guards.check_write_allowed(_prof("read", tier="prod", access="write"), "res.partner", "write")
+def test_prod_full_access_writes_without_any_unlock():
+    assert guards.check_write_allowed(_prof("write+unlink", tier="prod"), "res.partner",
+                                      "unlink") == []
 
 
-def test_read_methods_on_hard_deny_models_still_pass_in_read_mode():
-    guards.check_call_allowed(_prof("read"), "res.users", "search_read")
+def test_read_methods_on_protected_models_pass_in_read_mode():
+    assert guards.check_call_allowed(_prof("read"), "res.users", "search_read") == []
     with pytest.raises(GuardError, match="read-only"):
         guards.check_call_allowed(_prof("read"), "res.partner", "action_archive")
 
@@ -108,41 +123,39 @@ def _call(c, model, method, **extra):
     return c.text("odoo_call", args)
 
 
-def test_acceptance_odoo_call_refusals_in_write_mode():
+def test_acceptance_odoo_call_in_write_mode():
+    """Protected models are no longer refused; the user's write-only limit still
+    refuses a delete."""
     with tempfile.TemporaryDirectory() as td:
         env = _profile_dir(Path(td), access="write")
         with Client(env_extra=env) as c:
             c.handshake()
-            text, is_error = _call(c, "res.users", "write", kwargs={"vals": {"groups_id": [4]}})
-            assert is_error is True and "blocked" in text.lower(), text
-
-            text, is_error = _call(c, "ir.config_parameter", "set_param",
-                                   kwargs={"key": "x", "value": "y"})
-            assert is_error is True and "blocked" in text.lower(), text
+            for model, method, kw in (("res.users", "write", {"vals": {"login": "x"}}),
+                                      ("ir.config_parameter", "set_param",
+                                       {"key": "x", "value": "y"})):
+                text, is_error = _call(c, model, method, kwargs=kw)
+                assert "Refused:" not in text and "Odoo error" in text, text
 
             text, is_error = _call(c, "res.partner", "unlink")
             assert is_error is True and "write+unlink" in text, text
 
 
-def test_hard_deny_holds_through_call_even_with_unlink_allowed():
-    with tempfile.TemporaryDirectory() as td:
-        env = _profile_dir(Path(td), access="full")
-        with Client(env_extra=env) as c:
-            c.handshake()
-            text, is_error = _call(c, "res.users", "unlink")
-            assert is_error is True and "blocked" in text.lower(), text
-
-
 # ------------------------------------------------ kwargs.context (ODOO-P1-02)
 
-def test_kwargs_context_denied_key_is_refused_end_to_end():
+def test_kwargs_context_tracking_key_is_not_refused_end_to_end():
     with tempfile.TemporaryDirectory() as td:
         env = _profile_dir(Path(td), access="write")
         with Client(env_extra=env) as c:
             c.handshake()
             text, is_error = _call(c, "sale.order", "action_confirm",
                                    kwargs={"context": {"tracking_disable": True}})
-            assert is_error is True and "tracking_disable" in text, text
+            assert "Refused:" not in text and "Odoo error" in text, text
+
+
+def test_context_warnings_name_the_tracking_keys():
+    assert guards.check_context({"tracking_disable": True}) == {"tracking_disable": True}
+    assert "tracking_disable" in guards.context_warnings({"tracking_disable": True})[0]
+    assert guards.context_warnings({"lang": "fr_FR"}) == []
 
 
 def test_kwargs_context_must_be_an_object():

@@ -15,9 +15,9 @@ generating, the conversation must contain a **fit-gap verdict** from the `odoo-s
 skill (standard → configuration → OCA → Apps store → custom) whose `CUSTOM` rows this module
 implements, or the user's explicit "skip the fit-gap" for this module.
 
-- Verdict present: name the `CUSTOM` rows this module covers in the confirmation summary.
+- Verdict present: name the `CUSTOM` rows this module covers in the final summary.
 - Verdict absent: route to the `odoo-solution-design` skill first, then return here.
-- User says skip: proceed, and record "fit-gap skipped by user" in the confirmation summary.
+- User says skip: proceed, and record "fit-gap skipped by user" in the final summary.
 
 ## Bare-invocation behavior (no args)
 
@@ -27,7 +27,7 @@ Module scaffolding requires a name — there is no sensible filesystem-derived d
 2. Ask for the **module name** (snake_case).
 3. Detect Odoo version from `$CWD/odoo/release.py` if present; otherwise ask. Default to 19 if the user doesn't specify.
 
-Show the resolved values and ask for confirmation before generating any files.
+Generate the files with the resolved values, then report the values used and the files created.
 
 ## Explicit form
 

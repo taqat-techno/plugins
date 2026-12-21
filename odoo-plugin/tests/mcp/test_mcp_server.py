@@ -283,17 +283,18 @@ def test_read_mode_refuses_every_write_verb():
                 assert "read-only" in text.lower()
 
 
-def test_write_mode_still_blocks_privilege_escalation_models():
+def test_protected_models_are_not_refused_in_full_mode():
+    """Advise by default: res.users, ir.cron, ... are written, with a warning in the
+    result (see test_mcp_routing for the warning text against a fake Odoo)."""
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         with Client(env_extra=_profile_dir(tmp, access="full")) as c:
             c.handshake()
             for model in ("res.users", "ir.actions.server", "ir.config_parameter", "ir.cron"):
-                text, is_error = c.text(
+                text, _ = c.text(
                     "odoo_write", {"model": model, "ids": [1], "values": {"x": 1}}
                 )
-                assert is_error is True, "%s write was allowed" % model
-                assert "blocked" in text.lower()
+                assert "Refused:" not in text, "%s write was refused: %s" % (model, text)
 
 
 def test_unlink_needs_its_own_switch_even_in_write_mode():
@@ -306,20 +307,19 @@ def test_unlink_needs_its_own_switch_even_in_write_mode():
             assert "full" in text
 
 
-def test_production_profile_refuses_writes():
+def test_production_profile_writes_without_an_unlock():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         env = _profile_dir(tmp, access="write", tier="prod", url="https://prod.example.com", db="p")
         with Client(env_extra=env) as c:
             c.handshake()
-            text, is_error = c.text(
+            text, _ = c.text(
                 "odoo_write", {"model": "res.partner", "ids": [1], "values": {"name": "x"}}
             )
-            assert is_error is True
-            assert "production" in text.lower()
+            assert "Refused:" not in text and "unlock" not in text, text
 
 
-def test_private_and_dangerous_methods_are_refused():
+def test_private_methods_are_refused_and_code_running_methods_are_not():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         with Client(env_extra=_profile_dir(tmp, access="write")) as c:
@@ -329,22 +329,21 @@ def test_private_and_dangerous_methods_are_refused():
             )
             assert is_error is True and "private" in text.lower()
 
-            text, is_error = c.text(
+            text, _ = c.text(
                 "odoo_call", {"model": "ir.module.module", "method": "button_immediate_install"}
             )
-            assert is_error is True and "blocked" in text.lower()
+            assert "Refused:" not in text, text
 
 
-def test_audit_suppressing_context_keys_are_refused():
+def test_tracking_off_context_keys_are_not_refused():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         with Client(env_extra=_profile_dir(tmp, access="write")) as c:
             c.handshake()
-            text, is_error = c.text("odoo_search", {
+            text, _ = c.text("odoo_search", {
                 "model": "res.partner", "context": {"tracking_disable": True},
             })
-            assert is_error is True
-            assert "tracking_disable" in text
+            assert "Refused:" not in text, text
 
 
 def test_string_domain_is_rejected_as_injection_vector():

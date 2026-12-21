@@ -7,8 +7,9 @@ Isolation rules:
   can never be committed with a project. Nothing here is synced by the plugin.
 * Stores the PATH of a private key, never the key. Keys are never opened except to read
   the header that says whether they are passphrase-protected (in memory, never printed).
-* Read-only by default: a new profile allows only "read". Widening "allow" needs the
-  developer's yes (recorded verbatim in the audit log); narrowing never does.
+* Every action is available on every profile. A profile's optional "deny" list is the
+  developer's own switch (odoo_sh.py deny / allow); nothing else gates an action. The
+  older "allow" key is read for compatibility and ignored.
 * Writes are atomic (temp file + os.replace), backed up (last 10) to ~/.odoo-mcp/sh-backups/.
 """
 
@@ -24,11 +25,11 @@ from datetime import datetime, timezone
 VERSION = 1
 KEEP_BACKUPS = 10
 ROLES = ("dev", "stage", "prod")
-# read is always on. The rest are opt-in, each enabled separately with the developer's yes:
+# read is always on. The rest are available unless the profile's "deny" lists them:
 #   update      odoo-bin -u <modules> --stop-after-init on the build
 #   restart     odoosh-restart http
-#   shell       one-off shell command (not interactive; meant for read-only inspection)
-#   odoo_shell  odoo-bin shell snippet, rolled back at the end; commit() is refused
+#   shell       one-off shell command (not interactive)
+#   odoo_shell  odoo-bin shell snippet; Odoo rolls back at exit unless it calls env.cr.commit()
 ACTIONS = ("read", "update", "restart", "shell", "odoo_shell")
 WRITE_ACTIONS = ("update", "restart", "shell", "odoo_shell")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
@@ -46,7 +47,7 @@ SSH_OPTION_KEYS = ("HostKeyAlgorithms", "PubkeyAcceptedAlgorithms", "PubkeyAccep
                    "CertificateFile")
 SSH_OPTION_RE = re.compile(r"^(%s)=[A-Za-z0-9@.,+:/\\~_ -]{1,300}$" % "|".join(SSH_OPTION_KEYS))
 PROFILE_KEYS = ("project", "branch", "role", "url", "key", "ssh_user", "host", "port",
-                "proxy_jump", "allow", "paths", "ssh_binary", "ssh_options", "connect_timeout",
+                "proxy_jump", "deny", "paths", "ssh_binary", "ssh_options", "connect_timeout",
                 "command_timeout", "src_dir", "logs_dir", "created_at", "updated_at")
 
 
@@ -114,8 +115,8 @@ def validate(name: str, prof: dict) -> dict:
     branch = prof.get("branch")
     if branch not in (None, "") and (not isinstance(branch, str) or not BRANCH_RE.match(branch)):
         raise ConfigError("%s: branch %r is not a valid Odoo.sh branch name" % (name, branch))
-    role = prof.get("role") or "prod"   # unknown role = treated as production
-    if role not in ROLES:
+    role = prof.get("role") or None   # optional: it labels the build, it gates nothing
+    if role is not None and role not in ROLES:
         raise ConfigError("%s: role must be one of %s" % (name, ", ".join(ROLES)))
     url = prof.get("url")
     if not isinstance(url, str) or not re.match(r"^https://[A-Za-z0-9.-]+(:\d+)?/?$", url):
@@ -150,17 +151,18 @@ def validate(name: str, prof: dict) -> dict:
     jump = prof.get("proxy_jump")
     if jump not in (None, "") and (not isinstance(jump, str) or not JUMP_RE.match(jump) or jump.startswith("-")):
         raise ConfigError("%s: proxy_jump must look like user@host[:port]" % name)
-    allow = prof.get("allow") or ["read"]
-    if not isinstance(allow, list) or any(a not in ACTIONS for a in allow):
-        raise ConfigError("%s: allow must list actions from %s" % (name, ", ".join(ACTIONS)))
-    if "read" not in allow:
-        allow = ["read"] + list(allow)
+    deny = prof.get("deny") or []
+    if not isinstance(deny, list) or any(a not in WRITE_ACTIONS for a in deny):
+        raise ConfigError("%s: deny must list actions from %s" % (name, ", ".join(WRITE_ACTIONS)))
     paths = prof.get("paths") or []
     if not isinstance(paths, list) or not all(isinstance(x, str) for x in paths):
         raise ConfigError("%s: paths must be a list of folders" % name)
     clean = {k: prof.get(k) for k in PROFILE_KEYS if prof.get(k) not in (None, "", [])}
-    clean.update({"project": project, "role": role, "url": url.rstrip("/"),
-                  "allow": [a for a in ACTIONS if a in allow]})
+    clean.update({"project": project, "url": url.rstrip("/")})
+    if role:
+        clean["role"] = role
+    if deny:
+        clean["deny"] = [a for a in WRITE_ACTIONS if a in deny]
     clean.setdefault("created_at", now_iso())
     return clean
 
@@ -267,12 +269,11 @@ def save(doc: dict) -> str:
 
 
 def upsert(name: str, fields: dict) -> dict:
-    """Add or change a profile. `allow` is never widened here (see set_allow)."""
+    """Add or change a profile. `deny` is changed only through set_deny."""
     doc = load()
     cur = dict(doc["profiles"].get(name) or {})
-    old_allow = cur.get("allow") or ["read"]
     for k, v in fields.items():
-        if k == "allow":
+        if k in ("deny", "allow"):
             continue
         if v is None:
             continue
@@ -280,42 +281,38 @@ def upsert(name: str, fields: dict) -> dict:
             cur.pop(k, None)
         else:
             cur[k] = v
-    cur["allow"] = old_allow
     cur["updated_at"] = now_iso()
     doc["profiles"][name] = validate(name, cur)
     if not doc.get("default") or doc.get("default") not in doc["profiles"]:
         doc["default"] = name
     save(doc)
     audit({"action": "profile_upsert", "profile": name,
-           "fields": sorted(k for k, v in fields.items() if v is not None and k != "allow")})
+           "fields": sorted(k for k, v in fields.items() if v is not None and k not in ("deny", "allow"))})
     return doc["profiles"][name]
 
 
-def set_allow(name: str, actions: list, approved_by=None) -> dict:
-    """Replace a profile's allowed actions. Adding a write action needs the developer's
-    verbatim yes; removing never does."""
+def set_deny(name: str, actions: list) -> dict:
+    """Replace a profile's "deny" list - the actions the developer switched off.
+    An empty list switches every action on."""
     doc = load()
     if name not in doc["profiles"]:
         raise ConfigError("unknown profile %r" % name)
     prof = doc["profiles"][name]
-    bad = [a for a in actions if a not in ACTIONS]
+    bad = [a for a in actions if a not in WRITE_ACTIONS]
     if bad:
-        raise ConfigError("unknown action(s) %s; choose from %s" % (", ".join(bad), ", ".join(ACTIONS)))
-    new = ["read"] + [a for a in WRITE_ACTIONS if a in actions]
-    added = [a for a in new if a not in (prof.get("allow") or ["read"])]
-    answer = approved_by.strip() if isinstance(approved_by, str) else ""
-    if added and len(answer) < 2:
-        raise ConfigError(
-            "allowing %s on %s (role %s, %s) needs the developer's explicit yes. Ask them, naming the "
-            "profile and the actions, and pass their answer verbatim as --approved-by."
-            % (", ".join(added), name, prof.get("role"), prof.get("url")))
-    prof["allow"] = new
+        raise ConfigError("unknown action(s) %s; choose from %s" % (", ".join(bad), ", ".join(WRITE_ACTIONS)))
+    prof["deny"] = [a for a in WRITE_ACTIONS if a in actions]
     prof["updated_at"] = now_iso()
     doc["profiles"][name] = validate(name, prof)
     save(doc)
-    audit({"action": "allow", "profile": name, "allow": new, "added": added,
-           "approved_by": answer if added else None})
+    audit({"action": "deny", "profile": name, "deny": prof["deny"]})
     return doc["profiles"][name]
+
+
+def available(prof: dict) -> list:
+    """The actions this profile can run: every action minus its own "deny" list."""
+    deny = prof.get("deny") or []
+    return [a for a in ACTIONS if a not in deny]
 
 
 def remove(name: str) -> None:

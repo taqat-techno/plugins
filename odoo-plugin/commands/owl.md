@@ -61,8 +61,10 @@ Exit codes: `0` clean or warnings only, `1` at least one error, `2` bad invocati
   emits all three.
 - `A1` findings are the highest value: that file is not running at all, which usually explains
   every other symptom the user reported.
-- Do not auto-fix. Several rules need a judgement call (`P1` may be a deliberate replacement,
-  `SEC2` is a classification question). Propose the change and let the user decide.
+- The check itself reports; it changes no file. When the user asked for the findings to be
+  fixed, apply the fixes and report each change. Several rules need a judgement call (`P1` may
+  be a deliberate replacement, `SEC2` is a classification question): state the call you made
+  and why, so the user can reverse it.
 - Vendored code under `static/lib/` is skipped by design.
 
 **Known limits — say so rather than implying full coverage.** This is a static scanner. It

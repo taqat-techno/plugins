@@ -1,4 +1,4 @@
-"""Session routing: default instance, effective mode, production unlock, client
+"""Session routing: default instance, effective mode (no production unlock), client
 cache, db auto, audit rotation. Unit level with a fake client - no network.
 
 Run standalone:   python -m pytest tests/mcp/test_session.py
@@ -58,54 +58,24 @@ def env(tmp_path, monkeypatch):
 
 def test_default_target_and_modes(env):
     write, make, _, _ = env
-    write(stage=dict(R, tier="stage", db="s"), prod=dict(R, tier="prod", db="p", access="write"))
+    write(stage=dict(R, tier="stage", db="s"), prod=dict(R, tier="prod", db="p", access="write"),
+          bare=dict(R, tier="prod", db="b"))
     s = make()
-    assert s.target(None)[0].mode == "write"
-    assert s.target("prod")[0].mode == "read"
+    assert s.target(None)[0].mode == "write+unlink"   # stage, no access key: full
+    assert s.target("prod")[0].mode == "write"        # the developer's own limit
+    assert s.target("bare")[0].mode == "write+unlink"  # prod, no access key: full
 
 
-def test_unlock_needs_a_verbatim_yes_and_expires(env):
-    write, make, now, home = env
-    write(stage=dict(R, tier="stage", db="s"), prod=dict(R, tier="prod", db="p", access="full"))
-    s = make()
-    with pytest.raises(S.ApprovalError, match="approved_by_user"):
-        s.unlock("prod", "")
-    assert s.unlock("prod", "yes, unlock prod for the fix", minutes=500)["unlocked"] == "acme/prod"
-    assert s.target("prod")[0].mode == "write+unlink"
-    now[0] += 121 * 60
-    assert s.target("prod")[0].mode == "read" and any("expired" in n for n in s.notices)
-    assert "yes, unlock prod" in (home / "audit.log").read_text(encoding="utf-8")
-
-
-def test_unlock_refused_for_read_access_and_for_non_prod(env):
+def test_user_set_read_access_is_honoured_on_every_tier(env):
     write, make, _, _ = env
-    write(stage=dict(R, tier="stage", db="s"), prod=dict(R, tier="prod", db="p"))
+    write(stage=dict(R, tier="stage", db="s", access="read"),
+          prod=dict(R, tier="prod", db="p", access="read"))
     s = make()
-    with pytest.raises(S.ApprovalError, match="widen"):
-        s.unlock("prod", "yes")
-    with pytest.raises(S.ApprovalError, match="no unlock needed"):
-        s.unlock("stage", "yes")
+    assert s.target("stage")[0].mode == "read" and s.target("prod")[0].mode == "read"
 
 
-def test_unlock_is_per_instance(env):
-    write, make, _, _ = env
-    write(stage=dict(R, tier="stage", db="s"), **{
-        "c2-prod": dict(R, tier="prod", db="a", access="write"),
-        "taqat-prod": dict(R, tier="prod", db="b", access="write")})
-    s = make()
-    s.unlock("c2-prod", "yes")
-    assert s.target("c2-prod")[0].mode == "write" and s.target("taqat-prod")[0].mode == "read"
-
-
-def test_unlock_ends_when_the_instance_is_repointed(env):
-    write, make, _, _ = env
-    write(stage=dict(R, tier="stage", db="s"), prod=dict(R, tier="prod", db="p", access="write"))
-    s = make()
-    s.unlock("prod", "yes")
-    assert s.target("prod")[0].mode == "write"
-    write(stage=dict(R, tier="stage", db="s"), prod=dict(R, tier="prod", db="other-client",
-                                                        access="write"))
-    assert s.target("prod")[0].mode == "read" and any("changed" in n for n in s.notices)
+def test_there_is_no_unlock(env):
+    assert not hasattr(S.Session, "unlock") and not hasattr(S, "ApprovalError")
 
 
 def test_client_cache_survives_unrelated_edits_and_resets_on_change(env):
