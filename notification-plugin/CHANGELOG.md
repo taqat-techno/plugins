@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.2] - 2026-12-21
+
+### Changed
+- Vendored hooklib 1.2.0 (no behaviour change).
+
+
 All notable changes to the notification plugin are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
