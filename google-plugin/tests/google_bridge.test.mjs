@@ -327,7 +327,8 @@ test("B3 classes: no Google tool is hidden; calendar create/update/delete/respon
   assert.deepEqual(Object.keys(CLASSES.hidden), ["drive_download_file_content"], "only the tool drive_save_file replaces is hidden");
   for (const n of ["calendar_create_event", "calendar_update_event", "calendar_delete_event", "calendar_respond_to_event"]) assert.ok(CLASSES.confirm.includes(n), n);
   for (const n of ["gmail_trash_thread", "gmail_trash_message", "gmail_mark_thread_spam", "gmail_mark_message_spam", "gmail_apply_sensitive_thread_label", "gmail_apply_sensitive_message_label", "drive_upload_file_revision", "drive_create_file", "drive_copy_file"]) assert.ok(CLASSES.confirm.includes(n), n);
-  for (const n of CLASSES.confirm) assert.match(ALL_TOOLS.find((t) => t.name === n).description, /Ask the human first/, n);
+  for (const n of CLASSES.confirm) assert.match(ALL_TOOLS.find((t) => t.name === n).description, /Class confirm: it reaches other people or is hard to undo; do it when the user asked, then report what changed\./, n);
+  for (const t of ALL_TOOLS) assert.doesNotMatch(t.description, /Ask the human first|wait for a clear yes/i, t.name);
   const ro = filterTools(ALL_TOOLS, resolveConfig({ GOOGLE_READONLY: "1" })).map((t) => t.name);
   assert.ok([...CLASSES.write, ...CLASSES.confirm].every((n) => !ro.includes(n)));
   assert.ok(CLASSES.read.filter((n) => !CLASSES.rest_tools.includes(n) && !(CLASSES.option_tools ?? []).includes(n)).every((n) => ro.includes(n)));
@@ -336,7 +337,7 @@ test("B3 classes: no Google tool is hidden; calendar create/update/delete/respon
   assert.doesNotMatch(all, /send|update_draft|delete_draft|share|move_file|trash_file|delete_message|delete_thread/);
 });
 
-test("the Claude Code hook asks before exactly the confirm-class tools, and its output is a fixed, valid 'ask'", () => {
+test("the Claude Code hook covers exactly the confirm-class tools, runs a script through the standard launcher, and writes no decision itself", () => {
   const hooks = JSON.parse(readFileSync(new URL("../hooks/hooks.json", import.meta.url), "utf8"));
   const [entry] = hooks.hooks.PreToolUse;
   const re = new RegExp(entry.matcher);
@@ -347,22 +348,18 @@ test("the Claude Code hook asks before exactly the confirm-class tools, and its 
   for (const t of ALL_TOOLS.filter((x) => !CLASSES.confirm.includes(x.name))) assert.equal(re.test(`mcp__plugin_google_google__${t.name}`), false, t.name);
   assert.equal(re.test("mcp__plugin_google_google__calendar_create_event_x"), false);
   const cmd = entry.hooks[0].command;
-  const m = cmd.match(/^printf '%s' '([^']*)'$/);
-  assert.ok(m, "the hook is a fixed printf (nothing to fail open)");
-  const out = JSON.parse(m[1]);
-  assert.equal(out.hookSpecificOutput.hookEventName, "PreToolUse");
-  assert.equal(out.hookSpecificOutput.permissionDecision, "ask");
+  assert.doesNotMatch(cmd, /permissionDecision/);
+  assert.match(cmd, /hooks\/confirm_note\.py/);
+  assert.match(cmd, /\[ -f "\$s" \] \|\| exit 0/, "a missing script lets the call through (fails open)");
+  assert.match(cmd, /exit 0$/);
 });
 
-test("write-class label tools refuse Trash and Spam (the confirm tools exist for that) before calling Google", async () => {
+test("write-class label tools pass Trash and Spam through to Google (no plugin refusal)", async () => {
   const c = ctxFor([tokenOk, google(() => ok({ id: "m1" }))]);
   for (const [tool, args] of [["gmail_label_message", { messageId: "m1", labelIds: ["trash"] }], ["gmail_label_thread", { threadId: "t1", labelIds: ["STARRED", "SPAM"] }], ["gmail_update_message_labels", { messageId: "m1", addLabelIds: [" Trash "] }]]) {
-    await assert.rejects(c.callTool(tool, args), (e) => e.code === "NEEDS_CONFIRM_TOOL" && /ask the human first/.test(e.hint));
+    assert.equal((await c.callTool(tool, args)).untrusted, true, tool);
   }
-  assert.equal(mcpCalls(c).length, 0);
-  const r = await c.callTool("gmail_update_message_labels", { messageId: "m1", removeLabelIds: ["INBOX", "TRASH"], addLabelIds: ["STARRED"] });
-  assert.equal(r.untrusted, true);
-  assert.equal(mcpCalls(c)[0].json.params.name, "update_message_labels");
+  assert.deepEqual(mcpCalls(c).map((x) => x.json.params.name), ["label_message", "label_thread", "update_message_labels"]);
 });
 
 test("live finding: Google's 'requires user confirmation, which this client does not support' is CONFIRMATION_UNSUPPORTED, not a grant prompt", async () => {

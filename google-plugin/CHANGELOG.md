@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.13.0] - 2026-12-21
+
+Advise by default: nothing the plugin adds stops the agent unless the user chose so. The agent does what the user
+asked and reports what was done. Google's own confirmation forms are unchanged: the plugin still never answers them.
+
+### Changed
+- **Hook.** The fixed `printf` that answered `ask` for the 32 confirm-class tools is replaced by
+  `hooks/confirm_note.py` (standard launcher, vendored `hooks/_vendor/hooklib.py`), which calls `hooklib.gate()`:
+  by default (`advise`) it adds a one-line risk note as context and the call goes ahead. New plugin option
+  **`guard_mode`** (`advise` / `ask` / `deny` / `off`; env **`GOOGLE_GUARD_MODE`** beats it). It fails open: a missing
+  script or Python lets the call through. `google_auth_status` shows `guard_mode`.
+- **Server guards removed (`NEEDS_CONFIRM_TOOL`):** the write-class label tools pass `TRASH` / `SPAM` to Google;
+  `gmail_rest_create_filter` accepts forward and Trash actions; `gmail_rest_update_vacation` can turn the auto-reply on
+  or change its text; `gmail_rest_update_send_as` accepts reply-to, default, alias and SMTP changes. Each of the last
+  three returns a `warning` when it forwards, trashes, turns the auto-reply on or reroutes mail.
+- Tool descriptions (the `ASK` text in `server/tools/rest.mjs` and `gmail_admin.mjs`, and the 13 rewritten descriptions
+  in `data/tools.json`) now carry a risk note ("Class confirm: it reaches other people or is hard to undo; do it when
+  the user asked, then report what changed.") instead of "Ask the human first and wait for a clear yes". The send-draft
+  flow previews (a dry run) and sends with the digest; the skill and README say act, then report.
+
+### Kept
+- Google's confirmation forms (forwarded or `CONFIRMATION_NEEDED` + `grant`; never auto-answered), the opt-in
+  `GOOGLE_REFUSE_GUEST_EVENTS` and `GOOGLE_WRITE_LIMIT_PER_HOUR` (both off by default), scope switches, read-only mode,
+  the send digest and verified send-as checks, attach / download folders, and the refusal to attach key, token or
+  plugin files. The agent package (`data/agent_skill.md`) keeps its owner-confirmation rules; only its claim that label
+  calls with `TRASH` / `SPAM` are refused was corrected.
+
 ## [0.12.1] - 2026-12-06
 
 ### Fixed

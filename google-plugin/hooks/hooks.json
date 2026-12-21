@@ -1,5 +1,5 @@
 {
-  "description": "Google hooks: a permissionDecision 'ask' gate on every tool in the confirm class of data/tools.json (calendar create/update/delete/respond, which email other people; Gmail trash and spam; Drive create, copy and revision upload; and, with the REST fallback on, sending a draft and Drive trash, move, share and unshare). The hook is a fixed printf with no script, so there is nothing that can fail open. A test keeps this matcher in step with data/tools.json. Hosts other than Claude Code read the confirm class from data/tools.json and gate it themselves.",
+  "description": "Google hooks: hooks/confirm_note.py describes every tool in the confirm class of data/tools.json (calendar create/update/delete/respond, which email other people; Gmail trash and spam; Drive create, copy and revision upload; and, with the REST fallback on, sending a draft, permanent deletes, Gmail forwarding, auto-reply and send-as settings, and Drive trash, move, share and unshare). Default guard_mode advise: the description is added as context and the call goes ahead; ask, deny and off are the user's opt-ins (GOOGLE_GUARD_MODE beats the option). Fails open: if the script or Python is missing, the call proceeds. A test keeps this matcher in step with data/tools.json. Hosts other than Claude Code read the confirm class from data/tools.json and decide themselves.",
   "hooks": {
     "PreToolUse": [
       {
@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"Google: this change can send mail, email other people (invitations, cancellations, replies to organisers), share or move Drive files where others see them, or trash mail and files. Please confirm it yourself.\"}}'",
+            "command": "s=\"${CLAUDE_PLUGIN_ROOT}/hooks/confirm_note.py\"; [ -f \"$s\" ] || exit 0; for c in python3 python py; do command -v $c >/dev/null 2>&1 || continue; [ $c = py ] && c='py -3'; $c \"$s\"; r=$?; [ $r -eq 49 ] || exit $r; done; exit 0",
             "timeout": 10
           }
         ]

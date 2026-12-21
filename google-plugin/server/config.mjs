@@ -14,6 +14,10 @@ const pick = (env, ...names) => {
   return "";
 };
 const bool = (v) => /^(1|true|yes|on)$/i.test(String(v ?? "").trim());
+const MODE_ALIASES = { advisory: "advise", warn: "advise", note: "advise", confirm: "ask", prompt: "ask", block: "deny", enforce: "deny",
+  0: "off", false: "off", no: "off", none: "off", disabled: "off" };
+/** A guard mode (advise, ask, deny, off) as hooklib.norm_mode reads it, or null when the value names none. */
+export const guardMode = (v) => { const t = String(v ?? "").trim().toLowerCase(); const m = MODE_ALIASES[t] ?? t; return ["advise", "ask", "deny", "off"].includes(m) ? m : null; };
 const list = (v) => [...new Set(String(v ?? "").split(/[,\s]+/).map((x) => x.trim()).filter(Boolean))];
 
 /** Google's Workspace MCP servers (Streamable HTTP). */
@@ -115,6 +119,9 @@ export function resolveConfig(env = process.env) {
     // forward (default): pass Google's confirmation form to the MCP client if it supports forms, else CONFIRMATION_NEEDED.
     // error: never forward; always CONFIRMATION_NEEDED (the human uses `cli.mjs grant`).
     confirmMode: /^error$/i.test(pick(env, "GOOGLE_PLUGIN_CONFIRM_MODE", "GOOGLE_CONFIRM_MODE")) ? "error" : "forward",
+    // How the Claude Code hook treats confirm-class tools, for status only (hooks/confirm_note.py decides, with the
+    // same lookup): GOOGLE_GUARD_MODE, then the plugin option guard_mode, then "advise". Not Google's own forms.
+    guardMode: guardMode(env["GOOGLE_GUARD_MODE"]) ?? guardMode(env["GOOGLE_PLUGIN_GUARD_MODE"]) ?? "advise",
     // How long a forwarded confirmation form may wait for the human.
     confirmTimeoutMs: Number(pick(env, "GOOGLE_CONFIRM_TIMEOUT_MS")) || 600_000,
     // Result size caps (characters): any one string, and the whole result.

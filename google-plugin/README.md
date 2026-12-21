@@ -33,6 +33,7 @@ plugin's own identity tools.
 | (none) | `GOOGLE_PLUGIN_HOME` | Where the sign-in is kept (`token-cache.json`). Default: `~/.google-plugin`. |
 | (none) | `GOOGLE_TIMEOUT_MS` | Timeout for each call to Google. Default: 30000. |
 | (none) | `GOOGLE_TOOLS_ALLOW` / `GOOGLE_TOOLS_DENY` | Comma-separated tool names. Allow empty = every classified tool; deny wins and applies to every tool, the sign-in tools included. The allow list does not drop the sign-in tools. |
+| Guard mode (`guard_mode`) | `GOOGLE_GUARD_MODE` (beats the option) | How the Claude Code hook treats the confirm-class tools: `advise` (default: a note to the agent, the call goes ahead), `ask` (Claude Code prompts you first), `deny` (refused), `off` (silent). An unknown value means `advise`. Separate from Google's own confirmation forms. |
 | (none) | `GOOGLE_CONFIRM_MODE` | `forward` (default): pass Google's confirmation form to the MCP client if it supports forms, else fail with `CONFIRMATION_NEEDED`. `error`: never forward. |
 | (none) | `GOOGLE_CONFIRM_TIMEOUT_MS` | How long a forwarded form may wait for the human. Default: 600000. |
 | Identities file (optional) | `GOOGLE_IDENTITIES_FILE` | Path to the identities JSON (below). `GOOGLE_IDENTITIES` can hold the JSON itself instead. |
@@ -90,7 +91,7 @@ exposed, with the input schema recorded in `data/google_mcp_snapshot.json`.
 | calendar | `calendar_list_calendars`, `calendar_list_events`, `calendar_get_event`, `calendar_search_events`, `calendar_suggest_time` |
 | drive | `drive_search_files`, `drive_list_recent_files`, `drive_get_file_metadata`, `drive_get_file_permissions`, `drive_read_file_content`, `drive_download_file_content` |
 
-| Module | Write tools (removed in read-only mode) | Confirm tools (ask the human first; removed in read-only mode) |
+| Module | Write tools (removed in read-only mode) | Confirm tools (the hook adds a note; removed in read-only mode) |
 |---|---|---|
 | gmail | `gmail_create_draft`, `gmail_create_label`, `gmail_label_thread`, `gmail_unlabel_thread`, `gmail_label_message`, `gmail_unlabel_message`, `gmail_update_message_labels`, `gmail_untrash_thread`, `gmail_untrash_message`, `gmail_unmark_thread_spam`, `gmail_unmark_message_spam` | `gmail_trash_thread`, `gmail_trash_message`, `gmail_apply_sensitive_thread_label`, `gmail_apply_sensitive_message_label`, `gmail_mark_thread_spam`, `gmail_mark_message_spam` |
 | calendar | (none) | `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`, `calendar_respond_to_event` |
@@ -98,10 +99,11 @@ exposed, with the input schema recorded in `data/google_mcp_snapshot.json`.
 
 **Confirm class.** Every calendar change is confirm as a whole tool, because each can email other people (invitations,
 cancellations, replies to the organiser), and once the human has told Google "Always allow", Google no longer asks. In
-Claude Code, `hooks/hooks.json` makes Claude Code ask before any confirm tool runs. Drive create and copy are confirm too: a file created in, or copied
+Claude Code, `hooks/confirm_note.py` describes every confirm tool to the agent and lets the call go ahead (`guard_mode`
+advise, the default); it never blocks unless you set `guard_mode` to `ask` or `deny`, and if the script or Python is
+missing the call proceeds (it fails open). Drive create and copy are confirm too: a file created in, or copied
 into, a shared folder is visible to everyone who can open it (a copy without parentId lands next to the original). Other hosts read the confirm list
-from `data/tools.json` and gate it themselves. The write-class label tools refuse to add `TRASH` or `SPAM`
-(`NEEDS_CONFIRM_TOOL`), so that gate cannot be bypassed.
+from `data/tools.json` and decide themselves. The write-class label tools pass `TRASH` or `SPAM` to Google as given.
 
 **Not offered.** Google's servers have no tool to send mail, edit or delete a draft, share, move or trash a Drive file,
 or delete anything permanently, and the plugin adds no fallback: mail is sent by the human from Gmail. Drafts take
@@ -191,7 +193,7 @@ are:
 - `NETWORK_ERROR`, `TIMEOUT`
 
 **Bridge error codes.** `CONFIRMATION_NEEDED` (the human runs `grant`), `CONFIRMATION_NOT_ANSWERED`,
-`INVALID_CONFIRMATION_ANSWER`, `UNSUPPORTED_CONFIRMATION`, `CONFIRMATION_UNSUPPORTED` (Google refuses without offering a form; `grant` cannot help), `CONFIRMATION_LOOP`, `CONFIG_INVALID` (identities), `NEEDS_CONFIRM_TOOL`, `HEADERS_TOO_LARGE`, `INVALID_ARGUMENT`, `GOOGLE_FORBIDDEN` (API/MCP API not
+`INVALID_CONFIRMATION_ANSWER`, `UNSUPPORTED_CONFIRMATION`, `CONFIRMATION_UNSUPPORTED` (Google refuses without offering a form; `grant` cannot help), `CONFIRMATION_LOOP`, `CONFIG_INVALID` (identities), `HEADERS_TOO_LARGE`, `INVALID_ARGUMENT`, `GOOGLE_FORBIDDEN` (API/MCP API not
 enabled, or the client not marked for AI agents), `RATE_LIMITED`, `GOOGLE_UNAVAILABLE`, `GOOGLE_ERROR`, `TOOL_ERROR`
 (Google's own tool error), `UNKNOWN_TOOL`.
 
@@ -275,11 +277,13 @@ With `GOOGLE_REST_FALLBACK=1`: trash / untrash (message, thread), label changes 
 star, important, spam), batch modify and batch trash (up to 1000 ids), label create / update / delete. Add
 `GOOGLE_GMAIL_SETTINGS=1` for filters, auto-reply, auto-forwarding, forwarding addresses, IMAP, POP, language and
 send-as; add `GOOGLE_FULL_MAILBOX=1` for permanent delete (message, thread, batch) and emptying Trash or Spam. Confirm
-class (the hook asks): permanent deletes, empty Trash / Spam, filters that forward or trash, auto-forwarding, forwarding
-addresses, send-as create / delete, send-as reply-to / SMTP changes, and turning the auto-reply on. Each tool fails with `SCOPE_MISSING` when the sign-in lacks its scope.
+class (the hook describes them): permanent deletes, empty Trash / Spam, filters that forward or trash, auto-forwarding, forwarding
+addresses, send-as create / delete, send-as reply-to / SMTP changes, and turning the auto-reply on. The write-class
+`gmail_rest_create_filter`, `gmail_rest_update_vacation` and `gmail_rest_update_send_as` accept those changes too and
+return a `warning` when they forward, trash, turn the auto-reply on or reroute mail. Each tool fails with `SCOPE_MISSING` when the sign-in lacks its scope.
 
 These give an agent that reads untrusted mail the means to forward all future mail elsewhere and delete permanently, with
-no question from Google. Turn them on only with an approval step for the confirm-class tools you trust the host to gate.
+no question from Google. In Claude Code, set `guard_mode` to `ask` if you want a prompt before each confirm-class call.
 
 ## Google Photos (opt-in)
 
@@ -305,7 +309,7 @@ python scripts/build_agent_plugin.py --out <dir>
 
 builds a host-neutral Agent Plugins package: `plugin.json`, `mcp.json` (starts `node ${PLUGIN_ROOT}/server/index.mjs`),
 one bot-facing skill, `data/tools.json`, the tool snapshot, the setup guide and the server. It has no Claude Code hook:
-the host must gate the `confirm` class itself. It does not force read-only mode (that would need a new sign-in); use
+the host decides how to treat the `confirm` class. It does not force read-only mode (that would need a new sign-in); use
 `GOOGLE_TOOLS_DENY` / `GOOGLE_TOOLS_ALLOW` to narrow the tools. The package's own README lists the environment variables.
 
 ## Tests

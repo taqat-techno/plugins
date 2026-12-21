@@ -247,3 +247,12 @@ test("the REST client itself refuses Photos calls when GOOGLE_PHOTOS is off, and
   assert.deepEqual(await createRest(on.ctx).call("photos", "GET", "albums"), { albums: [] });
   await assert.rejects(createRest(on.ctx).call("gmail", "GET", "labels"), { code: "REST_DISABLED" }, "Photos does not open the Workspace REST tools");
 });
+
+test("0.13.0: guard mode for status: GOOGLE_GUARD_MODE, then the plugin option, then advise; an unknown value is never stricter", () => {
+  const mode = (env) => resolveConfig({ GOOGLE_PLUGIN_HOME: "x", ...env }).guardMode;
+  assert.equal(mode({}), "advise");
+  assert.equal(mode({ GOOGLE_PLUGIN_GUARD_MODE: "ask" }), "ask");
+  assert.equal(mode({ GOOGLE_PLUGIN_GUARD_MODE: "ask", GOOGLE_GUARD_MODE: "off" }), "off");
+  assert.equal(mode({ GOOGLE_PLUGIN_GUARD_MODE: "${user_config.guard_mode}" }), "advise");
+  assert.equal(mode({ GOOGLE_GUARD_MODE: "block" }), "deny");
+});

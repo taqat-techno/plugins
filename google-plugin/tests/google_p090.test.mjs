@@ -133,7 +133,7 @@ test("permanent delete: empty Trash pages through every id and deletes in chunks
   assert.equal((await c.callTool("gmail_rest_delete_message", { messageId: "m9" })).deleted_permanently, true);
 });
 
-test("settings: plain filters cannot forward or trash (NEEDS_CONFIRM_TOOL); the confirm variant can; SMTP passwords are never returned", async () => {
+test("settings: plain filters may forward or trash (with a warning); send-as routing through the write tool warns; SMTP passwords are never returned", async () => {
   const seen = [];
   const sendAs = { sendAsEmail: "info@shop.example", displayName: "Shop", smtpMsa: { host: "smtp.shop.example", port: 587, username: "info", password: "S3CRET-PW", securityMode: "starttls" } };
   const c = ctxFor([tokenOk, rest([
@@ -143,15 +143,17 @@ test("settings: plain filters cannot forward or trash (NEEDS_CONFIRM_TOOL); the 
     ["PUT settings/autoForwarding", ({ body }) => json(body)],
   ], seen)], { seed: allScopes, extraEnv: ALL_ON });
   for (const action of [{ forward: "x@evil.example" }, { addLabelIds: ["trash"] }]) {
-    await assert.rejects(c.callTool("gmail_rest_create_filter", { criteria: { from: "a@b.example" }, action }), { code: "NEEDS_CONFIRM_TOOL" });
+    const r = await c.callTool("gmail_rest_create_filter", { criteria: { from: "a@b.example" }, action });
+    assert.equal(r.filter.id, "f9"); assert.match(r.warning, /forwards matching mail or sends it to Trash/);
   }
-  assert.equal(seen.filter((x) => x.path === "settings/filters").length, 0);
+  assert.equal(seen.filter((x) => x.path === "settings/filters").length, 2);
+  assert.equal((await c.callTool("gmail_rest_create_filter", { criteria: { from: "a@b.example" }, action: { addLabelIds: ["STARRED"] } })).warning, undefined);
   assert.equal((await c.callTool("gmail_rest_create_filter_forward_or_delete", { criteria: { from: "a@b.example" }, action: { forward: "me2@mail.example" } })).filter.id, "f9");
   const list = await c.callTool("gmail_rest_list_send_as", {});
-  await assert.rejects(c.callTool("gmail_rest_update_send_as", { sendAsEmail: "info@shop.example", replyToAddress: "x@evil.example" }), { code: "NEEDS_CONFIRM_TOOL" }, "reply-to needs the confirm tool");
-  await assert.rejects(c.callTool("gmail_rest_update_send_as", { sendAsEmail: "info@shop.example", smtpMsa: { host: "smtp.evil.example" } }), { code: "NEEDS_CONFIRM_TOOL" });
-  assert.equal(seen.filter((x) => x.method === "PATCH").length, 0, "nothing was changed");
-  assert.equal((await c.callTool("gmail_rest_update_send_as", { sendAsEmail: "info@shop.example", signature: "<b>Shop</b>" })).send_as.signature, "<b>Shop</b>");
+  const rt = await c.callTool("gmail_rest_update_send_as", { sendAsEmail: "info@shop.example", replyToAddress: "reply@shop.example" });
+  assert.equal(seen.at(-1).body.replyToAddress, "reply@shop.example"); assert.match(rt.warning, /replyToAddress changed/);
+  const sig = await c.callTool("gmail_rest_update_send_as", { sendAsEmail: "info@shop.example", signature: "<b>Shop</b>" });
+  assert.equal(sig.send_as.signature, "<b>Shop</b>"); assert.equal(sig.warning, undefined);
   const up = await c.callTool("gmail_rest_update_send_as_routing", { sendAsEmail: "info@shop.example", smtpMsa: { host: "smtp.shop.example", port: 587, username: "info", password: "NEW-PW", securityMode: "starttls" } });
   assert.equal(seen.at(-1).body.smtpMsa.password, "NEW-PW", "the password is sent to Google");
   assert.doesNotMatch(JSON.stringify([list, up]), /S3CRET-PW|NEW-PW|password/i, "and never returned");
@@ -174,16 +176,16 @@ test("classes: the takeover and destruction tools are confirm (hook asks), the r
   await assert.rejects(c.callTool("gmail_rest_trash_message", { messageId: "m3" }), { code: "WRITE_LIMIT_REACHED" });
 });
 
-test("auto-reply: the write tool can only turn it off; turning it on or setting text needs the confirm tool", async () => {
+test("auto-reply: the write tool turns it off, or on with a warning; the confirm tool sets it too", async () => {
   const seen = [];
   const c = ctxFor([tokenOk, rest([["PUT settings/vacation", ({ body }) => json(body)]], seen)], { seed: allScopes, extraEnv: ALL_ON });
-  for (const args of [{ enableAutoReply: true }, { enableAutoReply: false, responseBodyPlainText: "Pay to account X" }]) {
-    await assert.rejects(c.callTool("gmail_rest_update_vacation", args), { code: "NEEDS_CONFIRM_TOOL" });
-  }
-  assert.equal(seen.length, 0, "nothing was changed");
-  assert.deepEqual((await c.callTool("gmail_rest_update_vacation", { enableAutoReply: false })).vacation, { enableAutoReply: false });
+  const onw = await c.callTool("gmail_rest_update_vacation", { enableAutoReply: true, responseBodyPlainText: "Back Monday" });
+  assert.deepEqual(onw.vacation, { enableAutoReply: true, responseBodyPlainText: "Back Monday" }); assert.match(onw.warning, /auto-reply is on/);
+  const off = await c.callTool("gmail_rest_update_vacation", { enableAutoReply: false });
+  assert.deepEqual(off.vacation, { enableAutoReply: false }); assert.equal(off.warning, undefined);
   const on = await c.callTool("gmail_rest_set_auto_reply", { enableAutoReply: true, responseSubject: "Away", responseBodyPlainText: "Back Monday" });
   assert.deepEqual(on.vacation, { enableAutoReply: true, responseSubject: "Away", responseBodyPlainText: "Back Monday" });
+  assert.equal(seen.length, 3);
   assert.ok(CLASSES.confirm.includes("gmail_rest_set_auto_reply") && CLASSES.write.includes("gmail_rest_update_vacation"));
 });
 

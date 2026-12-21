@@ -305,7 +305,7 @@ export function createAuth(cfg, { fetch: fetchImpl = globalThis.fetch, open = op
    *  real proof the sign-in still works (a cached file says nothing about whether Google still honours it). */
   async function status({ verify: doVerify = true } = {}) {
     /** @type {any} */
-    const out = { configured: false, signed_in: false, account: null, read_only: cfg.readOnly, modules_enabled: cfg.modules, scopes_requested: scope.split(" ") };
+    const out = { configured: false, signed_in: false, account: null, read_only: cfg.readOnly, guard_mode: cfg.guardMode, modules_enabled: cfg.modules, scopes_requested: scope.split(" ") };
     let client = null;
     try { client = loadClient(); out.configured = true; out.client_id = client.id; }
     catch (e) { out.client_error = { code: e.code, message: e.message }; out.hint = e.hint ?? e.message; }

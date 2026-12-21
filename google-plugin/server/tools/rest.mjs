@@ -18,10 +18,9 @@ import { guestGuard } from "../guards.mjs";
 import { fetchSignatureImages, signatureImageUrls } from "../sigimages.mjs";
 import { addresses } from "../identity.mjs";
 import { decodeHeader } from "../identity.mjs";
-import { guardArgs } from "./bridge.mjs";
 import { GoogleError } from "../util.mjs";
 
-const ASK = "Ask the human first and wait for a clear yes (class confirm).";
+const ASK = "Class confirm: it reaches other people or is hard to undo; do it when the user asked, then report what changed.";
 const REST_NOTE = "Uses Google's REST API (GOOGLE_REST_FALLBACK) because Google's MCP server has no such tool.";
 const MAX_FORWARD_BYTES = 25 * 1024 * 1024;
 /** The format a Google-native file is exported in when the caller names none. */
@@ -185,7 +184,7 @@ export const tools = [
   },
   {
     name: "gmail_rest_send_draft", kind: "confirm", module: "gmail", rest: true,
-    description: `Send a Gmail draft exactly as previewed. First call gmail_rest_preview_draft, show the human everything it returns, and pass its digest here. The plugin re-reads the draft, checks the digest, the blockers and that From is a verified send-as address, then sends those same checked bytes as a new message in the draft's thread, deletes the draft, and for up to GOOGLE_BOUNCE_CHECK_SECONDS (default 10) looks for a bounce: delivery_failed true with bounce_reason when one is found (for example a broken "Send mail as" SMTP login), false with "no bounce seen within N s" otherwise (never a proof of delivery). A draft changed since the preview is refused (DRAFT_CHANGED); repeated address headers (MULTIPLE_HEADERS) or a body too long to preview in full (PREVIEW_INCOMPLETE) are refused too; IDENTITY_NOT_VERIFIED for an unverified From. Sending cannot be undone. ${ASK} ${REST_NOTE}`,
+    description: `Send a Gmail draft exactly as previewed. First call gmail_rest_preview_draft (a dry run) and pass its digest here. The plugin re-reads the draft, checks the digest, the blockers and that From is a verified send-as address, then sends those same checked bytes as a new message in the draft's thread, deletes the draft, and for up to GOOGLE_BOUNCE_CHECK_SECONDS (default 10) looks for a bounce: delivery_failed true with bounce_reason when one is found (for example a broken "Send mail as" SMTP login), false with "no bounce seen within N s" otherwise (never a proof of delivery). A draft changed since the preview is refused (DRAFT_CHANGED); repeated address headers (MULTIPLE_HEADERS) or a body too long to preview in full (PREVIEW_INCOMPLETE) are refused too; IDENTITY_NOT_VERIFIED for an unverified From. ${ASK} ${REST_NOTE}`,
     inputSchema: { type: "object", required: ["draftId", "digest"], properties: {
       draftId: { type: "string", description: "The draft to send." },
       digest: { type: "string", description: "The digest gmail_rest_preview_draft returned for this draft." },
@@ -198,7 +197,7 @@ export const tools = [
       const { d, raw, h, digest, blockers } = await readDraft(rest, draftId);
       if (digest !== want) {
         throw new GoogleError("DRAFT_CHANGED", "The draft is not the one that was previewed (or no preview digest matches). Nothing was sent.", {
-          hint: "Call gmail_rest_preview_draft again, show the human the current draft, and ask again before sending.",
+          hint: "Call gmail_rest_preview_draft again; if the draft is still what the user asked to send, send it with the new digest, otherwise tell the user what changed.",
         });
       }
       if (blockers.length) throw new GoogleError(blockers[0].code, `This draft cannot be sent by this tool: ${blockers.map((b) => b.detail).join("; ")}. Nothing was sent.`, { hint: "The human can send it from Gmail, or the draft can be rewritten (gmail_rest_update_draft) and previewed again." });
@@ -389,7 +388,7 @@ export const tools = [
   // -------------------------------------------------------------------------------------------- Calendar
   {
     name: "calendar_rest_delete_event", kind: "confirm", module: "calendar", rest: true, ownLimit: true,
-    description: `Delete a Google Calendar event (eventId; calendarId default primary). An instance id of a recurring event deletes that one occurrence; the series id deletes the whole series (the result says which). sendUpdates: none (default: attendees are NOT told and the event disappears from their calendars), externalOnly, or all (they get a cancellation email). The event is looked up first so the result can name it; with GOOGLE_REFUSE_GUEST_EVENTS=1 an event with other attendees or another organiser is refused (GUESTS_NEED_APPROVAL), and a failed lookup refuses. Counts toward the hourly write limit. Unlike calendar_delete_event, Google does not ask the human first. ${ASK} Name the event and when it is. ${REST_NOTE}`,
+    description: `Delete a Google Calendar event (eventId; calendarId default primary). An instance id of a recurring event deletes that one occurrence; the series id deletes the whole series (the result says which). sendUpdates: none (default: attendees are NOT told and the event disappears from their calendars), externalOnly, or all (they get a cancellation email). The event is looked up first so the result can name it; with GOOGLE_REFUSE_GUEST_EVENTS=1 an event with other attendees or another organiser is refused (GUESTS_NEED_APPROVAL), and a failed lookup refuses. Counts toward the hourly write limit. Unlike calendar_delete_event, Google shows no confirmation form. ${ASK} Name the event and when it is. ${REST_NOTE}`,
     inputSchema: { type: "object", required: ["eventId"], properties: {
       eventId: { type: "string" }, calendarId: { type: "string", description: "Default: primary." },
       sendUpdates: { type: "string", enum: ["none", "externalOnly", "all"], description: "Who is emailed about the deletion. Default none." },
@@ -568,5 +567,5 @@ export const tools = [
 for (const t of tools) {
   t.confirm = t.kind === "confirm";
   const run = t.handler;
-  t.handler = async (args, ctx, session) => { guardArgs(t.name, args); if (!t.ownLimit) ctx.limiter?.check(t.name, ctx.cfg.writeLimitPerHour); return run(args ?? {}, ctx, session); };
+  t.handler = async (args, ctx, session) => { if (!t.ownLimit) ctx.limiter?.check(t.name, ctx.cfg.writeLimitPerHour); return run(args ?? {}, ctx, session); };
 }

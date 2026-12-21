@@ -196,28 +196,8 @@ export async function callGoogle(def, args, ctx, session = {}) {
   throw new GoogleError("CONFIRMATION_LOOP", `Google kept asking for confirmation for ${def.name}; stopped after 4 rounds.`);
 }
 
-// Write-class label tools must not do what the confirm-class tools exist for: putting mail in Trash or Spam through a
-// plain "add label" call would bypass the human's confirmation. (Whether Google itself accepts these system labels there
-// is not relied on.)
-const SENSITIVE_LABELS = new Set(["TRASH", "SPAM"]);
-const LABEL_ARGS = { gmail_label_thread: "labelIds", gmail_label_message: "labelIds", gmail_update_message_labels: "addLabelIds" };
-
-/** Refuses arguments that would turn a write-class call into a confirm-class effect. */
-export function guardArgs(name, args) {
-  const key = LABEL_ARGS[name];
-  if (!key) return;
-  const bad = (Array.isArray(args?.[key]) ? args[key] : []).filter((l) => SENSITIVE_LABELS.has(String(l).trim().toUpperCase()));
-  if (bad.length) {
-    const thread = name.includes("thread");
-    throw new GoogleError("NEEDS_CONFIRM_TOOL", `${name} does not put mail in Trash or Spam; nothing was changed.`, {
-      hint: `Use ${thread ? "gmail_trash_thread or gmail_mark_thread_spam" : "gmail_trash_message or gmail_mark_message_spam"}, which ask the human first.`,
-    });
-  }
-}
-
 /** Runs one bridged tool: Google's result, marked untrusted and size-capped. */
 export async function runBridged(def, args, ctx, session = {}) {
-  guardArgs(def.name, args);
   await guestGuard(def.name, args, ctx, (q) => readEvent(q, ctx, session));
   ctx.limiter?.check(def.name, ctx.cfg.writeLimitPerHour);
   const r = await callGoogle(def, args, ctx, session);

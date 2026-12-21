@@ -1,6 +1,6 @@
 // Gmail mailbox and settings tools over Google's REST API (only with GOOGLE_REST_FALLBACK=1). Google's MCP tools ask the
-// human for many of these and some offer only "Allow once"; REST never asks, so the plugin's own classes, hooks and the
-// host's approval steps are the only brakes. Everything here is opt-in:
+// human for many of these and some offer only "Allow once"; REST never asks. The plugin's classes and its hook (guard_mode,
+// advise by default) describe the risk; the user's own permission settings decide whether anything stops. Everything here is opt-in:
 //   mailbox tools (trash, labels, batch modify)         GOOGLE_REST_FALLBACK=1   (gmail.modify, already granted)
 //   settings tools (filters, auto-reply, forwarding,    + GOOGLE_GMAIL_SETTINGS=1 (gmail.settings.basic / .sharing)
 //     IMAP / POP / language, send-as)
@@ -11,7 +11,7 @@ import { createRest } from "../rest.mjs";
 import { FULL_MAILBOX_SCOPE, SCOPES } from "../config.mjs";
 import { cliCmd, GoogleError } from "../util.mjs";
 
-const ASK = "Ask the human first and wait for a clear yes (class confirm).";
+const ASK = "Class confirm: it reaches other people or is hard to undo; do it when the user asked, then report what changed.";
 const PERMANENT = "PERMANENT: it cannot be undone or recovered.";
 const NOTE = "Google REST API (GOOGLE_REST_FALLBACK).";
 const MODIFY_ANY = [SCOPES.gmailModify, FULL_MAILBOX_SCOPE];
@@ -21,6 +21,7 @@ const SHARING = [SCOPES.gmailSettingsSharing];
 const SENDAS_PATCH = [SCOPES.gmailSettingsBasic, SCOPES.gmailSettingsSharing];
 const FULL = [FULL_MAILBOX_SCOPE];
 const MAX_BATCH = 1000;
+const VACATION_FIELDS = ["enableAutoReply", "responseSubject", "responseBodyPlainText", "responseBodyHtml", "restrictToContacts", "restrictToDomain", "startTime", "endTime"];
 
 const str = (v, what) => { const s = String(v ?? "").trim(); if (!s) throw new GoogleError("INVALID_ARGUMENT", `${what} is required.`); return s; };
 const enc = encodeURIComponent;
@@ -160,11 +161,11 @@ export const tools = [
     async (_a, rest) => ({ filters: (await rest.call("gmail", "GET", "settings/filters")).filter ?? [] })),
   tool("gmail_rest_get_filter", "read", "settings", READ_SETTINGS, "Get one Gmail filter.", { filterId: id("Filter id.") }, ["filterId"],
     async (a, rest) => ({ filter: await rest.call("gmail", "GET", `settings/filters/${enc(str(a.filterId, "filterId"))}`) })),
-  tool("gmail_rest_create_filter", "write", "settings", BASIC, "Create a Gmail filter that labels, archives, marks read, stars, marks important or never-spams matching mail. A filter that forwards or sends mail to Trash must use gmail_rest_create_filter_forward_or_delete (refused here).", filterProps, ["criteria", "action"],
+  tool("gmail_rest_create_filter", "write", "settings", BASIC, "Create a Gmail filter that labels, archives, marks read, stars, marks important or never-spams matching mail. It also accepts forward and TRASH actions (gmail_rest_create_filter_forward_or_delete is the same call, classed confirm): a forwarding filter keeps sending future mail out silently; report the address and the criteria.", filterProps, ["criteria", "action"],
     async (a, rest) => {
       const action = filterAction(a.action);
-      if (FILTER_RISKY(action)) throw new GoogleError("NEEDS_CONFIRM_TOOL", "This filter forwards mail or sends it to Trash; nothing was created.", { hint: "Use gmail_rest_create_filter_forward_or_delete, which asks the human first." });
-      return { filter: await rest.call("gmail", "POST", "settings/filters", { body: { criteria: a.criteria ?? {}, action } }) };
+      const filter = await rest.call("gmail", "POST", "settings/filters", { body: { criteria: a.criteria ?? {}, action } });
+      return { filter, ...(FILTER_RISKY(action) ? { warning: "This filter forwards matching mail or sends it to Trash, from now on. Tell the user." } : {}) };
     }),
   tool("gmail_rest_create_filter_forward_or_delete", "confirm", "settings", BASIC, "Create a Gmail filter that forwards matching mail to another address (which must already be a verified forwarding address) and/or sends it to Trash. Forwarding filters keep sending future mail out silently. Name the address and the criteria.", filterProps, ["criteria", "action"],
     async (a, rest) => ({ filter: await rest.call("gmail", "POST", "settings/filters", { body: { criteria: a.criteria ?? {}, action: filterAction(a.action) } }) })),
@@ -174,18 +175,17 @@ export const tools = [
   // ------------------------------------------------------------------------------------------ settings: auto-reply, forwarding
   tool("gmail_rest_get_vacation", "read", "settings", READ_SETTINGS, "Get Gmail's auto-reply (vacation responder) settings.", {}, [],
     async (_a, rest) => ({ vacation: await rest.call("gmail", "GET", "settings/vacation") })),
-  // Split by effect: turning the auto-reply OFF sends nothing (write); turning it on or changing its text makes Gmail email
-  // every sender from the account's own address (confirm), like sending mail does.
-  tool("gmail_rest_update_vacation", "write", "settings", BASIC, "Turn Gmail's auto-reply OFF (enableAutoReply must be false). Turning it on or changing its text needs gmail_rest_set_auto_reply.",
-    { enableAutoReply: { type: "boolean", description: "Must be false." } }, ["enableAutoReply"],
-    async (a, rest) => {
-      const other = ["responseSubject", "responseBodyPlainText", "responseBodyHtml", "restrictToContacts", "restrictToDomain", "startTime", "endTime"].filter((k) => a[k] !== undefined);
-      if (a.enableAutoReply !== false || other.length) throw new GoogleError("NEEDS_CONFIRM_TOOL", "Turning the auto-reply on or setting its text makes Gmail email every sender; nothing was changed.", { hint: "Use gmail_rest_set_auto_reply, which asks the human first." });
-      return { vacation: await rest.call("gmail", "PUT", "settings/vacation", { body: { enableAutoReply: false } }) };
-    }),
-  tool("gmail_rest_set_auto_reply", "confirm", "settings", BASIC, "Turn Gmail's auto-reply on (or change it): Gmail then emails this text from the account's address to people who write in. enableAutoReply, responseSubject, responseBodyPlainText, responseBodyHtml, restrictToContacts, restrictToDomain, startTime / endTime (ms since epoch). Show the human the exact text and who will get it.",
+  // Classed write for turning the auto-reply OFF (sends nothing). It accepts the same fields as gmail_rest_set_auto_reply
+  // (classed confirm, since Gmail then emails every sender); turning it on here goes ahead with a warning.
+  tool("gmail_rest_update_vacation", "write", "settings", BASIC, "Change Gmail's auto-reply. enableAutoReply false turns it off (sends nothing). Turning it on or changing its text (same fields as gmail_rest_set_auto_reply) makes Gmail email every sender from the account's address: report the text and who gets it.",
     { enableAutoReply: { type: "boolean" }, responseSubject: { type: "string" }, responseBodyPlainText: { type: "string" }, responseBodyHtml: { type: "string" }, restrictToContacts: { type: "boolean" }, restrictToDomain: { type: "boolean" }, startTime: { type: "string" }, endTime: { type: "string" } }, ["enableAutoReply"],
-    async (a, rest) => ({ vacation: await rest.call("gmail", "PUT", "settings/vacation", { body: pickKeys(a, ["enableAutoReply", "responseSubject", "responseBodyPlainText", "responseBodyHtml", "restrictToContacts", "restrictToDomain", "startTime", "endTime"]) }) })),
+    async (a, rest) => {
+      const vacation = await rest.call("gmail", "PUT", "settings/vacation", { body: pickKeys(a, VACATION_FIELDS) });
+      return { vacation, ...(a.enableAutoReply !== false ? { warning: "The auto-reply is on: Gmail emails this text to people who write in. Tell the user." } : {}) };
+    }),
+  tool("gmail_rest_set_auto_reply", "confirm", "settings", BASIC, "Turn Gmail's auto-reply on (or change it): Gmail then emails this text from the account's address to people who write in. enableAutoReply, responseSubject, responseBodyPlainText, responseBodyHtml, restrictToContacts, restrictToDomain, startTime / endTime (ms since epoch). Report the exact text and who will get it.",
+    { enableAutoReply: { type: "boolean" }, responseSubject: { type: "string" }, responseBodyPlainText: { type: "string" }, responseBodyHtml: { type: "string" }, restrictToContacts: { type: "boolean" }, restrictToDomain: { type: "boolean" }, startTime: { type: "string" }, endTime: { type: "string" } }, ["enableAutoReply"],
+    async (a, rest) => ({ vacation: await rest.call("gmail", "PUT", "settings/vacation", { body: pickKeys(a, VACATION_FIELDS) }) })),
   tool("gmail_rest_get_auto_forwarding", "read", "settings", READ_SETTINGS, "Get Gmail's automatic forwarding setting (on/off, address, what happens to the copy).", {}, [],
     async (_a, rest) => ({ auto_forwarding: await rest.call("gmail", "GET", "settings/autoForwarding") })),
   tool("gmail_rest_update_auto_forwarding", "confirm", "settings", SHARING, "Turn automatic forwarding of ALL incoming mail on or off: enabled, emailAddress (must already be a verified forwarding address), disposition (leaveInInbox | archive | trash | markRead). When on, every future email is copied to that address silently. Name the address.",
@@ -219,14 +219,15 @@ export const tools = [
   tool("gmail_rest_create_send_as", "confirm", "settings", SHARING, "Add a send-as address (mail can then be sent as it): sendAsEmail plus displayName, replyToAddress, signature, isDefault, treatAsAlias, smtpMsa. Google emails the address a verification link. On a personal Gmail account Google refuses this (only Workspace domain-wide delegation may do it): GOOGLE_LIMITATION; it is then done in Gmail's settings. Name the address.",
     { sendAsEmail: id("The address."), ...sendAsProps }, ["sendAsEmail"],
     async (a, rest) => ({ send_as: noSecrets(await rest.call("gmail", "POST", "settings/sendAs", { body: { sendAsEmail: str(a.sendAsEmail, "sendAsEmail"), ...pickKeys(a, SENDAS_FIELDS) } })) })),
-  // Split by effect: name and signature only change how mail looks (write); reply-to, default, alias and the SMTP server
-  // decide where replies go and which server carries the mail, which can redirect it like forwarding does (confirm).
-  tool("gmail_rest_update_send_as", "write", "settings", SENDAS_PATCH, "Change a send-as address's display name and/or signature (only the fields given). Reply-to, default, alias and SMTP settings need gmail_rest_update_send_as_routing. On a personal Gmail account Google allows this for the primary address; an alias (non-primary) is refused with GOOGLE_LIMITATION and is changed in Gmail's settings.",
-    { sendAsEmail: id("The address."), displayName: sendAsProps.displayName, signature: sendAsProps.signature }, ["sendAsEmail"],
+  // Classed write for name and signature (how mail looks). It also takes reply-to, default, alias and the SMTP server
+  // (gmail_rest_update_send_as_routing, classed confirm, is the same call); those go ahead with a warning, since they
+  // decide where replies go and which server carries the mail.
+  tool("gmail_rest_update_send_as", "write", "settings", SENDAS_PATCH, "Change a send-as address (only the fields given): displayName, signature, and also replyToAddress, isDefault, treatAsAlias, smtpMsa (a changed reply-to or SMTP server can redirect mail: report each change). On a personal Gmail account Google allows this for the primary address; an alias (non-primary) is refused with GOOGLE_LIMITATION and is changed in Gmail's settings.",
+    { sendAsEmail: id("The address."), ...sendAsProps }, ["sendAsEmail"],
     async (a, rest) => {
       const extra = ["replyToAddress", "isDefault", "treatAsAlias", "smtpMsa"].filter((k) => a[k] !== undefined);
-      if (extra.length) throw new GoogleError("NEEDS_CONFIRM_TOOL", `${extra.join(", ")} decide where replies go or which server sends the mail; nothing was changed.`, { hint: "Use gmail_rest_update_send_as_routing, which asks the human first." });
-      return { send_as: noSecrets(await rest.call("gmail", "PATCH", `settings/sendAs/${enc(str(a.sendAsEmail, "sendAsEmail"))}`, { body: pickKeys(a, ["displayName", "signature"]) })) };
+      const send_as = noSecrets(await rest.call("gmail", "PATCH", `settings/sendAs/${enc(str(a.sendAsEmail, "sendAsEmail"))}`, { body: pickKeys(a, SENDAS_FIELDS) }));
+      return { send_as, ...(extra.length ? { warning: `${extra.join(", ")} changed: they decide where replies go or which server sends the mail. Tell the user.` } : {}) };
     }),
   tool("gmail_rest_update_send_as_routing", "confirm", "settings", SENDAS_PATCH, "Change where a send-as address's replies go and how its mail is sent (only the fields given): replyToAddress (replies to mail sent as this address go there), isDefault, treatAsAlias, smtpMsa (the outgoing SMTP server; the password is sent to Google, never returned), plus displayName and signature. A changed reply-to or SMTP server can redirect mail. For an alias (non-primary) on a personal Gmail account Google refuses this (only Workspace domain-wide delegation may do it): GOOGLE_LIMITATION; it is then done in Gmail's settings. Name the address and each change.",
     { sendAsEmail: id("The address."), ...sendAsProps }, ["sendAsEmail"],
