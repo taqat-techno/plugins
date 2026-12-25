@@ -263,6 +263,25 @@ historical import surfaces — `odoo.fields`, `odoo.models`, `odoo.api`, and
 - `models.Constraint` / `models.UniqueIndex` / `models.Index` are exposed
   from the same `models` surface (they live in the new package).
 
+### §6 ORM — a write during a read re-runs the whole request (v19)
+
+On 19 a route marked read-only is served on a read-only cursor, and `call_kw` treats a
+model method decorated `@api.readonly` as such a route (`web` `dataset.py`,
+`_call_kw_readonly`). A write attempted there raises `ReadOnlySqlTransaction`; `http.py`
+logs a WARNING with the traceback and runs the request again on a read/write cursor.
+
+Flag code that settles state while it is being read (expiring a balance, recomputing and
+storing a total in a read path):
+
+- every such read costs two executions and one WARNING, which fails a run that gates on the
+  log;
+- if the code catches the error itself, the write is silently skipped and the screen keeps
+  showing the stale value.
+
+Compute the displayed figure without writing (the stored value minus what has lapsed) and do
+the real write in a scheduled job and at every entry point that spends or transfers. Test it
+on a read-only cursor: the shown value is right and the stored value is unchanged.
+
 ### §7 Security — `user_has_groups()` deprecation in examples
 
 The security page in v17 uses `self.user_has_groups('base.manager')` in

@@ -680,6 +680,18 @@ When callers just want a flat "parent" label, expose it as a **computed
 non-stored** field rather than a stored tree. This gives real per-level
 constraints and makes an illegal depth unrepresentable.
 
+### Never change the type of a core field from a custom module
+
+Redefining a core field with another type (a `Date` made a `Datetime`, a `Char` made a
+`Text`) holds only while the custom module loads after the module that owns the field. An
+update of the owning module alone (`-u <core module>`), or an update that stops before the
+custom module runs, puts the column back to the core type: the extra precision already
+stored is lost, and forms that send the custom type fail for the users who reach them.
+
+Keep the core field as it is. Store the extra data in a new field, copy existing values in
+a migration, and state in the delivery note that the custom module is upgraded before
+anything updates the core module on first deploy.
+
 ### A stored computed `Selection` must declare every value it writes
 
 A `fields.Selection` with a static `selection=[...]` list that is also

@@ -460,11 +460,10 @@ database.
 ### OCA `auditlog` rules shipped as module data on core models
 
 An `auditlog.rule` loaded from data patches the model's `create`/`write` as the class stands at
-that point in the load, so overrides from modules loading later in the same process are skipped
-(install-and-test runs fail, a fresh server start looks fine). Do not ship auditlog rules on core
-models other modules extend (`res.users`, `res.groups`, `res.partner`); log those changes natively
-(a chatter note in a `write` override). Suspect this when tests pass after `-u <leaf>` but fail
-after `-u` of the rule's module.
+that point in the load, so overrides from modules loading later in the same process are skipped.
+That includes an upgrade from the Apps screen on a running server, where a later module's
+`write` check stops applying until the worker restarts. Symptoms, the upgrade rule and the fix
+are in `references/auditlog-on-core-models.md`.
 
 ## Configuration
 

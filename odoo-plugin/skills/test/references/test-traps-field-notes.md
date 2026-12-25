@@ -46,6 +46,23 @@ into the database permanently. Grep the code under test (and its dependencies) f
 `cr.commit()` before trusting a run; patch the method or the commit in the test, and fix the
 module if it is yours (business methods must not commit).
 
+**An administrator pass cannot see a visitor's 500.** An administrator reads every record,
+so a website page that fails for the public user loads cleanly for admin. QWeb templates
+read with the visitor's rights while the controller often uses `sudo()`; a template that
+reads a model with no public ACL, or builds a URL through an unpublished parent record,
+fails only for visitors. Sign-off for a website, theme or portal change needs a logged-out
+pass over every page in each enabled language, and a portal-user pass where portal users
+exist. The fixture needs published records, including a published child under an
+unpublished parent: a copy with nothing published passes falsely.
+
+**Prove a form-access fix on a record that carries the related data.** A form on an empty
+draft record opens for a role that is still refused on a real one, because the refusal
+comes from another model reached through a relational field. Build the proof record through
+the real flow, and sweep each role across each way of reaching the form (direct, smart
+button, from another document) before and after the fix. When the refused field belongs to
+a confidential model, hide the field from users who cannot read it; granting read on that
+model widens who sees the data, which is the owner's decision.
+
 ## Gates
 
 **Boot gate before targeted tests.** Order the checks so each one is cheap relative to the
@@ -54,6 +71,15 @@ next: parse every changed `.py`/`.xml` (T0) → **boot gate**: `-u <all changed 
 (see the stack-doctor skill) → targeted tests (T1) → the module suites (T2) → a full
 regression with the real module set only as a release gate (T3). Never edit the tree while a
 full run is in progress: the run loads files at different times and reports a mix.
+
+**Run the gate on a Community and Enterprise pair from the same date.** Current Community
+with an older Enterprise can fail to install outright (an Enterprise view inherits a
+Community view that has since changed), and release-day sources carry bugs fixed upstream
+later, which show up as failures that are not yours. Take the Community commit that
+immediately precedes the Enterprise commit, and re-run the full suite when the pair moves.
+List skipped tests by reason on that run: a virtualenv without `websocket-client` skips
+every browser tour with "websocket-client module is not installed" and still reports 0
+failed.
 
 **Test counts differ between `-i` and `-u` for the same `--test-tags /module`.** `web`'s
 `WebSuite` and `MobileWebSuite` are `CrossModule` tests, whose module is `None` for tag

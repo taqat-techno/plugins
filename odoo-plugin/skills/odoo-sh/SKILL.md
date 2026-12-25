@@ -138,8 +138,12 @@ Odoo.sh neutralizes mail and crons, not your custom integrations.
 
 - Before any sync or outbound call on staging, read the target URL and confirm it is not
   production.
-- Put neutralization in code (a neutralize hook or a stage-only script run after each
-  build) so it cannot be forgotten.
+- Put neutralization in code so it cannot be forgotten. Odoo's neutralize step runs each
+  installed module's `data/neutralize.sql` and nothing else, so a custom integration is
+  cleared only when its own module ships that file.
+- The same holds for a production backup restored on a workstation: after the restore, list
+  the integration parameters on the template database and clear them there, before anything
+  clones it, and check that no data file re-creates them on upgrade.
 
 ## 4. HTTP 200 is not proof of a deploy
 

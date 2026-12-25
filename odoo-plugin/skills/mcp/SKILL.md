@@ -211,6 +211,13 @@ day. Data that a module re-loads on every update will overwrite what was set by 
 module update deletes records under its own xmlids that its files do not define. The
 mechanics are in the odoo-upgrade skill ("Production hand-edits to module-owned data").
 
+**Read a binary field back after writing it.** A large base64 value passed as a tool
+argument can arrive altered and still decode as a valid image, so no error is raised. Write
+the smallest file first, keep each value small (resize before sending), and after every
+write fetch the stored file over HTTP from `/web/image/...` and compare it with the local
+one before writing the next. Odoo re-encodes logos and favicons, so compare decoded pixels
+there, not checksums. A tool read truncates large binary fields and cannot be the check.
+
 **What a database shows is a fact about data, not about the system.** "There are no purchase
 orders" does not mean the purchase flow never runs through the code you are changing, and a
 count you attribute to a migration may come from a live sync. Say what you read and from

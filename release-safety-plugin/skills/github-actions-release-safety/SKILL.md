@@ -212,6 +212,7 @@ Trustworthiness ladder for a green run — each rung must hold before the next m
 | 5 | Did the test workflow finish green BEFORE the tag was pushed? | No -> the release is already building; a failing leg yields a PARTIAL release |
 | 6 | Is the workflow meant to be dispatched by hand on the default branch? | No -> no Run button, dispatch API rejects it; not a permissions bug |
 | 7 | Does any secret guard compare against a literal macro or use `-z`? | Yes -> self-matching / literal-passthrough; assert on decoded shape instead |
+| 8 | Is there a run on THIS branch's head commit? | No -> the workflow's `on:` branch filters do not name the branch (a new release or port branch, a new repository), so CI has never executed there; add the branch and see one run pass before calling it green |
 
 Ambiguity resolver — **green is evidence only when rungs 1-4 hold.** If any rung is unverified, the
 correct report is "not proven", not "passed". Fail closed.

@@ -81,3 +81,22 @@ Classify every WARNING and ERROR by owner before acting:
   version of the arch, since website arches are stored per language.
 - After migrating views across versions, scan every copied view for `t-call` targets that no longer
   exist and for `t-value` expressions that do not compile.
+
+## Before estimating a port: date the code, not the manifest
+
+A manifest version is whatever its last editor typed. Before estimating or filing a port of
+an inherited or third-party module:
+
+- **Date it from its imports.** A file that exists in only one series proves that series; a
+  dependency on a module that no longer exists in the target series rules the target out.
+- **Isolate the custom layer of a renamed vendor theme.** Rename it back in a copy, strip
+  line endings, and diff it against the vendor original. The estimate is the diff, not the
+  file count.
+- **Search for checks on the module's own name.** Vendor code can gate features on a name
+  prefix; after a rename those features are silently off. List each code path behind the
+  check and test each one.
+- **A module archive holds no website-builder state** (pages, active header and footer,
+  toggled options, menus). Ask for a database backup of the old site when the real
+  configuration matters.
+- When the vendor already sells the module for the target series, say so once before porting
+  it in-house.

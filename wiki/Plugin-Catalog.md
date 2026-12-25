@@ -8,7 +8,7 @@ Listed in marketplace order. Component counts are the real contents of each plug
 
 | # | Plugin | Version | Category | Commands | Agents | Skills | Hooks | MCP | Evals | Docs |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | **odoo** | `5.1.0` | development | 21 | 5 | 25 | 6 | yes | 31 + 26 | [[Odoo Plugin\|Odoo-Plugin]] · [README](../../odoo-plugin/README.md) |
+| 1 | **odoo** | `5.2.0` | development | 21 | 5 | 25 | 6 | yes | 31 + 26 | [[Odoo Plugin\|Odoo-Plugin]] · [README](../../odoo-plugin/README.md) |
 | 2 | **devops** | `9.0.0` | productivity | 9 | 3 | 1 | 4 | yes | 1 + 1 | [[DevOps Plugin\|DevOps-Plugin]] · [README](../../devops-plugin/README.md) |
 | 3 | **m365** | `0.15.0` | productivity | 2 | 0 | 1 | 2 | yes | n/a | [README](../../m365-plugin/README.md) |
 | 4 | **google** | `0.13.0` | productivity | 0 | 0 | 1 | 1 | yes | n/a | [README](../../google-plugin/README.md) |
@@ -21,8 +21,8 @@ Listed in marketplace order. Component counts are the real contents of each plug
 | 11 | **qa-browser** | `0.10.0` | productivity | 5 | 2 | 13 | 4 | — | 13 + 13 | [README](../../qa-browser-plugin/README.md) |
 | 12 | **docs-wiki** | `0.12.0` | productivity | 7 | 3 | 10 | 0 | — | 10 + 7 | [README](../../docs-wiki-plugin/README.md) |
 | 13 | **env-doctor** | `0.12.0` | productivity | 2 | 1 | 5 | 6 | — | 6 + 5 | [README](../../env-doctor-plugin/README.md) |
-| 14 | **agent-safety-guards** | `0.11.0` | productivity | 0 | 0 | 8 | 3 | — | 8 + 4 | [README](../../agent-safety-guards-plugin/README.md) |
-| 15 | **release-safety** | `0.7.0` | productivity | 1 | 0 | 3 | 2 | — | 4 + 3 | [README](../../release-safety-plugin/README.md) |
+| 14 | **agent-safety-guards** | `0.11.1` | productivity | 0 | 0 | 8 | 3 | — | 8 + 4 | [README](../../agent-safety-guards-plugin/README.md) |
+| 15 | **release-safety** | `0.7.1` | productivity | 1 | 0 | 3 | 2 | — | 4 + 3 | [README](../../release-safety-plugin/README.md) |
 | 16 | **django** | `0.7.0` | development | 4 | 3 | 7 | 3 | — | 7 + 8 | [README](../../django-plugin/README.md) |
 | 17 | **fastapi** | `0.7.0` | development | 4 | 3 | 8 | 3 | — | 8 + 9 | [README](../../fastapi-plugin/README.md) |
 | 18 | **git-safety** | `0.8.0` | productivity | 0 | 0 | 2 | 1 | — | 3 + 2 | [README](../../git-safety-plugin/README.md) |

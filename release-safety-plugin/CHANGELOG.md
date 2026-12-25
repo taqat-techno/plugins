@@ -2,6 +2,11 @@
 
 All notable changes to this plugin are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] - 2026-12-25
+
+### Added
+- `github-actions-release-safety`: rung 8 of the green-run ladder. A branch the workflow's `on:` filters do not name (a new release or port branch, a new repository) has never run CI; look for a run on the branch's head commit before calling it green.
+
 ## [0.7.0] - 2026-12-21
 
 ### Changed

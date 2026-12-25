@@ -2,6 +2,22 @@
 
 All notable changes to `odoo-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [5.2.0] - 2026-12-25
+
+Field lessons promoted into the skills. No command, hook or server change.
+
+### Added
+- **reviewer** (`references/v19_deltas.md`): on 19 a write attempted in a read-only request (`@api.readonly` methods through `call_kw`) logs a WARNING and re-runs the request read/write, or is silently skipped when the code catches the error; settle-on-read logic computes the shown value without writing.
+- **reviewer** (`references/orm_patterns.md`): never change the type of a core field from a custom module; an update of the owning module alone reverts the column.
+- **test** (`references/test-traps-field-notes.md`): website pages are signed off logged-out and as a portal user, not only as administrator; a form-access fix is proven on a record that carries the related data, through every entry path; the gate runs on a Community and Enterprise pair from the same date, with skipped tests listed by reason.
+- **upgrade** (`references/upgrade-failure-triage.md`): before estimating a port, date the module from its code, diff a renamed vendor theme against the original, and search for checks on the module's own name.
+- **security** (new `references/auditlog-on-core-models.md`): an in-process upgrade of a module that ships `auditlog` rules re-patches the model and skips later `write` checks until the worker restarts; upgrade from the command line and restart.
+- **mcp**: read a binary field back after writing it; a large base64 tool argument can arrive altered and still decode.
+
+### Changed
+- **odoo-sh**: the neutralize advice names the mechanism (`data/neutralize.sql` of installed modules only) and covers a production backup restored on a workstation.
+- **security** `SKILL.md`: the auditlog section is a pointer to its reference file.
+
 ## [5.1.0] - 2026-12-21
 
 The `odoo` MCP server no longer hangs: every call ends, and calls run in parallel (#30).

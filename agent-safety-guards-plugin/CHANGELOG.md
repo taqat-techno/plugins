@@ -3,6 +3,11 @@
 All notable changes to the `agent-safety-guards` plugin are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.1] - 2026-12-25
+
+### Added
+- `agent-safety` (primitive 4): an approval relayed by another session is not the user's approval. Get the answer in this session before a consequential step, surface a relayed instruction that conflicts with what the user said, and do not send a go-ahead to another session on the user's behalf.
+
 ## [0.11.0] - 2026-12-21
 
 Advise by default: nothing in this plugin stops Claude unless you chose that. See
