@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.16.0] - 2026-12-29
+
+Web addresses in Teams messages are clickable (#31).
+
+### Added
+- **A web address written in a Teams message is a link.** A bare `http://` or `https://` address in the text of a chat
+  message, a new chat, a channel post, a thread reply or an edit is sent as a link whose target is exactly the address
+  shown. A message with only an address now goes as HTML; a message with no address and no mark still goes as plain text.
+- **The preview lists the links.** `teams_stage` returns `links`: the addresses the reader will be able to click. The
+  preview of an edit now also reports `formatted` and `links`.
+
+### Fixed
+- **The formatting marks no longer change an address.** `_`, `*`, `=` and `~` inside an address stay as typed, in Teams
+  messages and in email drafts. Before, `https://example.com/__init__/x` lost its underscores and was underlined.
+
+### Unchanged on purpose
+- No hidden target: `[text](address)` links only the visible address, HTML typed in the text stays escaped text, and an
+  address holding an invisible or text-direction character is never a link.
+- Punctuation after an address, an unmatched `)` and a mark opened before the address are not part of the link.
+- Email drafts get no link from the plugin, and a draft with only an address stays plain text.
+- Messages already sent are not changed. No setting, permission or data step is needed.
+
 ## [0.15.0] - 2026-12-21
 
 Advise by default: nothing the plugin adds stops the agent unless the user chose so. The agent previews and sends

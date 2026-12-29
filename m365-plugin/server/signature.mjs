@@ -17,7 +17,9 @@ const UNSAFE = /<\s*(script|iframe|object|embed|form|input|button|meta|link|base
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // The only formatting a draft can carry: a fixed set of plain-text marks, each turned into one fixed tag AFTER the text
-// is escaped. No link, image, colour or style can be written by the model; the marks are visible in the preview too.
+// is escaped. No image, colour or style can be written by the model; the marks are visible in the preview too.
+// Links: a web address is never changed by the marks. With { links: true } (Teams only) a bare http(s) address that is
+// visible in the text becomes a link whose target is exactly the shown text; no other link can be written.
 //   **bold**  *italic*  __underline__  ==highlight==  ~~strike~~   lines "- item" / "* item"  "1. item"
 // A mark must sit against a word on both inner sides and not inside a word (so a==b, snake__case__x, 2*3*4 stay as typed).
 const HIGHLIGHT = '<span style="background-color:#ffff00;mso-highlight:yellow">';
@@ -31,15 +33,67 @@ const INLINE = [
 const BULLET = /^\s*[-*•]\s+(.+)$/, NUMBERED = /^\s*\d{1,3}[.)]\s+(.+)$/;
 const P = '<p style="margin:0 0 10px 0">';
 
-function inline(line) {
-  let s = esc(line);
-  for (const [re, to] of INLINE) s = s.replace(re, to);
-  return s;
+// A web address starts at the start of a line, after white space, after "(" or after a formatting mark, and runs to
+// white space, < > or ". An address after a quote or a single "=" (as in typed HTML: href="https://...") is left alone.
+// Only an ordinary space, tab or line break ends an address: an unusual or invisible space stays inside it, where the
+// check below then refuses the link, so the target can never be shorter than what the reader sees.
+const ADDRESS = /(^|[\s(]|\*|__|==|~~)(https?:\/\/[^ \t\n\r<>"]+)/g;
+// Characters a reader cannot see or tell from a space, or that change the direction of the text: an address holding one
+// is never a link.
+const UNSEEN = /[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff\ufff9-\ufffb]/;
+const TRAILING = /[.,;:!?\u060c\u061b\u061f]$/;
+const MARKS = ["**", "__", "==", "~~", "*"];
+const count = (s, part) => s.split(part).length - 1;
+
+/** Where the address really ends: not at punctuation after it, an unmatched ")" or a mark opened before it. */
+function trimAddress(url, before) {
+  for (let again = true; again;) {
+    again = false;
+    if (TRAILING.test(url)) { url = url.slice(0, -1); again = true; continue; }
+    if (url.endsWith(")") && count(url, ")") > count(url, "(")) { url = url.slice(0, -1); again = true; continue; }
+    for (const m of MARKS) {
+      if (!url.endsWith(m)) continue;
+      // "*" inside "**" is not an italic mark, so count single stars with the bold pairs taken out.
+      const open = m === "*" ? count(before.split("**").join(""), "*") : count(before, m);
+      if (open % 2 === 1) { url = url.slice(0, -m.length); again = true; }
+      break;
+    }
+  }
+  return url;
 }
 
-/** Plain text to safe HTML. Returns { html, formatted }: formatted is true when any mark or list was used. */
-export function formatText(text) {
+const linkable = (url) => {
+  if (UNSEEN.test(url)) return false;
+  try { const u = new URL(url); return (u.protocol === "http:" || u.protocol === "https:") && Boolean(u.hostname); } catch { return false; }
+};
+
+function inline(line, opts, found) {
+  // Take the addresses out before the marks run, so _ * = ~ inside an address stay as typed. The stand-in is built
+  // from NUL, which is removed from the text first, so nothing typed can imitate it.
+  const kept = [];
+  let s = String(line).replace(/\u0000/g, "").replace(ADDRESS, (all, pre, raw, at, whole) => {
+    const url = trimAddress(raw, whole.slice(0, at) + pre);
+    if (url.length <= "https://".length) return all;
+    kept.push(url);
+    return `${pre}\u0000${kept.length - 1}\u0000${raw.slice(url.length)}`;
+  });
+  s = esc(s);
+  for (const [re, to] of INLINE) s = s.replace(re, to);
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => {
+    const url = kept[Number(i)], shown = esc(url);
+    if (!opts.links || !linkable(url)) return shown;
+    found.push(url);
+    return `<a href="${shown}">${shown}</a>`;
+  });
+}
+
+/**
+ * Plain text to safe HTML. Returns { html, formatted, links }: formatted is true when any mark or list was used;
+ * links lists the addresses made clickable (always empty unless opts.links is true).
+ */
+export function formatText(text, opts = {}) {
   let formatted = false;
+  const links = [];
   const out = [];
   for (const block of String(text ?? "").replace(/\r\n?/g, "\n").split(/\n{2,}/)) {
     let lines = [], list = null, items = [];
@@ -52,17 +106,17 @@ export function formatText(text) {
         flushLines();
         if (list !== kind) flushList();
         list = kind; formatted = true;
-        items.push(inline((b ?? n)[1]));
+        items.push(inline((b ?? n)[1], opts, links));
       } else {
         flushList();
-        lines.push(inline(line));
+        lines.push(inline(line, opts, links));
       }
     }
     flushLines(); flushList();
   }
   const html = out.join("");
   if (!formatted) formatted = /<(b|i|u|s)>|<span style="background-color/.test(html);
-  return { html, formatted };
+  return { html, formatted, links: [...new Set(links)] };
 }
 
 export const textToHtml = (text) => formatText(text).html;

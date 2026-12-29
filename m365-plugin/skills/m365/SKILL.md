@@ -1,7 +1,7 @@
 ---
 name: m365
 description: "Use when the user asks about or wants to act in their Microsoft 365: find or read an email, draft or send one, what is on the calendar, schedule a meeting or find free time, read or send a Teams message, who 'Mahmoud' is, or what needs attention. Also when a tool reports NOT_SIGNED_IN, CONSENT_NEEDED or ACCESS_NEEDED."
-version: "0.15.0"
+version: "0.16.0"
 ---
 
 # Microsoft 365 tools
@@ -56,7 +56,9 @@ which file): ask that question, nothing more.
   says "attached" with nothing attached, it is sent and the result carries a `warning`: tell the user. You always write
   plain text, never HTML. For formatting use the marks `**bold**`, `*italic*`,
   `__underline__`, `==highlight==`, `~~strike~~`, and lines starting `- ` or `1. ` for lists: the plugin turns only those into
-  real formatting, and the preview shows the same marks. If the user set a signature file, the plugin adds it
+  real formatting, and the preview shows the same marks. In a Teams message, write a web address in full
+  (`https://...`): it becomes a clickable link to exactly that address and the preview lists it under `links`. Do not
+  write `[text](address)`; an address cannot be put behind other text. If the user set a signature file, the plugin adds it
   (`signature: false` leaves it out). Attach files with `email_add_attachment`
   (`path` for a file on this computer; `chat_image: 1` for the image the user just pasted into the chat, 2 for the one
   before); the preview lists every file with the local file it came from (`from`, and `real_file_name` when it was

@@ -138,7 +138,9 @@ bot's own host decides whether its owner is asked before a send. `data/tools.jso
   network paths are refused, and only you can point the plugin at a token or secret file.
   The server enforces the preview and digest either way. The model writes drafts as plain text, never HTML; the plugin itself turns
   a fixed set of marks (`**bold**`, `*italic*`, `__underline__`, `==highlight==`, `~~strike~~`, `- ` and `1. ` lists) into
-  formatting, on escaped text, so no link, image or hidden text can come from the model. The preview shows the same marks;
+  formatting, on escaped text, so no image or hidden text can come from the model. In a Teams message a web address
+  written as it is (`https://...`) becomes a clickable link to exactly that address, and the preview lists it under
+  `links`; no link with other text on it can be written, and email drafts get no link. The preview shows the same marks;
   for any HTML draft (a reply, or one edited in Outlook) it also lists every link and image address and flags hidden markup.
 - Read-only mode removes the write tools, never requests write permissions, and the Graph client refuses writes.
 - Colleagues' calendars are reduced to free/busy in code; meeting titles are discarded before the model sees them.

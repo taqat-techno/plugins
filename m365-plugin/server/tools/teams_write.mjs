@@ -27,7 +27,7 @@ const PICTURE_MAX = 2 * 1024 * 1024, PICTURES_TOTAL_MAX = 3 * 1024 * 1024;
 const CHAT_FILES_FOLDER = "Microsoft Teams Chat Files";
 const PICTURE_MAGIC = { ".png": [0x89, 0x50, 0x4e, 0x47], ".jpg": [0xff, 0xd8, 0xff], ".jpeg": [0xff, 0xd8, 0xff], ".gif": [0x47, 0x49, 0x46, 0x38] };
 
-const FORMAT_HELP = "Plain text; never HTML. Marks the plugin turns into real formatting: **bold**, *italic*, __underline__, ==highlight==, ~~strike~~, lines starting \"- \" (bullets) or \"1. \" (numbered). Blank line = new paragraph.";
+const FORMAT_HELP = "Plain text; never HTML. Marks the plugin turns into real formatting: **bold**, *italic*, __underline__, ==highlight==, ~~strike~~, lines starting \"- \" (bullets) or \"1. \" (numbered). Blank line = new paragraph. A web address (http:// or https://) written as it is becomes a clickable link; [text](address) does not hide an address behind other text.";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -120,12 +120,18 @@ function targetPath(p, chatId = p.chat_id) {
   return `/chats/${seg(chatId)}/messages`;
 }
 
-/** The message Graph receives. Text-only, unformatted messages without mentions or quotes stay plain text. */
+/** Teams text: marks become formatting and a visible web address becomes a link to exactly that address. */
+const teamsText = (text) => {
+  const fmt = formatText(text, { links: true });
+  return { ...fmt, rich: fmt.formatted || fmt.links.length > 0 };
+};
+
+/** The message Graph receives. Text-only messages with no mark, web address, mention or quote stay plain text. */
 async function buildMessage(ctx, p, uploaded) {
   const files = p.files ?? [];
   const mentions = p.mentions ?? [];
-  const fmt = formatText(p.text);
-  if (!files.length && !mentions.length && !p.quote && !fmt.formatted) return { body: { contentType: "text", content: p.text } };
+  const fmt = teamsText(p.text);
+  if (!files.length && !mentions.length && !p.quote && !fmt.rich) return { body: { contentType: "text", content: p.text } };
   let html = "";
   const attachments = [], hostedContents = [];
   if (p.quote) {
@@ -134,7 +140,7 @@ async function buildMessage(ctx, p, uploaded) {
     html += `<attachment id="${esc(p.quote.message_id)}"></attachment>`;
   }
   if (mentions.length) html += `<p>${mentions.map((m, i) => `<at id="${i}">${esc(m.name)}</at>`).join(" ")}</p>`;
-  if (p.text) html += fmt.formatted ? fmt.html : `<p>${esc(p.text).replace(/\n/g, "<br>")}</p>`;
+  if (p.text) html += fmt.rich ? fmt.html : `<p>${esc(p.text).replace(/\n/g, "<br>")}</p>`;
   for (const file of files) {
     const bytes = staged(ctx, file);
     if (file.as === "picture") {
@@ -227,6 +233,9 @@ export const tools = [
         preview.action = "edit your message";
         preview.chat_id = payload.chat_id;
         preview.current_text = await ownMessage(ctx, payload.chat_id, payload.edit.message_id);
+        const fmt = teamsText(text);
+        if (fmt.formatted) preview.formatted = true;
+        if (fmt.links.length) preview.links = fmt.links;
         const st = ctx.staging.create("teams", payload);
         return { stage_id: st.id, digest: st.digest, preview, note: UNTRUSTED_FIELDS,
           next_step: "When the user asked for this edit, call teams_commit with stage_id and digest, then report the old and the new text." };
@@ -312,7 +321,9 @@ export const tools = [
           where: `your OneDrive folder "${CHAT_FILES_FOLDER}"`,
         };
       }
-      if (formatText(text).formatted) preview.formatted = true;
+      const fmt = teamsText(text);
+      if (fmt.formatted) preview.formatted = true;
+      if (fmt.links.length) preview.links = fmt.links; // the addresses the reader will be able to click
       if (files.length) preview.attachments = files.map((f) => ({ name: f.name, size_bytes: f.size, from: f.path, sent_as: f.as === "picture" ? "a picture inside the message" : "a file uploaded to OneDrive and shared" }));
       const st = ctx.staging.create("teams", payload);
       return {
