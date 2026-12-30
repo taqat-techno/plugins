@@ -656,6 +656,10 @@ equal `priority` are chosen by name, so a module's specialised search view can
 become the default for every "Search More..." popup on that model; give it a
 higher `priority` and bind it on its own action via `search_view_id`.
 
+The same drop hits a custom search endpoint: filters and sorts on computed, non-stored fields
+(a current price, a count) do nothing and raise nothing (seen on 17.0). Call every documented
+filter and sort and check that the result really changes before you publish the list.
+
 ### A method that is "missing" at runtime lives on another module's model
 
 If a method you added is on disk and its module is installed at the new

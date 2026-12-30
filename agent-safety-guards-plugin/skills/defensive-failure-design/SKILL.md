@@ -131,9 +131,22 @@ A confirm step, an approval id, a read-only switch or a keep-list looks like a l
 - **An approval is an explicit yes to this staged item, given after it was staged, against a preview the gate itself rendered.** "Any owner message in the last N minutes" approves whatever is staged, a "no" included. A preview the model paraphrases can describe a harmless change while a different one is staged. Require the yes to name the stage id or digest. Require the text the owner saw to contain the gate's own preview verbatim, with every shortened or omitted field named.
 - **Protection must not depend on input it can lose.** Unresolvable config protects everything it would have scoped. A caller-supplied pattern may add candidates but never remove a built-in protection. A destructive step backs up by default instead of above a size threshold.
 - **A list shown for approval is complete or the action refuses.** A disclosure list built by regex, or silently capped, looks complete and is not. Return a count and a `truncated` flag, and refuse when either says the list is partial.
-- **A gate whose check cannot run must ask or deny.** Audit the wrapper's fallback exits as well as the check: `[ -f "$s" ] || exit 0` approves the write when the script is missing or the interpreter is not found. This is the rule-6 restriction case applied to the gate itself; it does not change how advisory hooks such as `UserPromptSubmit` fail.
+- **Decide what a gate does when its check cannot run, and test that path.** Audit the wrapper's fallback exits as well as the check: `[ -f "$s" ] || exit 0` lets the call through when the script is missing or the interpreter is not found. A Claude Code plugin hook takes that path on purpose: it advises, so a missing or crashed check must never stop the user's work. Only a narrow rail against irreversible damage, or an access decision inside an application (rule 6), refuses, and it needs a check that can run. Whichever it is, make the skipped check visible in a log or a note, so silence is never read as a pass.
 
 Test each property end to end: the real gate in front of a fake backend, proving that a refused call never reaches it.
+
+### 9. "Could not look", "not there now" and "the user removed it" are three states
+
+Code that folds them into one turns an outage into a wrong answer, or into a deletion.
+
+- **A failed lookup is not an empty result.** Return "unknown" and do not cache it; otherwise one timeout becomes a confident "none found" for the whole cache lifetime.
+- **An unreachable source keeps its stored data.** A sync or index job may delete only what is gone from a source it could read, or what was taken out of the configuration. A disabled project or an unplugged drive is neither.
+- **A teardown script is not a user's choice.** When a command starts saving a preference, check every script that calls it: an uninstaller that calls "disable" then edits the user's settings on each run. Give scripts a flag that skips the preference.
+- **Detect a feature by calling it, not by version number**, and fall back when the call says it does not exist. A build can have the feature while still reporting the old version.
+
+### 10. A path from a caller you did not authenticate is text, not a file
+
+On Windows, `stat()`, `resolve()` or `samefile()` on `\\host\share` connects to that host and offers the service account's credentials. A local-only API is still reachable by any local process. Compare such paths as text. When a filesystem check is really needed, refuse network and relative paths first.
 
 ## Decision framework
 

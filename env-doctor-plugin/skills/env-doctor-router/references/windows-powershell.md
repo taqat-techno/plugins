@@ -262,6 +262,17 @@ Safe action:
   including a live MCP server, IDE, or shell. A tool still resolving the old way inside an existing
   process is not evidence the fix failed.
 
+## Commands a person will paste: never include the prompt
+
+PowerShell reads a pasted `PS C:\path> $v = '...'` as `Get-Process C:\path` with its output
+**redirected into the file that `$v` names**. When `$v` already holds the path of an important
+file, the paste overwrites it.
+
+- Hand over the command text only, in its own block, without prompt or output, and ask the
+  person to clear the line first: leftover text joins itself to what is pasted.
+- For a risky step give one block that begins with its own guard, for example
+  `if (Get-Process vmmem, vmmemWSL -ErrorAction SilentlyContinue) { throw 'WSL is still running' }`.
+
 ## Summary
 
 | Symptom | Section | First safe move |

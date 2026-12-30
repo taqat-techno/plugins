@@ -3,6 +3,15 @@
 All notable changes to the `agent-safety-guards` plugin are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.2] - 2026-12-30
+
+### Added
+- `defensive-failure-design`: rule 9, "could not look", "not there now" and "the user removed it" are three states; rule 10, a path from an unauthenticated caller is text.
+- `agent-safety`: name the draft before an irreversible send; unstage files after a refused commit; recount and re-read right before a production data operation.
+
+### Changed
+- `defensive-failure-design` (rule 8): a gate whose check cannot run no longer "must ask or deny". A plugin hook advises and lets the call through; only a damage rail or an application's own access decision refuses. This matches PLUGIN_STANDARDS 1.6.
+
 ## [0.11.1] - 2026-12-25
 
 ### Added

@@ -86,9 +86,15 @@ in. The plugin's `odoo-sh` MCP server does that:
 
 ## 1. A module upgrades only when its version changes
 
-Odoo.sh runs the update for a module only when the `version` in its manifest differs from
-the one the database runs. Same version: the files deploy, nothing loads (no new fields,
-views, data or model translations), and the build is still green.
+Odoo.sh runs the update for a module only when the `version` in its manifest is **higher**
+than the one the database runs. Same or lower version: the files deploy, nothing loads (no new
+fields, views, data or model translations), and the build is still green. A Rebuild does not
+force it.
+
+**Do not run `odoo-update` or `odoo-bin -u` by hand on a live build** to get round this. Any
+other Odoo process that loads the registry meanwhile joins the same upgrade and the two
+deadlock. Bump the version and push. Why, how to read what ran, and SSH limits:
+`references/manual-upgrades-and-forensics.md`.
 
 - **Bump every module you changed**, including a module whose only change is `i18n/*.po`.
 - **Check after every merge, not before.** Merging the target branch into yours can bring
@@ -157,6 +163,11 @@ answer 200 while the new one is starting. Ask the build (`sh_commit` for the cod
   gone (a rename versus a new field beside orphaned data).
 - State the limit of the evidence: a staging database with zero rows proves structure, not
   data preservation.
+- **A push is not a deployment.** A build can fail before it starts (for example "Failed to
+  clone the repository") while the branch looks right and the old code keeps serving. Read the
+  running commit on staging **and** production before a re-test, and before any setting or
+  data change that depends on the new code. Version still old after the usual build time: open
+  the build page before suspecting the code; a new push normally builds.
 
 ## 5. "Unknown" dependency on a build
 
@@ -171,6 +182,13 @@ A missing manifest `depends` hides locally when another installed module pulls t
 in, and fails on a fresh build (`unknown comodel_name`). Before promoting, install all custom
 and vendored modules together with `-i ... --stop-after-init` on a throwaway fresh database
 from the merged state: the local equivalent of a new build.
+
+**The platform chooses the version of preinstalled Python libraries.** Code written for a newer
+release can fail on an argument or exception class the installed one lacks, and a broad
+`except` around it hides the failure while the business action still succeeds. Read the
+installed version on the build, pass newer arguments only when it supports them, and prove the
+integration by its real result (a push received, a file stored), not by a 200. Pinning a newer
+library can break Odoo's own pins, so test the whole install before you do.
 
 ## 6. CI: GitHub Actions cannot build Enterprise
 

@@ -273,6 +273,12 @@ wkhtmltopdf runs WITHOUT network access:
 - Use `web.external_layout` for fonts
 - Use system fonts: `'DejaVu Sans', 'Arial', sans-serif`
 
+**One exception: Odoo's own report CSS is fetched over HTTP**, from the `report.url` parameter,
+else `web.base.url`. If a proxy, a login wall or a "coming soon" page answers `/web/assets/...` on
+that address, the header is laid out without its styles and lands off the page, while the body, the
+HTML preview and another server look right. A 200 is no proof: fetch a real asset URL and check its
+content type and body. Fix: set `report.url` to an address of the server that serves the assets.
+
 ### Common Errors
 
 | Error | Cause | Solution |

@@ -70,6 +70,12 @@ unless a hard constraint says otherwise. Then verify structurally:
 - **every named test module present on disk** — catches a dropped import *and* an
   invented one
 
+**Patches that each pass still need one combined run.** Apply all of them on the current base,
+record the `git write-tree` hash as the name of what was tested, and run install, upgrade, every
+suite and one real browser case on that tree. Compare the list of failed tests with the base's
+list by name, not by count. Repeat whenever any patch is rebuilt, even if it still applies
+cleanly, and send a defect found only in the combined tree back to the lane that owns it.
+
 Semantic conflicts are the dangerous half: two lanes that never touch the same
 line and still contradict each other — one removing a permission it proved
 unnecessary while another adds one it proved necessary, each correct on its own

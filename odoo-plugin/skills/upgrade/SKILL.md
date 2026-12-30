@@ -277,6 +277,10 @@ update). To fix a seed already shipped as `noupdate="0"`: flip the XML to
 a `pre-migrate.py` (the flag change alone doesn't restore a value that was
 already clobbered — re-enter the intended value once).
 
+Two fields do most damage in reloading data: `(6, 0, [...])` on the groups of a menu
+you do not own (each update removes access granted elsewhere: write only `(4, ref(...))`),
+and `nextcall` on a cron (each update moves the schedule, so a nightly job skips a night).
+
 ### Production hand-edits to module-owned data are reconciled on the next `-u`
 
 Every `-u <module>` re-imports that module's `noupdate="0"` records and then
@@ -478,3 +482,4 @@ an OCA module; a zero-hit grep is the evidence:
 
 - [Odoo 18 to 19 Patterns](./reference/odoo18_to_19.md)
 - [Error Catalog](./reference/error_catalog.md)
+- [Removing a module, stored values and data repair](./references/module-removal-and-stored-data.md): read before uninstalling a module, changing a stored compute or a column type, or repairing production rows

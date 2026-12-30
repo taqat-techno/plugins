@@ -5,6 +5,12 @@ All notable changes to the Git Worktree Workspaces plugin.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [3.0.2] - 2026-12-30
+
+### Added
+- `integrate`: patches that each pass still need one combined run, named by its git tree hash.
+- `clean`: when changes are kept as a patch, include untracked files and prove the patch rebuilds the tree.
+
 ## [3.0.1] - 2026-12-21
 
 ### Fixed

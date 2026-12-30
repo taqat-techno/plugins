@@ -86,7 +86,11 @@ argument: every `safe` worktree). For each target in turn:
 3. If git refuses because of untracked or modified files, report the file list
    git printed. Those changes are lost by `--force`; pass `--force` when the
    user asked for this worktree's changes to be discarded. Never pass `-f -f`;
-   to remove a locked worktree, unlock it first (step 1).
+   to remove a locked worktree, unlock it first (step 1). When the user wants
+   the changes kept as a patch instead, include untracked files (`git add -N .`
+   before `git diff --binary HEAD`), apply the patch to a clean copy of its base
+   commit and compare it with the worktree before removing: a patch of tracked
+   files alone looks complete and lacks every new file.
 4. Delete the branch when the user asked for it: `git branch -d "<branch>"`.
    `-d` keeps git's merged check; use `-D` only when the user asked for an
    unmerged branch to be deleted, and say which commits it held.

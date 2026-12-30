@@ -31,6 +31,14 @@ domain from its own `<field>` elements and never calls `name_search`. To make li
 another column, inherit the search view and set
 `filter_domain="['|', ('name', 'ilike', self), ('barcode', 'ilike', self)]"` on the field.
 
+## An inheriting view can displace what other modules add
+
+An `xpath` or `<field name="x" position=...>` attaches to the **first** match. Adding a banner that
+contains field `x` near the top of a base form moves every other module's additions into the banner,
+and all tests still pass. Show banner text through one dedicated computed field. When you change a
+view others inherit, install the inheriting modules and compare each compiled view (`get_views`)
+before and after, leaving out your own additions.
+
 ## Portal and website QWeb
 
 - **Datetimes from a dict print in UTC.** A controller that builds `{'date': record.date}` and a

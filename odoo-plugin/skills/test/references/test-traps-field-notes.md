@@ -63,7 +63,23 @@ button, from another document) before and after the fix. When the refused field 
 a confidential model, hide the field from users who cannot read it; granting read on that
 model widens who sees the data, which is the owner's decision.
 
+**One browser profile holds one login.** Every tab shares the session cookie, so when someone
+signs in as another user in the same browser, the open test tab sends its next request as that
+user. Give each role its own browser or profile, confirm the current user before each write,
+and read an unexpected Access Error as a possible user mix-up before calling it a defect.
+
+**Parallel lanes need one database and one HTTP port each.** Two test processes on one database
+deadlock on each other's locks, and the failures look like product faults. `--test-enable` binds
+an HTTP port even when no test needs it, so lanes sharing a port exit at start-up. After a
+parallel failure with deadlocks in the log, rerun that module alone before judging the code.
+
 ## Gates
+
+**Branches that each pass still need one combined run.** Two branches that bump a module to the
+same version merge with no conflict, and a database already on that version loads nothing from
+the second. After merging, compare each touched module's version with the target and bump again
+if equal. Assert only your own module's effect (`assertNotIn` your activity type), never "this
+record has no activity": another module's valid record breaks the broad form.
 
 **Boot gate before targeted tests.** Order the checks so each one is cheap relative to the
 next: parse every changed `.py`/`.xml` (T0) → **boot gate**: `-u <all changed modules>

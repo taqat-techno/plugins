@@ -72,6 +72,18 @@ The source language stays in the arch; the translation ships as `i18n/<lang>.po`
 5. **Scope.** The theme catalogue covers theme view text only; `website.menu` labels and
    other records are translated separately.
 
+## Correcting a text that is already installed
+
+A corrected source text reaches the source language only. A page view or mail template body is
+stored as one value per language, so `-u` replaces the English and leaves an older translation
+live, with the removed claim or broken link still in it.
+
+- After a wording fix, open the page or render the template in **every** installed language and
+  search for the removed words, on staging and again on production.
+- Test the update on a database installed from the old code, with a hand-edited second language.
+- A link in a QWeb mail body needs `t-attf-href` for `{{ }}`; a plain `href` sends the raw
+  expression to the customer.
+
 ## Verification
 
 A catalogue-coverage percentage cannot fail for a missing term (see i18n-audit rule 7).

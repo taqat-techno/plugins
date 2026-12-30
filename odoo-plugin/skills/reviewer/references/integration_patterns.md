@@ -109,3 +109,25 @@ Odoo calls `Image.preinit()`, which registers only the common formats, so `image
 (and TIFF) fails inside Odoo even though it works in a plain Python shell. Import
 `PIL.WebPImagePlugin` / `PIL.TiffImagePlugin` explicitly in conversion code, verify inside
 `odoo-bin shell`, and log a failed conversion at WARNING instead of storing the original silently.
+
+## Currency conversion falls back to rate 1 without an error
+
+`res.currency` takes the latest rate on or before the date, else the **earliest** rate, else
+`1.0`. Rates are read for the root company of the branch hierarchy, or rows with no company;
+a separate company never sees a sibling's rates. So an amount in a currency with no rate row is
+booked one to one, and the balance sheet still balances.
+
+- Code that moves money looks for the rate row itself and raises an error naming the company,
+  currency and date. Never write `rate or 1.0`.
+- To share rates between separate companies, store them with no company, and include a row for
+  the group currency too.
+- Test with a currency that has no rate, and with a date before the first rate.
+
+## A validation guard that fires after the backorder question leaves the transfer changed
+
+`button_validate` marks the moves as `picked` before it asks about a backorder. A custom guard
+that refuses later, in `_action_done`, does not undo that, and reservation then skips the picked
+lines. The refusal looks like a pass; the damage shows when the same transfer is processed
+properly afterwards. Refuse before `super()` in `button_validate`, and cover saving the quantity
+too. Test with a partial quantity on a serial-tracked product: read the state, quantities and
+`picked` after the refusal, then complete the same transfer.

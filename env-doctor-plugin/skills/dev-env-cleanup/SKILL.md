@@ -168,6 +168,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "<skill>\scripts\compact-wsl
 powershell -NoProfile -ExecutionPolicy Bypass -File "<skill>\scripts\compact-wsl.ps1" -Distro <distro> -Mode run
 ```
 
+**Check `wsl --help` first.** Newer WSL lists `--manage <distro> --compact`, which compacts a
+non-sparse disk from a normal account (seen on 3.0.5; 2.6.3 does not have it). The idle rules
+below still apply: shut WSL down first, and run no other `wsl` command until it ends, because any
+of them starts the VM again.
+
 Run mode: idle gate twice 60 s apart → refuse while other `wsl.exe` clients are attached →
 `wsl --shutdown` → wait for `vmmem` to exit → diskpart `attach vdisk readonly` / `compact vdisk`
 / `detach vdisk` → report reclaimed. Never `--set-sparse`. Servers stop with the VM:
@@ -176,7 +181,9 @@ present; see `env-doctor-router/references/windows-wsl.md`, WSL restart protocol
 runs `-Mode run` (or `wsl --shutdown`) when the user asked for the compaction or the restart.
 Know what it does: `wsl --shutdown` ends **every** WSL session on the machine, every server and
 terminal in it, and the agent's own session when the agent runs inside WSL; the script then
-needs an elevated PowerShell. When the session is not elevated, or runs inside the distro it
+needs an elevated PowerShell. Do not promise a figure: compaction returns less than was freed
+inside, and free space on the system drive can still move for minutes afterwards, so measure
+again before reporting. When the session is not elevated, or runs inside the distro it
 would stop, hand the user the command and say why.
 
 ### Also worth a line in the plan discussion

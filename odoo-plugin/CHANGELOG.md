@@ -2,6 +2,26 @@
 
 All notable changes to `odoo-plugin` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/).
 
+## [5.3.0] - 2026-12-30
+
+Field lessons promoted into the skills. No command, hook or server change.
+
+### Fixed
+- **reviewer** (`v19_deltas.md`): the 5.2.0 note on writes during a read did not say when it applies. A read-only cursor is used only with a read replica, `--dev=replica` or a test run. `auth='none'` routes are read-only by default.
+- **odoo-sh**: a module updates when its manifest version is **higher** than the database's, not merely different.
+
+### Added
+- **odoo-sh** (new `references/manual-upgrades-and-forensics.md`): why a manual upgrade on a live build deadlocks, where to read what ran, and SSH limits. In the skill: a push is not a deployment, and the platform chooses the version of preinstalled Python libraries.
+- **upgrade** (new `references/module-removal-and-stored-data.md`): removing a module in three steps, proving the whole release on a production copy, changing a stored compute or a column type, repairing production rows. In the skill: menu groups and cron `nextcall` in reloading data.
+- **security** (new `references/record-rules-and-related-records.md`): forms that break when access is narrowed, the shared-cache trap in `sudo()` computes, exported rights, portal child contacts, read-only users.
+- **reviewer**: currency conversion falls back to rate 1 without an error; a guard that fires after the backorder question; an inheriting view that displaces other modules' fields; search endpoints on non-stored fields.
+- **test**: one login per browser profile, parallel lanes, a combined run after merging branches.
+- **report**: Odoo's report CSS is fetched over HTTP from `report.url`.
+- **i18n**: a corrected text stays live in the other languages after an update.
+
+### Changed
+- **security** `SKILL.md`: two sections moved to `references/verifying-access-state.md`; the file is under 500 lines.
+
 ## [5.2.0] - 2026-12-25
 
 Field lessons promoted into the skills. No command, hook or server change.

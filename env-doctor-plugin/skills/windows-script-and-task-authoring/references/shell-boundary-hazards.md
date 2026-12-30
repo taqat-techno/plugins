@@ -130,3 +130,12 @@ Get-CimInstance Win32_Process |
   whether an upgrade stops the running engine before deleting its files, or leaves it running and aborts
   mid-write on a locked DLL.
 - Print `[Environment]::Is64BitProcess` at the top of any inventory sweep so its output is self-describing.
+
+## Long-running Python services: stopping and logging
+
+- `os.kill(os.getpid(), signal.SIGINT)` ends the process at once on Windows (exit code 2), so no
+  shutdown code runs and child processes are left behind. Inside the process use
+  `signal.raise_signal(signal.SIGINT)`. Check for exit code 0 **and** no leftover children.
+- Windows cannot rename a file another process holds open. When a supervisor or child has its
+  output redirected to the same file as a rotating log handler, every rotation fails and the log
+  grows without limit. Give each log one writer, and send redirected output to its own file.

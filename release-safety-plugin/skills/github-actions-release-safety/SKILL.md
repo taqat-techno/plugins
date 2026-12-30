@@ -116,6 +116,7 @@ genuinely failed sibling**, leaving only per-job live scrolling in the UI to deb
   hang. Check the platform's current runner-image list when adding or bumping a label.
 - **Never let a job that cannot fail the release sit in a gate's `needs`** — `needs` waits on queue
   time too, so an unstartable dependency stalls the gate indefinitely without ever failing it.
+- **A job cancelled with no steps run is a capacity or billing problem, not a failing check.** Read its annotation ("not acquired by Runner", "spending limit"), change no code, and re-run only that job once capacity is back. A summary gate is red only because it counts the job. If someone merges anyway, name the legs that never ran.
 - Set `timeout-minutes` anyway (it bounds a hung *execution*), but do not read it as a wall-clock
   guarantee for the job or the run.
 

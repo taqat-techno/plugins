@@ -2,6 +2,12 @@
 
 All notable changes to this plugin are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.2] - 2026-12-30
+
+### Added
+- `github-actions-release-safety` (rule 3): a job cancelled with no steps run is a capacity or billing problem; re-run only that job.
+- `release-verification`: a fifth way a deploy looks done (a staged setting that is not applied), and a packaged build needs its own proof.
+
 ## [0.7.1] - 2026-12-25
 
 ### Added
