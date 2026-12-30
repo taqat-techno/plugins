@@ -106,8 +106,9 @@ function bodyOf(a, ctx, field = "body") {
     : { body: { contentType: "Text", content: text }, images: [] };
 }
 
-/** Whether a reply/forward note needs the plugin-built HTML path (a signature or formatting marks). */
-const richNote = (a, ctx, text) => wantsSignature(a, ctx) || formatText(safeBody(text)).formatted;
+/** Whether a reply/forward note needs the plugin-built HTML path: a signature, formatting marks, or more than one line
+ *  (the draft Graph builds from `comment` loses the line breaks). */
+const richNote = (a, ctx, text) => wantsSignature(a, ctx) || /[\r\n]/.test(safeBody(text)) || formatText(safeBody(text)).formatted;
 
 /** Attach the signature's images inline, skipping any the draft already has (an update re-builds the body). */
 async function attachSignatureImages(ctx, draftId, images) {

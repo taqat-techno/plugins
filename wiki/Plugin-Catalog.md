@@ -10,7 +10,7 @@ Listed in marketplace order. Component counts are the real contents of each plug
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | **odoo** | `5.2.0` | development | 21 | 5 | 25 | 6 | yes | 31 + 26 | [[Odoo Plugin\|Odoo-Plugin]] · [README](../../odoo-plugin/README.md) |
 | 2 | **devops** | `9.0.0` | productivity | 9 | 3 | 1 | 4 | yes | 1 + 1 | [[DevOps Plugin\|DevOps-Plugin]] · [README](../../devops-plugin/README.md) |
-| 3 | **m365** | `0.16.0` | productivity | 2 | 0 | 1 | 2 | yes | n/a | [README](../../m365-plugin/README.md) |
+| 3 | **m365** | `0.16.1` | productivity | 2 | 0 | 1 | 2 | yes | n/a | [README](../../m365-plugin/README.md) |
 | 4 | **google** | `0.13.0` | productivity | 0 | 0 | 1 | 1 | yes | n/a | [README](../../google-plugin/README.md) |
 | 5 | **notification** | `1.2.2` | productivity | 1 | 0 | 0 | 7 | — | n/a | [[Notification Plugin\|Notification-Plugin]] · [README](../../notification-plugin/README.md) |
 | 6 | **pandoc** | `4.0.0` | productivity | 4 | 0 | 1 | 0 | — | 1 + 1 | [[Pandoc Plugin\|Pandoc-Plugin]] · [README](../../pandoc-plugin/README.md) |

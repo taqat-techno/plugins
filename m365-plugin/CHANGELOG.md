@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.16.1] - 2026-12-30
+
+### Fixed
+- **A plain email reply keeps its line breaks (#32).** With no signature and no formatting mark, the text of a reply,
+  a reply-all or a forward was passed to Microsoft Graph as `comment`, and the draft came back on one line. A note with
+  a line break now goes on top of the draft Outlook builds, the way a signed or formatted note already did, with the
+  quoted conversation under it. A one-line note is sent as before, `formatted` stays false when the note has only line
+  breaks, and new emails are not changed.
+
 ## [0.16.0] - 2026-12-29
 
 Web addresses in Teams messages are clickable (#31).
