@@ -3,6 +3,11 @@
 All notable changes to the `agent-safety-guards` plugin are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.3] - 2026-12-30
+
+### Fixed
+- `defensive-failure-design`: the header and the checklist still said a gate that cannot run "asks or denies"; both now match rule 8 as changed in 0.11.2.
+
 ## [0.11.2] - 2026-12-30
 
 ### Added

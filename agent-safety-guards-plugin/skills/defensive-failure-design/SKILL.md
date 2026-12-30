@@ -13,7 +13,7 @@ metadata:
     - crash-context capture in the `except`, before teardown (re-check every consumer that reads state after a failure once cleanup is added)
     - the silence-assertion rule (pair every "nothing happened" assertion with a positive one, and prove it by reverting the fix)
     - the fail-closed rule for a RESTRICTION resolver (a nullable policy lookup is fail-open; assert the resolved object, not the config key) and its boundary against the fail-quiet rule for a narrowing hint
-    - safety-gate coverage (enforced on every channel, approval bound to every applied field and unforgeable by the model, protection independent of caller input, complete-or-refuse lists, a gate that cannot run asks or denies)
+    - safety-gate coverage (enforced on every channel, approval bound to every applied field and unforgeable by the model, protection independent of caller input, complete-or-refuse lists, a decided and tested outcome when the gate cannot run)
   defers_to:
     - test-result-evidence skill (this plugin) for the general rule that a passing run is not proof until you have shown it could have failed — the named discriminator, the control on the control, and the collection-error reading
     - test-double-seams skill (this plugin) for the per-branch coverage ledger form of a branch enumeration (which side of the seam each branch's tests called)
@@ -183,7 +183,7 @@ adding a retry to a write?      --> does this error prove nothing happened? if n
 - [ ] Every silence assertion is paired with a positive assertion, and the pair was proven by reverting the fix.
 - [ ] Every lookup that may fail to resolve was classified as hint or restriction, and its failure mode matches that class.
 - [ ] Every restriction resolver is asserted on the resolved object; no call site reads a nullable policy without handling the null as a denial.
-- [ ] Every safety gate is enforced on every write channel, binds its approval to every field apply reads, accepts no model-writable approval, and asks or denies when its own check cannot run.
+- [ ] Every safety gate is enforced on every write channel, binds its approval to every field apply reads, accepts no model-writable approval, and has a decided, tested and visible outcome when its own check cannot run (a plugin hook lets the call through; a damage rail or an application access decision refuses).
 
 ## Anti-patterns
 
